@@ -1,0 +1,1 @@
+../../../git-teaspeak/default_files/teastart_minimal.sh

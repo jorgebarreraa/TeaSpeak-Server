@@ -1,0 +1,5 @@
+Build opus:
+./configure --with-pic CFLAGS="-O2"
+
+Build libevent 2.1.8 (with -fPIC)
+

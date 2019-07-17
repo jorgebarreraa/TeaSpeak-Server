@@ -1,0 +1,17 @@
+syntax = "proto2";
+
+package ts.proto.license.teamspeak;
+
+message LicenseData { //_ZTIN3com10teamspeak310accounting8protobuf19Signed_License_InfoE => Signed_License_Info
+    required bytes chain            = 1;
+    required bytes root             = 2;
+    required int32  slots           = 3;
+    required int32  servers         = 4;
+    required string type            = 5;
+}
+
+message License {
+    required LicenseData license    = 1;
+    required bytes sign_chain       = 2;
+    required bytes license_sign     = 3;
+}
