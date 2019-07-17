@@ -1,0 +1,14 @@
+[submodule "TeaSpeak - Music"]
+	path = music
+	url = https://github.com/TeaSpeak/TeaMusic-Providers.git
+	branch = master
+[submodule "git-teaspeak"]
+	path = git-teaspeak
+	url = https://github.com/TeaSpeak/TeaSpeak.git
+	branch = master
+[submodule "shared"]
+	path = shared
+	url = https://git.did.science/WolverinDEV/TeaSpeak-SharedLib.git
+[submodule "music"]
+	path = music
+	url = https://github.com/TeaSpeak/TeaMusic-Providers.git
