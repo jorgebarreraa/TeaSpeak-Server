@@ -130,15 +130,16 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
     }
 
 	IconId iconId = 0;
-	if(this->clientPermissions) {
+    auto local_permissions = this->clientPermissions;
+	if(local_permissions) {
 		permission::v2::PermissionFlaggedValue value{0, false};
-		auto permission_flags = this->clientPermissions->permission_flags(permission::i_icon_id);
+		auto permission_flags = local_permissions->permission_flags(permission::i_icon_id);
 		if(permission_flags.channel_specific &&  this->currentChannel) {
-			auto val = this->clientPermissions->channel_permission(permission::i_icon_id, this->currentChannel->channelId());
+			auto val = local_permissions->channel_permission(permission::i_icon_id, this->currentChannel->channelId());
 			value = {val.values.value, val.flags.value_set};
 		}
 		if(!value.has_value)
-			value = this->clientPermissions->permission_value_flagged(permission::i_icon_id);
+			value = local_permissions->permission_value_flagged(permission::i_icon_id);
 		if(value.has_value)
 			iconId = value.value;
 	}
