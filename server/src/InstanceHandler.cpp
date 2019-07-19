@@ -226,13 +226,20 @@ inline sockaddr_in* resolveAddress(const string& host, uint16_t port) {
 }
 
 bool InstanceHandler::startInstance() {
-    if (this->active) return false;
+    if (this->active)
+    	return false;
     active = true;
     this->web_list->enabled = ts::config::server::enable_teamspeak_weblist;
 
 	this->sslMgr = new ssl::SSLManager();
 	if(!this->sslMgr->initialize()) {
 		logCritical("Failed to initialize ssl manager.");
+		return false;
+	}
+
+	this->conversation_io = make_shared<event::EventExecutor>("conv io #");
+	if(!this->conversation_io->initialize(1)) { //TODO: Make the conversation IO loop thread size configurable
+		logCritical(LOG_GENERAL, "Failed to initialize conversation io write loop");
 		return false;
 	}
 

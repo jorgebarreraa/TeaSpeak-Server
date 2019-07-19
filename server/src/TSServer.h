@@ -64,6 +64,10 @@ namespace ts {
         class WebControlServer;
 
 
+        namespace conversation {
+        	class ConversationManager;
+        }
+
         struct ServerState {
 	        enum value {
 		        OFFLINE,
@@ -268,6 +272,7 @@ namespace ts {
                 );
 
 			    inline int voice_encryption_mode() { return this->_voice_encryption_mode; }
+			    inline std::shared_ptr<conversation::ConversationManager> conversation_manager() { return this->_conversation_manager; }
             protected:
                 bool registerClient(std::shared_ptr<ConnectedClient>);
                 bool unregisterClient(std::shared_ptr<ConnectedClient>, std::string, std::unique_lock<std::shared_mutex>& channel_tree_lock);
@@ -289,6 +294,7 @@ namespace ts {
                 letter::LetterManager* letters = nullptr;
                 std::shared_ptr<music::MusicBotManager> musicManager;
                 std::shared_ptr<stats::ConnectionStatistics> serverStatistics;
+                std::shared_ptr<conversation::ConversationManager> _conversation_manager;
 
                 sql::SqlManager* sql;
 
@@ -296,6 +302,7 @@ namespace ts {
 
 			    std::chrono::system_clock::time_point startTimestamp;
 			    std::chrono::system_clock::time_point fileStatisticsTimestamp;
+			    std::chrono::system_clock::time_point conversation_cache_cleanup_timestamp;
 
                 //The client list
                 struct {

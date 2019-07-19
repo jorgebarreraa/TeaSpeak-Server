@@ -44,7 +44,7 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
-#define CURRENT_VERSION 10
+#define CURRENT_VERSION 11
 
 #define CLIENT_UID_LENGTH "64"
 #define CLIENT_NAME_LENGTH "128"
@@ -345,6 +345,12 @@ ROLLBACK;
 					}
 				}
 				this->changeVersion(10);
+			case 10:
+				CREATE_TABLE("conversations", "`server_id` INT, `channel_id` INT, `conversation_id` INT, `file_path` TEXT", command_append_utf8);
+				CREATE_TABLE("conversation_blocks", "`server_id` INT, `conversation_id` INT, `begin_timestamp` INT, `end_timestamp` INT, `block_offset` INT, `flags` INT", command_append_utf8);
+				CREATE_INDEX("conversations", "server_id");
+				CREATE_INDEX2R("conversation_blocks", "server_id", "conversation_id");
+				this->changeVersion(11);
 			default:
 				if(manager->getType() == sql::TYPE_SQLITE) {
 					result = sql::command(this->sql(), "COMMIT;").execute();

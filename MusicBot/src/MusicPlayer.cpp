@@ -22,7 +22,7 @@ void AbstractMusicPlayer::registerEventHandler(const std::string& key, const std
 void AbstractMusicPlayer::unregisterEventHandler(const std::string& string) {
     threads::MutexLock lock(this->eventLock);
     for(const auto& entry : this->eventHandlers){
-        if(entry.first == string){
+        if(entry.first == string) {
             this->eventHandlers.erase(find_if(this->eventHandlers.begin(), this->eventHandlers.end(), [string](const std::pair<std::string, std::function<void(MusicEvent)>>& elm){ return elm.first == string; }));
             break;
         }

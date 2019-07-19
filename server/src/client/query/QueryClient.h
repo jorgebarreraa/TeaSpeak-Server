@@ -38,8 +38,6 @@ namespace ts {
 		        bool ignoresFlood() override;
 
 		        inline std::shared_ptr<QueryAccount> getQueryAccount() { return this->query_account; }
-
-		        std::shared_recursive_mutex server_lock;
 	        protected:
                 void preInitialize();
                 void postInitialize();

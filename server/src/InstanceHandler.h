@@ -62,6 +62,7 @@ namespace ts {
 		        std::shared_ptr<ts::Properties> getDefaultServerProperties() { return this->default_server_properties; }
 		        std::shared_ptr<webio::LoopManager> getWebIoLoop() { return this->web_event_loop; }
 		        std::shared_ptr<weblist::WebListManager> getWebList() { return this->web_list; }
+		        std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
             private:
                 std::mutex activeLock;
                 std::condition_variable activeCon;
@@ -86,6 +87,7 @@ namespace ts {
 
                 ts::Properties* _properties = nullptr;
 
+                std::shared_ptr<ts::event::EventExecutor> conversation_io = nullptr;
                 std::shared_ptr<webio::LoopManager> web_event_loop = nullptr;
 				std::shared_ptr<weblist::WebListManager> web_list = nullptr;
 

@@ -32,7 +32,6 @@ namespace ts {
 		    ChannelId cached_parent_id = 0;
     };
 
-    typedef std::shared_lock<std::shared_recursive_mutex> TreeLock;
     class ClientChannelView : private TreeView {
         public:
     		enum ChannelAction {

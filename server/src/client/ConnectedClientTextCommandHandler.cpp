@@ -1,11 +1,14 @@
 #include <set>
-#include <src/client/music/MusicClient.h>
-#include <src/InstanceHandler.h>
-#include <src/music/MusicBotManager.h>
-#include <log/LogUtils.h>
+#include <iomanip>
 #include <netinet/in.h>
-#include "ConnectedClient.h"
-#include "src/client/voice/VoiceClient.h"
+#include <log/LogUtils.h>
+
+#include "../InstanceHandler.h"
+#include "../manager/ConversationManager.h"
+#include "../music/MusicBotManager.h"
+#include "../client/music/MusicClient.h"
+#include "../client/voice/VoiceClient.h"
+#include "./ConnectedClient.h"
 
 using namespace ts;
 using namespace ts::server;
@@ -82,6 +85,8 @@ inline std::string bot_volume(float vol) {
 bool ConnectedClient::handleTextMessage(ChatMessageMode mode, std::string text, const std::shared_ptr<ConnectedClient>& target) {
     if (text.length() < ts::config::music::command_prefix.length()) return false;
     if (text.find(ts::config::music::command_prefix) != 0) return false;
+    if(!this->currentChannel)
+        return false;
 
     std::string command = text.substr(ts::config::music::command_prefix.length());
     auto arguments = command.find(' ') != -1 ? split(command.substr(command.find(' ') + 1), " ") : deque<string>{};
@@ -669,6 +674,40 @@ bool ConnectedClient::handle_text_command(
         threads::self::sleep_until(end);
         send_message(_this.lock(), "Done!");
         return true;
+    } else if(command == "conversation") {
+        if(TARG(0, "history")) {
+            system_clock::time_point timestamp_begin = system_clock::now();
+            system_clock::time_point timestamp_end;
+            size_t message_count = 100;
+
+            if(arguments.size() > 1) {
+                timestamp_begin -= seconds(stoll(arguments[1]));
+            }
+            if(arguments.size() > 2) {
+                timestamp_end = system_clock::now() - seconds(stoll(arguments[2]));
+            }
+            if(arguments.size() > 3) {
+                message_count = stoll(arguments[3]);
+            }
+
+            auto time_str = [](const system_clock::time_point& tp) {
+                using system_clock_duration = std::chrono::system_clock::duration;
+                auto converted_timep = std::chrono::time_point_cast<system_clock_duration>(tp);
+                auto seconds_since_epoch = std::chrono::system_clock::to_time_t(tp);
+
+                ostringstream os;
+                os << std::put_time(std::localtime(&seconds_since_epoch), "%Y %b %d %H:%M:%S");
+                return os.str();
+            };
+            send_message(_this.lock(), "Looking up history from " + time_str(timestamp_end) + " to " + time_str(timestamp_begin) + ". Max messages: " + to_string(message_count));
+            auto conversation = this->server->conversation_manager()->get_or_create(this->currentChannel->channelId());
+            auto data = conversation->message_history(timestamp_begin, message_count, timestamp_end);
+            send_message(_this.lock(), "Entries: " + to_string(data.size()));
+            for(auto& entry : data) {
+                send_message(_this.lock(), "<" + time_str(entry->message_timestamp) + ">" + entry->sender_name + ": " + entry->message);
+            }
+            return true;
+        }
     }
 
     send_message(serverInstance->musicRoot(), "Invalid channel command.");

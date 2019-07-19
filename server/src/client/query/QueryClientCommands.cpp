@@ -318,7 +318,6 @@ CommandResult QueryClient::handleCommandServerSelect(Command &cmd) {
 
     //register at current server
 	{
-		unique_lock server_lock(this->server_lock);
 		this->server = target;
 	}
 

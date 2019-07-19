@@ -583,6 +583,9 @@ namespace ts {
 		        CommandResult handleCommandQueryDelete(Command&);
 		        CommandResult handleCommandQueryChangePassword(Command&);
 
+		        CommandResult handleCommandConversationHistory(Command&);
+		        CommandResult handleCommandConversationFetch(Command&);
+
                 CommandResult handleCommandLogView(Command&);
                 //CMD_TODO handleCommandLogAdd
 

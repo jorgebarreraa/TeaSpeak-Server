@@ -121,7 +121,14 @@ void VoiceServer::triggerWrite(const std::shared_ptr<VoiceClient>& client) {
 }
 
 void VoiceServer::schedule_execute(const ts::server::VoiceClient *client) {
-	serverInstance->getVoiceServerManager()->get_executor_loop()->schedule(client->event_handle_packet);
+	auto vmanager = serverInstance->getVoiceServerManager();
+	if(!vmanager)
+		return;
+	auto evloop = vmanager->get_executor_loop();
+	if(!evloop)
+		return;
+
+	evloop->schedule(client->event_handle_packet);
 }
 
 void VoiceServer::tickHandshakingClients() {

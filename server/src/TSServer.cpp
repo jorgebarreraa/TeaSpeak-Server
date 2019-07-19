@@ -21,6 +21,7 @@
 #include "InstanceHandler.h"
 #include "Configuration.h"
 #include "TSServer.h"
+#include "src/manager/ConversationManager.h"
 #include <misc/sassert.h>
 
 using namespace std;
@@ -112,6 +113,9 @@ bool TSServer::initialize(bool test_properties) {
 			logError(this->serverId, "Could not generate server uid! (Could not export the server keypair (public)! {} ({}))", err, error_to_string(err));
 		properties()[property::VIRTUALSERVER_UNIQUE_IDENTIFIER] = base64::encode(digest::sha1(base64::encode(buffer, bufferLength)));
 	}
+
+	this->_conversation_manager = make_shared<conversation::ConversationManager>(this->ref());
+	this->_conversation_manager->initialize(this->_conversation_manager);
 
 	channelTree = new ServerChannelTree(self.lock(), this->sql);
 	channelTree->loadChannelsFromDatabase();
@@ -218,9 +222,11 @@ bool TSServer::initialize(bool test_properties) {
 		}
 	}
 
-	if(this->properties()[property::VIRTUALSERVER_FILEBASE].value().empty()) {
+	if(this->properties()[property::VIRTUALSERVER_FILEBASE].value().empty())
 		this->properties()[property::VIRTUALSERVER_FILEBASE] = serverInstance->getFileServer()->server_file_base(self.lock());
-	}
+
+	/* lets cleanup the conversations for not existent channels */
+	this->_conversation_manager->cleanup_channels();
 	return true;
 }
 
@@ -231,6 +237,7 @@ TSServer::~TSServer() {
     delete this->channelTree;
     delete this->letters;
     delete this->complains;
+    this->_conversation_manager.reset();
 
     if(this->_serverKey) ecc_free(this->_serverKey);
     delete this->_serverKey;
@@ -860,7 +867,7 @@ vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlagge
 		}
 
 		if(found_negate) {
-			server_group_data.erase(find_if(server_group_data.begin(), server_group_data.end(), [](auto data) { return !std::get<2>(data); }), server_group_data.end());
+			server_group_data.erase(remove_if(server_group_data.begin(), server_group_data.end(), [](auto data) { return !std::get<2>(data); }), server_group_data.end());
 			logTrace(this->serverId, "[Permission] Found negate flag within server groups. Groups left: {}", server_group_data.size());
 			sassert(!server_group_data.empty()); /* this should never happen! */
 			permission::PermissionValue current_lowest = 0;

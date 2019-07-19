@@ -128,6 +128,8 @@ set(SERVER_SOURCE_FILES
 
 		src/weblist/WebListManager.cpp
 		src/weblist/TeamSpeakWebClient.cpp
+
+		src/manager/ConversationManager.cpp
 )
 if(COMPILE_WEB_CLIENT)
 	add_definitions(-DCOMPILE_WEB_CLIENT)

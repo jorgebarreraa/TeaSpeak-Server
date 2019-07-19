@@ -7,6 +7,7 @@
 #include "src/client/ConnectedClient.h"
 #include "src/server/file/FileServer.h"
 #include "src/InstanceHandler.h"
+#include "../manager/ConversationManager.h"
 
 using namespace std;
 using namespace ts;
@@ -530,9 +531,10 @@ void ServerChannelTree::on_channel_entry_deleted(const shared_ptr<BasicChannel> 
 	BasicChannelTree::on_channel_entry_deleted(channel);
 
 	auto server = this->server.lock();
-	if(server)
+	if(server) {
 		server->getGroupManager()->handleChannelDeleted(channel);
-	else
+		server->conversation_manager()->delete_conversation(channel->channelId());
+	} else
 		serverInstance->getGroupManager()->handleChannelDeleted(channel);
 
 
