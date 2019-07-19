@@ -318,7 +318,8 @@ CommandResult QueryClient::handleCommandServerSelect(Command &cmd) {
 
     //register at current server
 	{
-		unique_lock server_lock(this->server_lock);
+		//unique_lock server_lock(this->server_lock);
+		/* We dont need to lock the server because only one command can be executed at the time. Everything else should copy the server once and test the copy and use that ref then */
 		this->server = target;
 	}
 
