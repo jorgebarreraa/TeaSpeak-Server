@@ -227,7 +227,7 @@ bool TSServer::initialize(bool test_properties) {
 		this->properties()[property::VIRTUALSERVER_FILEBASE] = serverInstance->getFileServer()->server_file_base(self.lock());
 
 	/* lets cleanup the conversations for not existent channels */
-	this->_conversation_manager->cleanup_channels();
+	this->_conversation_manager->synchronize_channels();
 	return true;
 }
 

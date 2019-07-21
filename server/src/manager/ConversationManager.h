@@ -143,11 +143,11 @@ namespace ts {
 
 					inline ChannelId channel_id() { return this->_channel_id; }
 					/* if for some reason we're not able to open the file then we're in volatile mode */
-					inline bool volatile_only() { return this->_volatile; }
+					inline bool volatile_only() { return this->_volatile || this->_history_length < 0; }
 					void cleanup_cache();
 
-					//void set_history_length(ssize_t /* save length */);
-					//ssize_t history_length();
+					void set_history_length(ssize_t length) { this->_history_length = length; }
+					ssize_t history_length() { return this->_history_length; }
 
 					inline std::chrono::system_clock::time_point last_message() { return this->_last_message_timestamp; }
 					void register_message(ClientDbId sender_database_id, const std::string& sender_unique_id, const std::string& sender_name, const std::string& message);
@@ -210,6 +210,7 @@ namespace ts {
 					FILE* file_handle = nullptr;
 					ChannelId _channel_id;
 
+					ssize_t _history_length = 0;
 					bool _volatile = false;
 
 					std::chrono::system_clock::time_point _last_message_timestamp;
@@ -221,7 +222,7 @@ namespace ts {
 					virtual ~ConversationManager();
 
 					void initialize(const std::shared_ptr<ConversationManager>& _this);
-					void cleanup_channels();
+					void synchronize_channels();
 					void cleanup_cache();
 
 					bool conversation_exists(ChannelId /* channel */);

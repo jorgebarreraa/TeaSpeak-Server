@@ -1253,8 +1253,26 @@ void ConversationManager::delete_conversation(ts::ChannelId channel_id) {
 	}
 }
 
-void ConversationManager::cleanup_channels() {
-	//TODO: Check if the channel for the conversation still exists!
+void ConversationManager::synchronize_channels() {
+	auto ref_server = this->ref_server();
+	if(!ref_server) {
+		logWarning(ref_server->getServerId(), "[Conversations][{}] Failed to synchronize conversations (server expired)");
+		return;
+	}
+
+	auto chan_tree = ref_server->getChannelTree();
+	deque<shared_ptr<Conversation>> channels{this->_conversations};
+	for(auto& channel : channels) {
+		auto schannel = chan_tree->findChannel(channel->channel_id());
+		if(!schannel) {
+			logMessage(ref_server->getServerId(), "[Conversations][{}] Deleting conversation because channel does not exists anymore.", channel->channel_id());
+			this->delete_conversation(channel->channel_id());
+			continue;
+		}
+
+		auto history_size = schannel->properties()[property::CHANNEL_CONVERSATION_HISTORY_LENGTH].as<size_t>();
+		channel->set_history_length(history_size);
+	}
 }
 
 void ConversationManager::cleanup_cache() {
