@@ -963,8 +963,8 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
 			}
             {
                 CREATE_BINDING("host", 0);
-                BIND_STRING(config::binding::DefaultQueryHost, "0.0.0.0");
-                ADD_NOTE("Multibinding like the voice server isnt supported yet!");
+                BIND_STRING(config::binding::DefaultQueryHost, "0.0.0.0,[::]");
+	            ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
             }
 		}
         {
@@ -975,8 +975,8 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             }
             {
                 CREATE_BINDING("host", 0);
-                BIND_STRING(config::binding::DefaultFileHost, "0.0.0.0");
-                ADD_NOTE("Multibinding like the voice server isnt supported yet!");
+                BIND_STRING(config::binding::DefaultFileHost, "0.0.0.0,[::]");
+	            ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
             }
         }
 	}

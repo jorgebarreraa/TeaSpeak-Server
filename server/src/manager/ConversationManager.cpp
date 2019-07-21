@@ -18,6 +18,203 @@ using namespace ts::server::conversation;
 
 namespace fs = std::experimental::filesystem;
 
+/* Using const O3 to improve unreadability */
+#if 0
+/*
+/* Debug */
+0x555555c542a2 push   rbp
+0x555555c542a3 mov    rbp,rsp
+0x555555c542a6 mov    QWORD PTR [rbp-0x28],rdi
+0x555555c542aa mov    QWORD PTR [rbp-0x30],rsi
+0x555555c542ae mov    QWORD PTR [rbp-0x38],rdx
+0x555555c542b2 mov    QWORD PTR [rbp-0x40],rcx
+0x555555c542b6 mov    rax,QWORD PTR [rbp-0x40]
+0x555555c542ba mov    QWORD PTR [rbp-0x20],rax
+0x555555c542be mov    rax,QWORD PTR [rbp-0x38]
+0x555555c542c2 mov    QWORD PTR [rbp-0x18],rax
+0x555555c542c6 mov    rax,QWORD PTR [rbp-0x28]
+0x555555c542ca mov    QWORD PTR [rbp-0x10],rax
+0x555555c542ce mov    rax,QWORD PTR [rbp-0x30]
+0x555555c542d2 mov    QWORD PTR [rbp-0x8],rax
+
+/* first loop */
+0x555555c542d6 cmp    QWORD PTR [rbp-0x18],0x7
+0x555555c542db jbe    0x555555c5431e <apply_crypt(void*, void*, unsigned long, unsigned long)+124>
+0x555555c542dd mov    rax,QWORD PTR [rbp-0x18]
+0x555555c542e1 and    eax,0x7
+0x555555c542e4 mov    rdx,QWORD PTR [rbp-0x20]
+0x555555c542e8 mov    ecx,eax
+0x555555c542ea shl    rdx,cl
+0x555555c542ed mov    rax,rdx
+0x555555c542f0 xor    rax,QWORD PTR [rbp-0x18]
+0x555555c542f4 xor    QWORD PTR [rbp-0x20],rax
+0x555555c542f8 mov    rax,QWORD PTR [rbp-0x10]
+0x555555c542fc mov    rax,QWORD PTR [rax]
+0x555555c542ff xor    rax,QWORD PTR [rbp-0x20]
+0x555555c54303 mov    rdx,rax
+0x555555c54306 mov    rax,QWORD PTR [rbp-0x8]
+0x555555c5430a mov    QWORD PTR [rax],rdx
+0x555555c5430d add    QWORD PTR [rbp-0x8],0x8
+0x555555c54312 add    QWORD PTR [rbp-0x10],0x8
+0x555555c54317 sub    QWORD PTR [rbp-0x18],0x8
+0x555555c5431c jmp    0x555555c542d6 /* first loop */
+
+/* Second loop */
+0x555555c5431e cmp    QWORD PTR [rbp-0x18],0x0
+0x555555c54323 je     0x555555c54364 <apply_crypt(void*, void*, unsigned long, unsigned long)+194>
+0x555555c54325 mov    rax,QWORD PTR [rbp-0x18]
+0x555555c54329 and    eax,0x7
+0x555555c5432c mov    rdx,QWORD PTR [rbp-0x20]
+0x555555c54330 mov    ecx,eax
+0x555555c54332 shl    rdx,cl
+0x555555c54335 mov    rax,rdx
+0x555555c54338 xor    rax,QWORD PTR [rbp-0x18]
+0x555555c5433c xor    QWORD PTR [rbp-0x20],rax
+0x555555c54340 mov    rax,QWORD PTR [rbp-0x10]
+0x555555c54344 movzx  edx,BYTE PTR [rax]
+0x555555c54347 mov    rax,QWORD PTR [rbp-0x20]
+0x555555c5434b xor    edx,eax
+0x555555c5434d mov    rax,QWORD PTR [rbp-0x8]
+0x555555c54351 mov    BYTE PTR [rax],dl
+0x555555c54353 sub    QWORD PTR [rbp-0x18],0x1
+0x555555c54358 add    QWORD PTR [rbp-0x10],0x1
+0x555555c5435d add    QWORD PTR [rbp-0x8],0x1
+0x555555c54362 jmp    0x555555c5431e /* second loop */
+0x555555c54364 nop
+0x555555c54365 pop    rbp
+0x555555c54366 ret
+
+
+/* O3 */
+0x555555c41d8f push   rbp
+0x555555c41d90 cmp    rdx,0x7
+0x555555c41d94 mov    r8,rcx
+0x555555c41d97 mov    rbp,rsp
+0x555555c41d9a push   r14
+0x555555c41d9c push   rbx
+0x555555c41d9d jbe    0x555555c41df8 <apply_crypt(void*, void*, unsigned long, unsigned long)+105>
+0x555555c41d9f lea    rbx,[rdx-0x8]
+0x555555c41da3 mov    r10,rsi
+0x555555c41da6 mov    r9,rdi
+0x555555c41da9 mov    rax,rdx
+0x555555c41dac mov    r11,rbx
+0x555555c41daf and    r11d,0x7
+0x555555c41db3 mov    ecx,eax
+0x555555c41db5 mov    r14,r8
+0x555555c41db8 add    r10,0x8
+0x555555c41dbc and    ecx,0x7
+0x555555c41dbf add    r9,0x8
+0x555555c41dc3 shl    r14,cl
+0x555555c41dc6 mov    rcx,r14
+0x555555c41dc9 xor    rcx,rax
+0x555555c41dcc sub    rax,0x8
+0x555555c41dd0 xor    r8,rcx
+0x555555c41dd3 mov    rcx,QWORD PTR [r9-0x8]
+0x555555c41dd7 xor    rcx,r8
+0x555555c41dda mov    QWORD PTR [r10-0x8],rcx
+0x555555c41dde cmp    rax,r11
+0x555555c41de1 jne    0x555555c41db3 <apply_crypt(void*, void*, unsigned long, unsigned long)+36>
+0x555555c41de3 shr    rbx,0x3
+0x555555c41de7 and    edx,0x7
+0x555555c41dea lea    rax,[rbx*8+0x8]
+0x555555c41df2 add    rdi,rax
+0x555555c41df5 add    rsi,rax
+0x555555c41df8 test   rdx,rdx
+0x555555c41dfb je     0x555555c41ed3 <apply_crypt(void*, void*, unsigned long, unsigned long)+324>
+0x555555c41e01 mov    rax,r8
+0x555555c41e04 mov    ecx,edx
+0x555555c41e06 xor    r8,rdx
+0x555555c41e09 shl    rax,cl
+0x555555c41e0c mov    rcx,rdx
+0x555555c41e0f xor    r8,rax
+0x555555c41e12 movzx  eax,BYTE PTR [rdi]
+0x555555c41e15 xor    eax,r8d
+0x555555c41e18 sub    rcx,0x1
+0x555555c41e1c mov    BYTE PTR [rsi],al
+0x555555c41e1e je     0x555555c41ed3 <apply_crypt(void*, void*, unsigned long, unsigned long)+324>
+0x555555c41e24 mov    rax,r8
+0x555555c41e27 xor    r8,rcx
+0x555555c41e2a shl    rax,cl
+0x555555c41e2d mov    rcx,rdx
+0x555555c41e30 xor    r8,rax
+0x555555c41e33 movzx  eax,BYTE PTR [rdi+0x1]
+0x555555c41e37 xor    eax,r8d
+0x555555c41e3a sub    rcx,0x2
+0x555555c41e3e mov    BYTE PTR [rsi+0x1],al
+0x555555c41e41 je     0x555555c41ed3 <apply_crypt(void*, void*, unsigned long, unsigned long)+324>
+0x555555c41e47 mov    rax,r8
+0x555555c41e4a xor    r8,rcx
+0x555555c41e4d shl    rax,cl
+0x555555c41e50 mov    rcx,rdx
+0x555555c41e53 xor    r8,rax
+0x555555c41e56 movzx  eax,BYTE PTR [rdi+0x2]
+0x555555c41e5a xor    eax,r8d
+0x555555c41e5d sub    rcx,0x3
+0x555555c41e61 mov    BYTE PTR [rsi+0x2],al
+0x555555c41e64 je     0x555555c41ed3 <apply_crypt(void*, void*, unsigned long, unsigned long)+324>
+0x555555c41e66 mov    rax,r8
+0x555555c41e69 xor    r8,rcx
+0x555555c41e6c shl    rax,cl
+0x555555c41e6f mov    rcx,rdx
+0x555555c41e72 xor    r8,rax
+0x555555c41e75 movzx  eax,BYTE PTR [rdi+0x3]
+0x555555c41e79 xor    eax,r8d
+0x555555c41e7c sub    rcx,0x4
+0x555555c41e80 mov    BYTE PTR [rsi+0x3],al
+0x555555c41e83 je     0x555555c41ed3 <apply_crypt(void*, void*, unsigned long, unsigned long)+324>
+0x555555c41e85 mov    rax,r8
+0x555555c41e88 xor    r8,rcx
+0x555555c41e8b shl    rax,cl
+0x555555c41e8e mov    rcx,rdx
+0x555555c41e91 xor    r8,rax
+0x555555c41e94 movzx  eax,BYTE PTR [rdi+0x4]
+0x555555c41e98 xor    eax,r8d
+0x555555c41e9b sub    rcx,0x5
+0x555555c41e9f mov    BYTE PTR [rsi+0x4],al
+0x555555c41ea2 je     0x555555c41ed3 <apply_crypt(void*, void*, unsigned long, unsigned long)+324>
+0x555555c41ea4 mov    rax,r8
+0x555555c41ea7 xor    r8,rcx
+0x555555c41eaa shl    rax,cl
+0x555555c41ead xor    r8,rax
+0x555555c41eb0 movzx  eax,BYTE PTR [rdi+0x5]
+0x555555c41eb4 xor    eax,r8d
+0x555555c41eb7 cmp    rdx,0x6
+0x555555c41ebb mov    BYTE PTR [rsi+0x5],al
+0x555555c41ebe je     0x555555c41ed3 <apply_crypt(void*, void*, unsigned long, unsigned long)+324>
+0x555555c41ec0 lea    rax,[r8+r8*1]
+0x555555c41ec4 xor    r8,0x1
+0x555555c41ec8 xor    r8,rax
+0x555555c41ecb xor    r8b,BYTE PTR [rdi+0x6]
+0x555555c41ecf mov    BYTE PTR [rsi+0x6],r8b
+0x555555c41ed3 pop    rbx
+0x555555c41ed4 pop    r14
+0x555555c41ed6 pop    rbp
+0x555555c41ed7 ret
+ */
+#endif
+__attribute__((optimize("-O3"), always_inline)) void apply_crypt(void* source, void* target, size_t length, uint64_t base_key) {
+	uint64_t crypt_key = base_key;
+	size_t length_left = length;
+	auto source_ptr = (uint8_t*) source;
+	auto dest_ptr = (uint8_t*) target;
+
+	while(length_left >= 8) {
+		crypt_key ^= (crypt_key << (length_left & 0x7U)) ^ length_left;
+		*(uint64_t*) dest_ptr = *(uint64_t*) source_ptr ^ crypt_key;
+
+		dest_ptr += 8;
+		source_ptr += 8;
+		length_left -= 8;
+	}
+	while(length_left > 0) {
+		crypt_key ^= (crypt_key << (length_left & 0x7U)) ^ length_left;
+		*dest_ptr = *source_ptr ^ (uint8_t) crypt_key;
+
+		length_left--;
+		source_ptr++;
+		dest_ptr++;
+	}
+}
 Conversation::Conversation(const std::shared_ptr<ts::server::conversation::ConversationManager> &handle, ts::ChannelId channel_id, const std::string& file) : _ref_handle(handle), _channel_id(channel_id), file_name(file) { }
 
 Conversation::~Conversation() {
@@ -50,6 +247,7 @@ bool Conversation::initialize(std::string& error) {
 
 	this->file_handle = fopen(this->file_name.c_str(), fs::exists(file) ? "r+" : "w+");
 	if(!this->file_handle) {
+		this->_volatile = true;
 		error = "failed to open file";
 		return false;
 	}
@@ -197,6 +395,11 @@ bool Conversation::initialize(std::string& error) {
 		else
 			this->_last_message_timestamp = system_clock::time_point{};
 	}
+	/* close the file handle because we've passed our checks */
+	{
+		fclose(this->file_handle);
+		this->file_handle = nullptr;
+	}
 	return true;
 }
 
@@ -214,14 +417,59 @@ void Conversation::finalize() {
 }
 
 void Conversation::cleanup_cache() {
-	//FIXME: Implement this shit here!
+	auto ref_handle = this->ref_handle();
+	if(!ref_handle)
+		return;
+	auto ref_server = ref_handle->ref_server();
+	if(!ref_server)
+		return;
+
+	{
+		lock_guard block(this->message_block_lock);
+		for(auto& block : this->message_blocks) {
+			block->block_header = nullptr;
+			block->indexed_block = nullptr;
+		}
+	}
+	{
+		lock_guard file_lock(this->file_handle_lock);
+		if(this->last_access + minutes(5) < system_clock::now()) {
+			if(this->file_handle) {
+				fclose(this->file_handle);
+				this->file_handle = nullptr;
+				debugMessage(ref_server->getServerId(), "[Conversations][{}] Closing file handle due to inactivity.", this->_channel_id);
+			}
+		}
+	}
 }
 
-ssize_t Conversation::fread(void *target, size_t length, ssize_t index) {
+bool Conversation::setup_file() {
+	this->file_handle = fopen(this->file_name.c_str(), fs::exists(this->file_name) ? "r+" : "w+");
+	if(!this->file_handle) {
+		auto ref_handle = this->ref_handle();
+		if(!ref_handle)
+			return false;
+		auto ref_server = ref_handle->ref_server();
+		if(!ref_server)
+			return false;
+
+		logError(ref_server->getServerId(), "[Conversations][{}] Failed to open closed file handle. ({} | {})", errno, strerror(errno));
+		return false;
+	}
+	setbuf(this->file_handle, nullptr); /* we're doing random access (a buffer is useless here) */
+	return true;
+}
+
+ssize_t Conversation::fread(void *target, size_t length, ssize_t index, bool acquire_lock) {
 	if(length == 0)
 		return 0;
 
-	lock_guard file_lock(this->file_handle_lock);
+	unique_lock file_lock(this->file_handle_lock, defer_lock);
+	if(acquire_lock)
+		file_lock.lock();
+	this->last_access = system_clock::now();
+	if(!this->file_handle && !this->setup_file())
+		return -3;
 	if(index >= 0) {
 		auto result = fseek(this->file_handle, index, SEEK_SET);
 		if(result < 0)
@@ -238,12 +486,17 @@ ssize_t Conversation::fread(void *target, size_t length, ssize_t index) {
 	return total_read;
 }
 
-ssize_t Conversation::fwrite(void *target, size_t length, ssize_t index, bool extend_file) {
+ssize_t Conversation::fwrite(void *target, size_t length, ssize_t index, bool extend_file, bool acquire_lock) {
 	if(length == 0)
 		return 0;
 
+	unique_lock file_lock(this->file_handle_lock, defer_lock);
+	if(acquire_lock)
+		file_lock.lock();
 	extend_file = false; /* fseek does the job good ad well */
-	lock_guard file_lock(this->file_handle_lock);
+	if(!this->file_handle && !this->setup_file())
+		return -3;
+	this->last_access = system_clock::now();
 	if(index >= 0) {
 		auto result = extend_file ? lseek(fileno(this->file_handle), index, SEEK_SET) : fseek(this->file_handle, index, SEEK_SET);
 		if(result < 0)
@@ -265,7 +518,7 @@ bool Conversation::load_message_block_header(const std::shared_ptr<ts::server::c
 		return true;
 
 	auto block_header = make_unique<fio::BlockHeader>();
-	if(this->fread(&*block_header, sizeof(*block_header), block->block_offset) != sizeof(*block_header)) {
+	if(this->fread(&*block_header, sizeof(*block_header), block->block_offset, true) != sizeof(*block_header)) {
 		error = "failed to read block header";
 		return false;
 	}
@@ -311,7 +564,7 @@ bool Conversation::load_message_block_index(const std::shared_ptr<ts::server::co
 
 		fio::MessageHeader header{};
 		while(offset < max_offset) {
-			if(this->fread(&header, sizeof(header), offset) != sizeof(header)) {
+			if(this->fread(&header, sizeof(header), offset, true) != sizeof(header)) {
 				error = "failed to read message header at index" + to_string(offset);
 				return false;
 			}
@@ -344,6 +597,12 @@ bool Conversation::load_messages(const std::shared_ptr<db::MessageBlock> &block,
 	if(index >= indexed_block->message_index.size())
 		return true;
 
+
+	unique_lock file_lock(this->file_handle_lock);
+	if(!this->file_handle && !this->setup_file()) {
+		error = "failed to open file handle";
+		return false;
+	}
 	auto result = fseek(this->file_handle, block->block_offset + indexed_block->message_index[index].offset, SEEK_SET);
 	if(result == EINVAL) {
 		error = "failed to seek to begin of an indexed block read";
@@ -357,7 +616,7 @@ bool Conversation::load_messages(const std::shared_ptr<db::MessageBlock> &block,
 		}
 
 		auto data = make_shared<fio::IndexedMessageData>();
-		if(this->fread(&data->header, sizeof(data->header), -1) != sizeof(data->header)) {
+		if(this->fread(&data->header, sizeof(data->header), -1, false) != sizeof(data->header)) {
 			error = "failed to read message header at index " + to_string(index);
 			return false;
 		}
@@ -367,42 +626,44 @@ bool Conversation::load_messages(const std::shared_ptr<db::MessageBlock> &block,
 			return false;
 		}
 
-		data->sender_unique_id.resize(data->header.sender_unique_id_length);
-		data->sender_name.resize(data->header.sender_name_length);
+		if(header->meta_encrypted) {
+			auto meta_size = data->header.sender_unique_id_length + data->header.sender_name_length;
+			auto meta_buffer = malloc(meta_size);
+
+			if(this->fread(meta_buffer, meta_size, -1, false) != meta_size) {
+				error = "failed to read message metadata at " + to_string(index);
+				free(meta_buffer);
+				return false;
+			}
+
+			apply_crypt(meta_buffer, meta_buffer, meta_size, (block->block_offset ^ data->header.message_timestamp) ^ 0x6675636b20796f75ULL); /* 0x6675636b20796f75 := 'fuck you' */
+
+			data->sender_unique_id.assign((char*) meta_buffer, data->header.sender_unique_id_length);
+			data->sender_name.assign((char*) meta_buffer + data->header.sender_unique_id_length, data->header.sender_name_length);
+			free(meta_buffer);
+		} else {
+			data->sender_unique_id.resize(data->header.sender_unique_id_length);
+			data->sender_name.resize(data->header.sender_name_length);
+
+			if(this->fread(data->sender_unique_id.data(), data->sender_unique_id.length(), -1, false) != data->sender_unique_id.length()) {
+				error = "failed to read message sender unique id at " + to_string(index);
+				return false;
+			}
+
+			if(this->fread(data->sender_name.data(), data->sender_name.length(), -1, false) != data->sender_name.length()) {
+				error = "failed to read message sender name id at " + to_string(index);
+				return false;
+			}
+		}
+
 		data->message.resize(data->header.message_length);
-
-		if(this->fread(data->sender_unique_id.data(), data->sender_unique_id.length(), -1) != data->sender_unique_id.length()) {
-			error = "failed to read message sender unique id at " + to_string(index);
-			return false;
-		}
-
-		if(this->fread(data->sender_name.data(), data->sender_name.length(), -1) != data->sender_name.length()) {
-			error = "failed to read message sender name id at " + to_string(index);
-			return false;
-		}
-
-		if(this->fread(data->message.data(), data->message.length(), -1) != data->message.length()) {
+		if(this->fread(data->message.data(), data->message.length(), -1, false) != data->message.length()) {
 			error = "failed to read message id at " + to_string(index);
 			return false;
 		}
 
-		if(header->message_encrypted) {
-			uint64_t crypt_key = block->block_offset ^ data->header.message_timestamp;
-			size_t length_left = data->message.size();
-			auto ptr = (char*) data->message.data();
-			while(length_left >= 8) {
-				crypt_key ^= (crypt_key << (length_left & 0x7)) ^ length_left;
-				*(uint64_t*) ptr ^= crypt_key;
-				ptr += 8;
-				length_left -= 8;
-			}
-			while(length_left > 0) {
-				crypt_key ^= (crypt_key << (length_left & 0x7)) ^ length_left;
-				*ptr ^= (uint8_t) crypt_key;
-				length_left--;
-				ptr++;
-			}
-		}
+		if(header->message_encrypted)
+			apply_crypt(data->message.data(), data->message.data(), data->message.size(), block->block_offset ^ data->header.message_timestamp);
 
 		message_data.message_data = data;
 		index++;
@@ -452,7 +713,7 @@ void Conversation::finish_block(const std::shared_ptr<ts::server::conversation::
 }
 
 bool Conversation::write_block_header(const std::shared_ptr<fio::BlockHeader> &header, size_t index, std::string &error) {
-	auto code = this->fwrite(&*header, sizeof(fio::BlockHeader), index, false);
+	auto code = this->fwrite(&*header, sizeof(fio::BlockHeader), index, false, true);
 	if(code == sizeof(fio::BlockHeader))
 		return true;
 	error = "write returned " + to_string(code);
@@ -527,6 +788,10 @@ void Conversation::process_write_queue(const std::chrono::system_clock::time_poi
 			//TODO: Find "free" blocks and use them! (But do not use indirectly finished blocks, their max size could be invalid)
 
 			unique_lock file_lock(this->file_handle_lock);
+			if(!this->file_handle && !this->setup_file()) {
+				logError(ref_server->getServerId(), "[Conversations][{}] Failed to reopen log file. Dropping message!", this->_channel_id);
+				return;
+			}
 			auto result = fseek(this->file_handle, 0, SEEK_END);
 			if(result != 0) {
 				logError(ref_server->getServerId(), "[Conversations][{}] failed to seek to the end (" + to_string(result) + " " + to_string(errno) + "). Could not create new block. Dropping message!", this->_channel_id);
@@ -553,7 +818,8 @@ void Conversation::process_write_queue(const std::chrono::system_clock::time_poi
 			block_header->first_message_timestamp = (uint64_t) duration_cast<milliseconds>(write_entry->message_timestamp.time_since_epoch()).count();
 			block_header->block_size = sizeof(fio::BlockHeader);
 
-			//block_header->message_encrypted = true; /* May add some kind of hidden debug option? */
+			block_header->message_encrypted = true; /* May add some kind of hidden debug option? */
+			block_header->meta_encrypted = true; /* May add some kind of hidden debug option? */
 			this->last_message_block->block_header = block_header;
 		}
 
@@ -563,61 +829,52 @@ void Conversation::process_write_queue(const std::chrono::system_clock::time_poi
 		block_header->last_message_timestamp = write_header.message_timestamp;
 
 		/* first write the header */
-		if(this->fwrite(&write_header, sizeof(write_header), entry_offset, true) != sizeof(write_header)) {
+		if(this->fwrite(&write_header, sizeof(write_header), entry_offset, true, true) != sizeof(write_header)) {
 			logError(ref_server->getServerId(), "[Conversations][{}] Failed to write message header. Dropping message!", this->_channel_id);
 			return;
 		}
 		entry_offset += sizeof(write_header);
 
-		/* then write the sender unique id */
-		if(this->fwrite(write_entry->sender_unique_id.data(), write_header.sender_unique_id_length, entry_offset, true) != write_header.sender_unique_id_length) {
-			logError(ref_server->getServerId(), "[Conversations][{}] Failed to write message sender unique id. Dropping message!", this->_channel_id);
-			return;
-		}
-		entry_offset += write_header.sender_unique_id_length;
+		/* write the metadata */
+		{
+			auto write_buffer_size = write_header.sender_unique_id_length + write_header.sender_name_length;
+			auto write_buffer = malloc(write_buffer_size);
 
-		/* then write the sender name */
-		if(this->fwrite(write_entry->sender_name.data(), write_header.sender_name_length, entry_offset, true) != write_header.sender_name_length) {
-			logError(ref_server->getServerId(), "[Conversations][{}] Failed to write message sender name. Dropping message!", this->_channel_id);
-			return;
+			memcpy(write_buffer, write_entry->sender_unique_id.data(), write_header.sender_unique_id_length);
+			memcpy((char*) write_buffer + write_header.sender_unique_id_length, write_entry->sender_name.data(), write_header.sender_name_length);
+
+			if(block_header->meta_encrypted)
+				apply_crypt(write_buffer, write_buffer, write_buffer_size, (this->last_message_block->block_offset ^ write_header.message_timestamp) ^ 0x6675636b20796f75ULL); /* 0x6675636b20796f75 := 'fuck you' */
+
+			/* then write the sender unique id */
+			if(this->fwrite(write_buffer, write_buffer_size, entry_offset, true, true) != write_buffer_size) {
+				logError(ref_server->getServerId(), "[Conversations][{}] Failed to write message header. Dropping message!", this->_channel_id);
+				free(write_buffer);
+				return;
+			}
+			free(write_buffer);
+			entry_offset += write_buffer_size;
 		}
-		entry_offset += write_header.sender_name_length;
 
 		/* then write the message */
-		bool message_result;
-		if(block_header->message_encrypted) {
-			uint64_t crypt_key = this->last_message_block->block_offset ^ write_header.message_timestamp;
-			size_t length_left = write_entry->message.size();
-			auto ptr = (char*) write_entry->message.data();
-			char* target_buffer = (char*) malloc(length_left);
-			char* target_buffer_ptr = target_buffer;
-			assert(target_buffer);
+		{
+			bool message_result;
+			if(block_header->message_encrypted) {
+				size_t length = write_entry->message.size();
+				char* target_buffer = (char*) malloc(length);
+				apply_crypt(write_entry->message.data(), target_buffer, length, this->last_message_block->block_offset ^ write_header.message_timestamp);
 
-			while(length_left >= 8) {
-				crypt_key ^= (crypt_key << (length_left & 0x7)) ^ length_left;
-				*(uint64_t*) target_buffer_ptr = crypt_key;
-				ptr += 8;
-				target_buffer_ptr += 8;
-				length_left -= 8;
+				message_result = this->fwrite(target_buffer, write_header.message_length, entry_offset, true, true) == write_header.message_length;
+				free(target_buffer);
+			} else {
+				message_result = this->fwrite(write_entry->message.data(), write_header.message_length, entry_offset, true, true) == write_header.message_length;
 			}
-			while(length_left > 0) {
-				crypt_key ^= (crypt_key << (length_left & 0x7)) ^ length_left;
-				*target_buffer_ptr = *ptr ^ (uint8_t) crypt_key;
-				length_left--;
-				ptr++;
-				target_buffer_ptr++;
+			if(!message_result) {
+				logError(ref_server->getServerId(), "[Conversations][{}] Failed to write message. Dropping message!", this->_channel_id);
+				return;
 			}
-
-			message_result = this->fwrite(target_buffer, write_header.message_length, entry_offset, true) == write_header.message_length;
-			free(target_buffer);
-		} else {
-			message_result = this->fwrite(write_entry->message.data(), write_header.message_length, entry_offset, true) == write_header.message_length;
+			entry_offset += write_header.message_length;
 		}
-		if(!message_result) {
-			logError(ref_server->getServerId(), "[Conversations][{}] Failed to write message. Dropping message!", this->_channel_id);
-			return;
-		}
-		entry_offset += write_header.message_length;
 
 		block_header->last_message_offset = (uint32_t) (entry_offset - this->last_message_block->block_offset - sizeof(fio::BlockHeader));
 		block_header->block_size += write_header.total_length;
@@ -751,6 +1008,14 @@ std::deque<std::shared_ptr<ConversationEntry>> Conversation::message_history(con
 	}
 
 	if(!this->volatile_only()) {
+		auto handle = this->_ref_handle.lock();
+		if(!handle)
+			return result;
+
+		auto ref_server = handle->ref_server();
+		if(!ref_server)
+			return result;
+
 		auto timestamp = result.empty() ? end_timestamp : result.back()->message_timestamp;
 
 		unique_lock lock(this->message_block_lock);
@@ -776,12 +1041,12 @@ std::deque<std::shared_ptr<ConversationEntry>> Conversation::message_history(con
 					auto block = *_rit;
 					/* lets search for messages */
 					if(!this->load_message_block_index(block, error)) {
-						//TODO: Log error
+						logWarning(ref_server->getServerId(), "[Conversations][{}] Failed to load message block {} for message lookup: {}", this->_channel_id, block->block_offset, error);
 						continue;
 					}
 					auto index = (*_rit)->indexed_block;
 					if(!index) {
-						//TODO Log error
+						logWarning(ref_server->getServerId(), "[Conversations][{}] Failed to reference indexed block within message block.", this->_channel_id);
 						continue;
 					}
 
@@ -803,7 +1068,7 @@ std::deque<std::shared_ptr<ConversationEntry>> Conversation::message_history(con
 
 
 					if(!this->load_messages(block, 0, std::distance(index->message_index.begin(), rmid) + 1, error)) {
-						//TODO: Log error
+						logWarning(ref_server->getServerId(), "[Conversations][{}] Failed to load messages within block {} for message lookup: {}", this->_channel_id, block->block_offset, error);
 						continue;
 					}
 					do {
@@ -813,6 +1078,8 @@ std::deque<std::shared_ptr<ConversationEntry>> Conversation::message_history(con
 
 						if(begin_timestamp.time_since_epoch().count() != 0 && rmid->timestamp < begin_timestamp)
 							return result;
+						if(rmid->timestamp >= timestamp)
+							continue; /* for some reason we got a message from the index of before where we are. This could happen for "orphaned" blocks which point to a valid block within the future block  */
 						/*
 							std::chrono::system_clock::time_point message_timestamp;
 
@@ -831,6 +1098,7 @@ std::deque<std::shared_ptr<ConversationEntry>> Conversation::message_history(con
 
 								data->message
 						}));
+						timestamp = rmid->timestamp;
 						if(--message_count == 0)
 							return result;
 					} while(rmid-- != index->message_index.begin());

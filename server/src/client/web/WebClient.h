@@ -32,6 +32,9 @@ namespace ts {
 
 		        bool shouldReceiveVoice(const std::shared_ptr<ConnectedClient> &sender) override;
 
+		        inline std::chrono::nanoseconds client_ping() { return this->client_ping_layer_7(); }
+		        inline std::chrono::nanoseconds client_ping_layer_5() { return this->ping.value; }
+		        inline std::chrono::nanoseconds client_ping_layer_7() { return this->js_ping.value; }
 	        protected:
 		        void handlePacketVoiceWhisper(const pipes::buffer_view &string, bool) override;
 
@@ -59,6 +62,15 @@ namespace ts {
 	                std::chrono::nanoseconds value;
 	                std::chrono::nanoseconds timeout{2000};
                 } ping;
+
+		        struct {
+			        uint8_t current_id = 0;
+			        std::chrono::system_clock::time_point last_request;
+			        std::chrono::system_clock::time_point last_response;
+
+			        std::chrono::nanoseconds value;
+			        std::chrono::nanoseconds timeout{2000};
+		        } js_ping;
 
                 std::mutex queue_lock;
                 std::deque<pipes::buffer> queue_read;
@@ -93,7 +105,6 @@ namespace ts {
 
 	        public:
 		        void send_voice_packet(const pipes::buffer_view &view, const VoicePacketFlags &flags) override;
-
 		        void send_voice_whisper_packet(const pipes::buffer_view &view, const VoicePacketFlags &flags) override;
 
 	        protected:

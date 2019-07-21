@@ -12,6 +12,7 @@
 #include <sql/SqlQuery.h>
 #include "../Group.h"
 #include <event.h>
+#include <misc/net.h>
 #include "../manager/IpListManager.h"
 
 namespace ts {
@@ -50,13 +51,20 @@ namespace ts {
         class QueryServer {
                 friend class QueryClient;
             public:
+        		struct Binding {
+        			sockaddr_storage address{};
+        			int file_descriptor = 0;
+        			::event* event_accept = nullptr;
+
+        			inline std::string as_string() { return net::to_string(address, true); }
+        		};
+
                 explicit QueryServer(sql::SqlManager*);
                 ~QueryServer();
 
-                bool start(const sockaddr_in&, std::string&);
+                bool start(const std::deque<std::shared_ptr<Binding>>& /* bindings */, std::string& /* error */);
                 void stop();
                 bool running(){ return active; }
-                sockaddr_in* boundedAddress(){ return boundAddress; }
 
                 void unregisterConnection(const std::shared_ptr<QueryClient> &);
 
@@ -83,22 +91,24 @@ namespace ts {
 		        threads::ThreadPool* executePool() { return this->_executePool; }
             private:
                 sql::SqlManager* sql;
-                sockaddr_in* boundAddress = nullptr;
 
                 bool active = false;
-                int serverSocket;
+		        std::deque<std::shared_ptr<Binding>> bindings;
                 std::vector<threads::Thread*> threads;
+
+                std::mutex server_reserve_fd_lock;
+		        int server_reserve_fd = -1; /* -1 = unset | 0 = in use | > 0 ready to use */
 
                 std::unique_ptr<IpListManager> ip_whitelist;
 		        std::unique_ptr<IpListManager> ip_blacklist;
 
                 //IO stuff
                 event_base* eventLoop = nullptr;
-                ::event* acceptEvent = nullptr;
+                std::chrono::system_clock::time_point accept_event_deleted;
 
                 threads::ThreadPool* _executePool = nullptr;
 
-                threads::Mutex clientLock;
+                std::mutex connected_clients_lock;
                 std::deque<std::shared_ptr<QueryClient>> connectedClients;
 
                 threads::Mutex loginLock;
@@ -107,8 +117,8 @@ namespace ts {
                 std::map<std::string, std::chrono::system_clock::time_point> queryBann;
 
                 threads::Thread* ioThread = nullptr;
-                threads::SchedulingTask tickingId = 0;
-                void onClientAccept(int fd, short ev, void *arg);
+                threads::SchedulingTask tickingId = nullptr;
+                void on_client_receive(int fd, short ev, void *arg);
                 void tick();
         };
     }

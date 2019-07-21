@@ -36,12 +36,12 @@ QueryServer::~QueryServer() {
 
 void QueryServer::unregisterConnection(const shared_ptr<QueryClient> &client) {
 	{
-		threads::MutexLock lock(this->clientLock);
+		lock_guard lock(this->connected_clients_lock);
 		auto found = std::find(this->connectedClients.begin(), this->connectedClients.end(), client);
 		if(found != this->connectedClients.end())
 			this->connectedClients.erase(found);
 		else
-			logError(LOG_QUERY, "Attempted to unregister an invalid query connection!");
+			logError(LOG_QUERY, "Attempted to unregister an invalid connection!");
 	}
 
     if(client->server) {
@@ -52,78 +52,109 @@ void QueryServer::unregisterConnection(const shared_ptr<QueryClient> &client) {
     /* client->handle = nullptr; */
 }
 
-bool QueryServer::start(const sockaddr_in& localAdress, std::string& errorMessage) {
-    if(this->running()) return false;
-    this->active = true;
-    boundAddress = new sockaddr_in;
-    memcpy(boundAddress, &localAdress, sizeof(localAdress));
+bool QueryServer::start(const deque<shared_ptr<QueryServer::Binding>> &bindings, std::string &error) {
+	if(this->active) {
+		error = "already started";
+		return false;
+	}
+	this->active = true;
 
-    ip_blacklist.reset(new IpListManager("query_ip_blacklist.txt", {"#A new line separated address blacklist", "#", "#For example if we dont want google:", "8.8.8.8"}));
-	ip_whitelist.reset(new IpListManager("query_ip_whitelist.txt", {"#A new line separated address whitelist", "#Every ip have no flood and login attempt limit!", "127.0.0.1/8", "::1"}));
-	string error;
-	if(!this->ip_blacklist->reload(error)) logError(LOG_QUERY, "Failed to load query blacklist: {}", error);
-	if(!this->ip_whitelist->reload(error)) logError(LOG_QUERY, "Failed to load query whitelist: {}", error);
-    this->serverSocket = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
-    if (serverSocket < 0) {
-        logCritical("Cant create server socket for file server");
-        return false;
-    }
+	/* load ip black/whitelist */
+	{
+		ip_blacklist.reset(new IpListManager("query_ip_blacklist.txt", {"#A new line separated address blacklist", "#", "#For example if we dont want google:", "8.8.8.8"}));
+		ip_whitelist.reset(new IpListManager("query_ip_whitelist.txt", {"#A new line separated address whitelist", "#Every ip have no flood and login attempt limit!", "127.0.0.1/8", "::1"}));
+		string error;
+		if(!this->ip_blacklist->reload(error)) logError(LOG_QUERY, "Failed to load query blacklist: {}", error);
+		if(!this->ip_whitelist->reload(error)) logError(LOG_QUERY, "Failed to load query whitelist: {}", error);
+	}
 
-    int enable = 1;
-    int disabled = 0;
-    if (setsockopt(serverSocket, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int)) < 0)
-        logError("setsockopt(SO_REUSEADDR) failed");
-    if(setsockopt(serverSocket, IPPROTO_TCP, TCP_NOPUSH, &disabled, sizeof disabled) < 0)
-        logError("Cant disable nopush! Error: "+to_string(errno)+" / "+strerror(errno));
-    setsockopt(serverSocket, SOL_SOCKET, SO_KEEPALIVE, &enable, sizeof(enable));
+	/* reserve backup file descriptor in case that the max file descriptors have been reached  */
+	{
+		this->server_reserve_fd = dup(1);
+		if(this->server_reserve_fd < 0)
+			logWarning(LOG_QUERY, "Failed to reserve a backup accept file descriptor. ({} | {})", errno, strerror(errno));
+	}
 
-    if(fcntl(serverSocket, F_SETFD, FD_CLOEXEC) < 0)
-        logError(LOG_QUERY, "Failed to enable FD_CLOEXEC for {} (QueryServer)", serverSocket);
+	/* setup event bases */
+	{
+		this->eventLoop = event_base_new();
+		this->ioThread = new threads::Thread(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, [&]{
+			while(this->active) {
+				debugMessage(LOG_QUERY, "Entering event loop ({})", (void*) this->eventLoop);
+				event_base_loop(this->eventLoop, EVLOOP_NO_EXIT_ON_EMPTY);
+				if(this->active) {
+					debugMessage(LOG_QUERY, "Event loop exited ({}). No active events. Sleeping 1 seconds", (void*) this->eventLoop);
+					this_thread::sleep_for(seconds(1));
+				} else {
+					debugMessage(LOG_QUERY, "Event loop exited ({})", (void*) this->eventLoop);
+				}
+			}
+		});
+		this->ioThread->name("EVENT Query").execute();
+	}
 
-    if (bind(serverSocket, (struct sockaddr *) &localAdress, sizeof(localAdress)) < 0) {
-        errorMessage = string() + "Cant bind server socket (" + strerror(errno) + ")";
-        return false;
-    }
-    if(listen(serverSocket, 255) < 0){
-        errorMessage = string() + "Cant listen on server socket (" + strerror(errno) + ")";
-        return false;
-    }
+	for(auto& binding : bindings) {
+		binding->file_descriptor = socket(binding->address.ss_family, SOCK_STREAM | SOCK_NONBLOCK, 0);
+		if(binding->file_descriptor < 0) {
+			logError(LOG_QUERY, "Failed to bind server to {}. (Failed to create socket: {} | {})", binding->as_string(), errno, strerror(errno));
+			continue;
+		}
 
-    this->eventLoop = event_base_new();
-    this->acceptEvent = event_new(this->eventLoop, this->serverSocket, EV_READ | EV_PERSIST, [](int a, short b, void* c){ ((QueryServer*) c)->onClientAccept(a, b, c); }, this);
-    event_add(this->acceptEvent, nullptr);
+		int enable = 1, disabled = 0;
 
-    this->ioThread = new threads::Thread(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, [&](){
-        debugMessage(LOG_QUERY, "Event base executed ({})", (void*) this->eventLoop);
-        event_base_dispatch(this->eventLoop);
-        debugMessage(LOG_QUERY, "Event base terminated ({})", (void*) this->eventLoop);
-    });
-    this->ioThread->name("EVENT Query").execute();
+		if (setsockopt(binding->file_descriptor, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int)) < 0)
+			logWarning(LOG_QUERY, "Failed to activate SO_REUSEADDR for binding {} ({} | {})", binding->as_string(), errno, strerror(errno));
+		if(setsockopt(binding->file_descriptor, IPPROTO_TCP, TCP_NOPUSH, &disabled, sizeof disabled) < 0)
+			logWarning(LOG_QUERY, "Failed to deactivate TCP_NOPUSH for binding {} ({} | {})", binding->as_string(), errno, strerror(errno));
+		if(binding->address.ss_family == AF_INET6) {
+			if(setsockopt(binding->file_descriptor, IPPROTO_IPV6, IPV6_V6ONLY, &enable, sizeof(int)) < 0)
+				logWarning(LOG_QUERY, "Failed to activate IPV6_V6ONLY for IPv6 binding {} ({} | {})", binding->as_string(), errno, strerror(errno));
+		}
+		if(fcntl(binding->file_descriptor, F_SETFD, FD_CLOEXEC) < 0)
+			logWarning(LOG_QUERY, "Failed to set flag FD_CLOEXEC for binding {} ({} | {})", binding->as_string(), errno, strerror(errno));
 
-    this->tickingId = serverInstance->scheduler()->schedule("query", bind(&QueryServer::tick, this), seconds(1));
-    return true;
+
+		if (bind(binding->file_descriptor, (struct sockaddr *) &binding->address, sizeof(binding->address)) < 0) {
+			logError(LOG_QUERY, "Failed to bind server to {}. (Failed to bind socket: {} | {})", binding->as_string(), errno, strerror(errno));
+			close(binding->file_descriptor);
+			continue;
+		}
+
+		if (listen(binding->file_descriptor, SOMAXCONN) < 0) {
+			logError(LOG_QUERY, "Failed to bind server to {}. (Failed to listen: {} | {})", binding->as_string(), errno, strerror(errno));
+			close(binding->file_descriptor);
+			continue;
+		}
+
+		binding->event_accept = event_new(this->eventLoop, binding->file_descriptor, EV_READ | EV_PERSIST, [](int a, short b, void* c){ ((QueryServer *) c)->on_client_receive(a, b, c); }, this);
+		event_add(binding->event_accept, nullptr);
+		this->bindings.push_back(binding);
+	}
+
+	if(this->bindings.empty()) {
+		this->stop();
+		error = "failed to bind to any address";
+		return false;
+	}
+
+	this->tickingId = serverInstance->scheduler()->schedule("query", bind(&QueryServer::tick, this), seconds(1));
+	return true;
 }
-
 void QueryServer::stop() {
-    if(!this->running()) return;
+    if(!this->running())
+    	return;
     active = false;
 	serverInstance->scheduler()->cancelTask("query");
 
-    this->clientLock.lock();
-    auto clList = this->connectedClients;
-    this->clientLock.unlock();
+	this->connected_clients_lock.lock();
+	auto connected_clients = this->connectedClients;
+    this->connected_clients_lock.unlock();
 
     Command cmd("serverstop");
     cmd["stopped"] = true;
-    for(const auto &client : clList){
+    for(const auto &client : connected_clients){
         client->sendCommand(cmd);
         client->disconnect("server stopped");
-    }
-
-    if(this->acceptEvent){
-        event_del(this->acceptEvent);
-        event_free(this->acceptEvent);
-        this->acceptEvent = nullptr;
     }
 
     {
@@ -144,6 +175,22 @@ void QueryServer::stop() {
     }
     this->threads.clear();
 
+	for(auto& binding : this->bindings) {
+		if(binding->event_accept) {
+			event_del_block(binding->event_accept);
+			event_free(binding->event_accept);
+			binding->event_accept = nullptr;
+		}
+		if(binding->file_descriptor > 0) {
+			if(shutdown(binding->file_descriptor, SHUT_RDWR) < 0)
+				logWarning(LOG_QUERY, "Failed to shutdown socket for binding {} ({} | {}).", binding->as_string(), errno, strerror(errno));
+			if(close(binding->file_descriptor) < 0)
+				logError(LOG_QUERY, "Failed to close socket for binding {} ({} | {}).", binding->as_string(), errno, strerror(errno));
+			binding->file_descriptor = -1;
+		}
+	}
+	this->bindings.clear();
+
 	if(this->eventLoop)
 		event_base_loopexit(this->eventLoop, nullptr);
     if(this->ioThread) {
@@ -160,41 +207,198 @@ void QueryServer::stop() {
 		this->eventLoop = nullptr;
 	}
 
-    delete this->boundAddress;
-    this->boundAddress = nullptr;
-
-    if(this->serverSocket > 0) {
-        if(shutdown(this->serverSocket, SHUT_RDWR) < 0) logError(LOG_QUERY, "Could not shutdown server socket!");
-        if(close(this->serverSocket) < 0) logError(LOG_QUERY, "Could not close server socket!");
+    if(this->server_reserve_fd > 0) {
+    	if(close(this->server_reserve_fd) < 0)
+    		logError(LOG_QUERY, "Failed to close backup file descriptor ({} | {})", errno, strerror(errno));
     }
-    this->serverSocket = -1;
+	this->server_reserve_fd = -1;
 }
 
-void QueryServer::onClientAccept(int fd, short ev, void *arg) {
-    sockaddr_in remoteAddr{};
-    memset(&remoteAddr, 0, sizeof(sockaddr_in));
-    socklen_t addrLength = sizeof(remoteAddr);
+inline std::string logging_address(const sockaddr_storage& address) {
+	if(config::server::disable_ip_saving)
+		return "X.X.X.X" + to_string(net::port(address));
+	return net::to_string(address, true);
+}
 
-    int acceptedSocketFd = accept(serverSocket, (struct sockaddr *) &remoteAddr, &addrLength);
-    if (acceptedSocketFd < 0) {
-        if(errno == EAGAIN) { //No manager
+inline void send_direct_disconnect(const sockaddr_storage& address, int file_descriptor, const char* message, size_t message_length) {
+	auto _non_block = [&]{
+		int flags = fcntl(file_descriptor, F_GETFL, 0);
+		if (flags == -1) {
+			debugMessage(LOG_QUERY, "[{}] Failed to set socket to nonblock. Flag query failed ({} | {})", logging_address(address), errno, strerror(errno));
+			return;
+		}
+
+		flags &= ~O_NONBLOCK;
+		if(fcntl(file_descriptor, F_SETFL, flags) == -1) {
+			debugMessage(LOG_QUERY, "[{}] Failed to set socket to nonblock. Flag apply failed ({} | {})", logging_address(address), errno, strerror(errno));
+			return;
+		}
+	};
+	_non_block();
+
+	{
+		struct timeval timeout{};
+		timeout.tv_sec = 5;
+		timeout.tv_usec = 0;
+		if (setsockopt (file_descriptor, SOL_SOCKET, SO_SNDTIMEO, (char *)&timeout, sizeof(timeout)) < 0)
+			debugMessage(LOG_QUERY, "[{}] Failed to set the send timeout on socket", logging_address(address));
+	}
+
+	bool broken_pipe = false;
+	auto _send = [&](const char* data, size_t length) {
+		if(broken_pipe)
+			return;
+
+		size_t written_bytes = 0;
+		while(written_bytes < length) {
+			auto result = send(file_descriptor, data + written_bytes, length - written_bytes, MSG_NOSIGNAL);
+			if(result <= 0) {
+				broken_pipe |= errno == EPIPE;
+				debugMessage(LOG_QUERY, "[{}] Failed to send a message of length {}. Bytes written: {}, error: {} | {}", logging_address(address), length, written_bytes, errno, strerror(errno));
+				return;
+			} else {
+				written_bytes += result;
+			}
+		}
+	};
+
+	/* we could ignore errors here */
+	_send(config::query::motd.data(), config::query::motd.size());
+	_send(message, message_length);
+
+	/* "flush" with the last new line and then close */
+	int flag = 1;
+	if(setsockopt(file_descriptor, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int)) < 0) {
+		debugMessage(LOG_QUERY, "[{}] Failed to enabled TCP no delay to flush the direct query disconnect socket ({} | {}).", logging_address(address), errno, strerror(errno));
+	}
+	_send(config::query::newlineCharacter.data(), config::query::newlineCharacter.size());
+
+	if(shutdown(file_descriptor, SHUT_RDWR) < 0) {
+		debugMessage(LOG_QUERY, "[{}] Failed to shutdown socket ({} | {}).", logging_address(address), errno, strerror(errno));
+	}
+	if(close(file_descriptor) < 0) {
+		debugMessage(LOG_QUERY, "[{}] Failed to close socket ({} | {}).", logging_address(address), errno, strerror(errno));
+	}
+}
+
+//dummyfdflood
+//dummyfdflood clear
+
+void QueryServer::on_client_receive(int _server_file_descriptor, short ev, void *arg) {
+	sockaddr_storage remote_address{};
+    memset(&remote_address, 0, sizeof(sockaddr_in));
+    socklen_t address_length = sizeof(remote_address);
+
+    int file_descriptor = accept(_server_file_descriptor, (struct sockaddr *) &remote_address, &address_length);
+    if (file_descriptor < 0) {
+        if(errno == EAGAIN)
             return;
+
+        if(errno == EMFILE || errno == ENFILE) {
+        	if(errno == EMFILE)
+        	    logError(LOG_QUERY, "Server ran out file descriptors. Please increase the process file descriptor limit or decrease the instance variable 'serverinstance_query_max_connections'");
+        	else
+		        logError(LOG_QUERY, "Server ran out file descriptors. Please increase the process and system-wide file descriptor limit or decrease the instance variable 'serverinstance_query_max_connections'");
+
+        	bool tmp_close_success = false;
+	        {
+		        lock_guard reserve_fd_lock(server_reserve_fd_lock);
+		        if(this->server_reserve_fd > 0) {
+			        debugMessage(LOG_QUERY, "Trying to accept client with the reserved file descriptor to send him a protocol limit reached exception.");
+			        auto _ = [&]{
+				        if(close(this->server_reserve_fd) < 0) {
+					        debugMessage(LOG_QUERY, "Failed to close reserved file descriptor");
+					        tmp_close_success = false;
+					        return;
+				        }
+				        this->server_reserve_fd = 0;
+
+				        errno = 0;
+				        file_descriptor = accept(_server_file_descriptor, (struct sockaddr *) &remote_address, &address_length);
+				        if(file_descriptor < 0) {
+					        if(errno == EMFILE || errno == ENFILE)
+						        debugMessage(LOG_QUERY, "[{}] Even with freeing the reserved descriptor accept failed. Attempting to reclaim reserved file descriptor", logging_address(remote_address));
+					        else if(errno == EAGAIN);
+					        else {
+						        debugMessage(LOG_QUERY, "[{}] Failed to accept client with reserved file descriptor. ({} | {})", logging_address(remote_address), errno, strerror(errno));
+					        }
+					        this->server_reserve_fd = dup(1);
+					        if(this->server_reserve_fd < 0)
+						        debugMessage(LOG_QUERY, "[{}] Failed to reclaim reserved file descriptor. Future clients cant be accepted!", logging_address(remote_address));
+					        else
+						        tmp_close_success = true;
+					        return;
+				        }
+				        debugMessage(LOG_QUERY, "[{}] Successfully accepted client via reserved descriptor (fd: {}). Initializing socket and sending MOTD and disconnect.", logging_address(remote_address), file_descriptor);
+
+				        static auto resource_limit_error = R"(error id=57344 msg=query\sserver\sresource\slimit\sreached extra_msg=file\sdescriptor\slimit\sexceeded)";
+				        send_direct_disconnect(remote_address, file_descriptor, resource_limit_error, strlen(resource_limit_error));
+
+				        this->server_reserve_fd = dup(1);
+				        if(this->server_reserve_fd < 0)
+					        debugMessage(LOG_QUERY, "Failed to reclaim reserved file descriptor. Future clients cant be accepted!");
+				        else
+					        tmp_close_success = true;
+				        logMessage(LOG_QUERY, "[{}] Dropping new query connection attempt because of too many open file descriptors.", logging_address(remote_address));
+			        };
+			        _();
+		        }
+	        }
+
+	        if(!tmp_close_success) {
+		        debugMessage(LOG_QUERY, "Sleeping two seconds because we're currently having no resources for this user. (Removing the accept event)");
+		        for(auto& binding : this->bindings)
+			        event_del_noblock(binding->event_accept);
+		        accept_event_deleted = system_clock::now();
+	            return;
+	        }
+	        return;
         }
 	    logMessage(LOG_QUERY, "Got an error while accepting a new client. (errno: {}, message: {})", errno, strerror(errno));
         return;
     }
+	{
+		unique_lock lock(this->connected_clients_lock);
+		auto max_connections = serverInstance->properties()[property::SERVERINSTANCE_QUERY_MAX_CONNECTIONS].as<size_t>();
+		if(max_connections > 0 && max_connections <= this->connectedClients.size()) {
+			lock.unlock();
+			logMessage(LOG_QUERY, "[{}] Dropping new query connection attempt because of too many connected query clients.", logging_address(remote_address));
+			static auto query_server_full = R"(error id=4611 msg=max\sclients\sreached)";
+			send_direct_disconnect(remote_address, file_descriptor, query_server_full, strlen(query_server_full));
+			return;
+		}
 
-    shared_ptr<QueryClient> client = std::make_shared<QueryClient>(this, acceptedSocketFd);
+		auto max_ip_connections = serverInstance->properties()[property::SERVERINSTANCE_QUERY_MAX_CONNECTIONS_PER_IP].as<size_t>();
+		if(max_ip_connections > 0) {
+			size_t connection_count = 0;
+			for(auto& client : this->connectedClients) {
+				if(net::address_equal(client->remote_address, remote_address))
+					connection_count++;
+			}
+
+			if(connection_count >= max_ip_connections) {
+				lock.unlock();
+				logMessage(LOG_QUERY, "[{}] Dropping new query connection attempt because of too many simultaneously connected session from this ip.", logging_address(remote_address));
+				static auto query_server_full = R"(error id=4610 msg=too\smany\ssimultaneously\sconnected\ssessions)";//
+				send_direct_disconnect(remote_address, file_descriptor, query_server_full, strlen(query_server_full));
+				return;
+			}
+		}
+	}
+
+    shared_ptr<QueryClient> client = std::make_shared<QueryClient>(this, file_descriptor);
     client->applySelfLock(client);
-    memcpy(&client->remote_address, &remoteAddr, sizeof(sockaddr_in));
+    memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
 
-    this->clientLock.lock();
-    this->connectedClients.push_back(client);
-    this->clientLock.unlock();
+	{
+		lock_guard lock(this->connected_clients_lock);
+		this->connectedClients.push_back(client);
+	}
     client->preInitialize();
-    if(client->readEvent)
-    	event_add(client->readEvent, nullptr);
-    logMessage(LOG_QUERY, "Got new client from {}", client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()));
+    if(client->readEvent) {
+	    event_add(client->readEvent, nullptr);
+    }
+	logMessage(LOG_QUERY, "Got new client from {}", client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()));
 }
 
 /*
@@ -351,7 +555,7 @@ void QueryServer::tick() {
 
     decltype(this->connectedClients) clCopy;
     {
-        threads::MutexLock lock(this->clientLock);
+        lock_guard lock(this->connected_clients_lock);
         clCopy = this->connectedClients;
     }
     for(const auto& cl : clCopy) cl->queryTick();
@@ -379,5 +583,11 @@ void QueryServer::tick() {
             for(const auto& ip : qbanErase)
                 this->loginAttempts.erase(ip);
         }
+    }
+    if(this->accept_event_deleted.time_since_epoch().count() != 0 && accept_event_deleted + seconds(5) < system_clock::now()) {
+    	debugMessage(LOG_QUERY, "Readding accept event and try again if we have enough resources again.");
+    	for(auto& binding : this->bindings)
+    		event_add(binding->event_accept, nullptr);
+	    accept_event_deleted = system_clock::time_point{};
     }
 }

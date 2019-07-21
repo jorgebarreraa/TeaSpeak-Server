@@ -12,6 +12,7 @@
 #include <condition_variable>
 #include "Variable.h"
 #include <Definitions.h>
+#include <misc/net.h>
 
 namespace ts {
     namespace file {
@@ -78,15 +79,23 @@ namespace ts {
         class FileServer {
                 friend class FileClient;
             public:
+		        struct Binding {
+			        sockaddr_storage address{};
+			        int file_descriptor = 0;
+			        ::event* event_accept = nullptr;
+
+			        inline std::string as_string() { return net::to_string(address, true); }
+		        };
+
                 FileServer();
                 ~FileServer();
 
-                bool start(const sockaddr_in&);
+		        bool start(const std::deque<std::shared_ptr<Binding>>& /* bindings */, std::string& /* error */);
                 void stop();
-                bool running(){ return active; }
-                sockaddr_in* boundedAddress(){ return boundAddress; }
+		        ts_always_inline bool running(){ return active; }
+		        ts_always_inline std::deque<std::shared_ptr<Binding>> list_bindings() { return this->bindings; }
 
-                std::shared_ptr<file::Directory> createDirectory(std::string name, std::shared_ptr<file::Directory> parent);
+		        std::shared_ptr<file::Directory> createDirectory(std::string name, std::shared_ptr<file::Directory> parent);
                 bool fileExists(std::shared_ptr<file::Directory>);
                 bool fileExists(std::shared_ptr<file::File>);
                 std::shared_ptr<file::FileEntry> findFile(std::string, std::shared_ptr<file::Directory> = nullptr);
@@ -112,15 +121,16 @@ namespace ts {
 		        std::deque<std::shared_ptr<FileClient>> running_file_transfers(const std::shared_ptr<ConnectedClient> & /* client */ = nullptr);
 		        std::deque<std::shared_ptr<file::FileTransfereKey>> pending_file_transfers(const std::shared_ptr<ConnectedClient> & /* client */ = nullptr);
             private:
-                sockaddr_in* boundAddress = nullptr;;
-
                 bool active = false;
-                int serverSocket;
+		        std::deque<std::shared_ptr<Binding>> bindings;
                 std::string rootPath = "./files/";
 
                 //IO stuff
                 event_base* ioLoop = nullptr;
-                ::event* acceptEvent = nullptr;
+		        std::chrono::system_clock::time_point accept_event_deleted;
+
+		        std::mutex server_reserve_fd_lock;
+		        int server_reserve_fd = -1; /* -1 = unset | 0 = in use | > 0 ready to use */
 
                 threads::Mutex clientLock;
                 std::deque<std::shared_ptr<FileClient>> connectedClients;
@@ -130,7 +140,7 @@ namespace ts {
 		        }
 
                 threads::Thread* ioThread = nullptr;
-                void onClientAccept(int fd, short ev, void *arg);
+                void on_client_accept(int fd, short ev, void *arg);
 
                 std::deque<std::shared_ptr<FileClient>> tickQueue;
                 std::deque<threads::Thread*> tickingThreads;

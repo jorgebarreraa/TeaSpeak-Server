@@ -101,7 +101,6 @@ size_t FileClient::used_bandwidth() {
 }
 
 std::string FileClient::client_prefix() {
-	auto ip_address = net::to_string(this->remoteAddress.sin_addr);
 	bool hide_ip = config::server::disable_ip_saving;
 	if(!hide_ip) {
 		auto client = this->client;
@@ -112,10 +111,13 @@ std::string FileClient::client_prefix() {
 			}
 		}
 	}
+	std::string address = "";
 	if(hide_ip)
-		ip_address = "X.X.X.X";
-	if(this->client) return "[" + to_string(this->client->getServerId()) + "|" + ip_address + ":" + to_string(htons(this->remoteAddress.sin_port)) + "| " + this->client->getDisplayName() + "]";
-	return "[0|" + ip_address + ":" + to_string(htons(this->remoteAddress.sin_port)) + "|unconnected]";
+		address = "X.X.X.X:" + to_string(net::port(this->remote_address));
+	else
+		address = net::to_string(this->remote_address);
+	if(this->client) return "[" + to_string(this->client->getServerId()) + "|" + address + "| " + this->client->getDisplayName() + "]";
+	return "[0|" + address + "|unconnected]";
 }
 
 size_t FileClient::transferred_bytes() {

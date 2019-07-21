@@ -9,6 +9,7 @@
 #include <misc/time.h>
 #include <misc/memtracker.h>
 #include <sql/sqlite/SqliteSQL.h>
+#include <sys/resource.h>
 #include "CommandHandler.h"
 #include "src/server/QueryServer.h"
 
@@ -65,6 +66,8 @@ namespace terminal {
                 handleCommandPermGrant(cmd);
             else if(cmd.lcommand == "dummycrash" || cmd.lcommand == "dummy_crash")
 	            handleCommandDummyCrash(cmd);
+            else if(cmd.lcommand == "dummyfdflood" || cmd.lcommand == "dummy_fdflood")
+	            handleCommandDummyFdFlood(cmd);
             else if(cmd.lcommand == "meminfo")
 	            handleCommandMemInfo(cmd);
             else if(cmd.lcommand == "spoken")
@@ -455,6 +458,39 @@ namespace terminal {
 	    extern bool handleStatsReset(TerminalCommand& cmd) {
         	serverInstance->properties()[property::SERVERINSTANCE_MONTHLY_TIMESTAMP] = 0;
 		    logMessage("Monthly statistics will be reset");
+        	return true;
+        }
+
+        deque<int> fd_leaks;
+        bool handleCommandDummyFdFlood(TerminalCommand& cmd) {
+	        size_t value;
+        	if(cmd.arguments.size() < 1) {
+		        value = 1024;
+
+		        rlimit limit{1024, 10000};
+		        setrlimit(7, &limit);
+        	} else if(cmd.larguments[0] == "clear") {
+		        logMessage("Clearup leaks");
+		        for(auto& fd : fd_leaks)
+		        	close(fd);
+		        fd_leaks.clear();
+		        return;
+        	} else {
+		        value = cmd.arguments[0].as<size_t>();
+        	}
+
+
+        	logMessage("Leaking {} file descriptors", value);
+        	size_t index = 0;
+        	while(index < value) {
+        		auto fd = dup(1);
+        		if(fd < 0)
+        			logMessage("Failed to create a file descriptor {} | {}", errno, strerror(errno));
+        		else
+			        fd_leaks.push_back(fd);
+
+		        index++;
+        	}
         	return true;
         }
     }

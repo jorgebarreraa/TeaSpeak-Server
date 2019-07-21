@@ -166,9 +166,9 @@ void FileClient::handleMessageRead(int fd, short, void *) {
 	    }
 	    if(this->state_connection == C_CONNECTED) {
 	    	if(this->state_transfer == T_TRANSFER)
-			    logError(LOG_FT, "{} Transfer hang up. Remote peer closed the connection.", this->client_prefix());
+			    logWarning(LOG_FT, "{} Transfer hang up. Remote peer closed the connection.", this->client_prefix());
 	    	else
-	    		logTrace(LOG_FT, "{} Received notification that the remote peer has closed the connection", this->client_prefix());
+	    		logMessage(LOG_FT, "{} Remote peer has closed the connection before initializing a transfer.", this->client_prefix());
 		    self->disconnect(seconds(3));
 	    }
 	    return;

@@ -63,7 +63,7 @@ std::shared_ptr<file::FileEntry> FileServer::findFile(std::string path, std::sha
 
     fs::path absPath = fs::u8path(path);
     if(!fs::is_regular_file(absPath) && !fs::is_directory(absPath)){
-        debugMessage(lstream << "Could not find requested file. Abs path: " << absPath << "|" << path << ". (path=" << path << ", parent=" << (parent ? parent->path + "/" + parent->name : "./") << ")");
+    	debugMessage(LOG_FT, "Could not find requested file. Abs path: {} | {}. (path={}, parent={})", absPath.string(), path, path, (parent ? parent->path + "/" + parent->name : "./"));
         return nullptr;
     }
 
@@ -113,7 +113,7 @@ std::vector<std::shared_ptr<file::FileEntry>> FileServer::listFiles(std::shared_
             entry->lastChanged = fs::last_write_time(elm.path());
             result.push_back(entry);
         } else {
-            logError("Invalid file in file tree. File path: " + elm.path().string());
+            logError(LOG_FT, "Invalid file in file tree. File path: " + elm.path().string());
         }
     }
 
@@ -207,7 +207,7 @@ std::shared_ptr<file::FileTransfereKey> FileServer::generateUploadTransferKey(st
         threads::MutexLock lock(this->keylock);
         pendingKeys.push_back(result);
     }
-    debugMessage("Created file upload key=" + result->key + " for " + targetFile + " (" + to_string(size) + " bytes)");
+    debugMessage(LOG_FT, "Created file upload key=" + result->key + " for " + targetFile + " (" + to_string(size) + " bytes)");
     return result;
 }
 
@@ -216,8 +216,10 @@ std::shared_ptr<file::Directory> FileServer::resolveDirectory(const shared_ptr<T
     if(!findFile(path))
         this->createDirectory(path.string(), nullptr);
     path += subPath;
-    logMessage(lstream << "resolve " << path.string() << " -> " << findFile(path.string()) << " -> " << typeid(findFile(path.string())).name() << endl);
-    return static_pointer_cast<file::Directory>(findFile(path.string()));
+
+    auto ffile = findFile(path.string());
+    debugMessage(LOG_FT, "Resolve {} => {} -> {}", path.string(), (void*) ffile.get(), typeid(ffile).name());
+    return static_pointer_cast<file::Directory>(ffile);
 }
 
 std::shared_ptr<file::Directory> FileServer::iconDirectory(const shared_ptr<TSServer> &server) {
@@ -268,56 +270,90 @@ void FileServer::deleteServer(const shared_ptr<TSServer> &server) {
 	if(fs::exists(path)) {
 		error_code error;
 		if(fs::remove_all(path, error) == 0)
-			logError(0, "Could not delete server directory {} ({} | {})", path.string(), error.value(), error.message());
+			logError(LOG_FT, "Could not delete server directory {} ({} | {})", path.string(), error.value(), error.message());
 	} else {
-		logError(0, "Could not delete missing server directory (" + path.string() + ")");
+		logError(LOG_FT, "Could not delete missing server directory (" + path.string() + ")");
 	}
 }
 
 //The actual server!
-bool FileServer::start(const sockaddr_in& localAdress) {
-    if(this->running()) return false;
-
+bool FileServer::start(const std::deque<std::shared_ptr<FileServer::Binding>>& bindings, std::string& error) {
+    if(this->running()) {
+		error = "server already running";
+	    return false;
+    }
     this->active = true;
-    boundAddress = new sockaddr_in;
-    memcpy(boundAddress, &localAdress, sizeof(localAdress));
 
-    this->serverSocket = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
-    if (serverSocket < 0) {
-        logCritical(LOG_FT, "Cant create server socket for file server");
-        return false;
-    }
-
-    int enable = 1;
-    int disabled = 0;
-    if (setsockopt(serverSocket, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int)) < 0) {
-	    logError(LOG_FT, "setsockopt(SO_REUSEADDR) failed");
-    }
-    if(setsockopt(serverSocket, IPPROTO_TCP, TCP_NOPUSH, &disabled, sizeof disabled) < 0) {
-	    logError(LOG_FT, lstream << "Cant disable nopush! Error: "+to_string(errno)+" / "+strerror(errno) << endl);
-    }
-	if(fcntl(serverSocket, F_SETFD, FD_CLOEXEC) < 0) {
-		logError(LOG_QUERY, "Failed to enable FD_CLOEXEC for {} (QueryServer)", serverSocket);
+	/* reserve backup file descriptor in case that the max file descriptors have been reached  */
+	{
+		this->server_reserve_fd = dup(1);
+		if(this->server_reserve_fd < 0)
+			logWarning(LOG_FT, "Failed to reserve a backup accept file descriptor. ({} | {})", errno, strerror(errno));
 	}
 
-    if (bind(serverSocket, (struct sockaddr *) &localAdress, sizeof(localAdress)) < 0) {
-        logError(LOG_FT, lstream << "Cant bind server socket (" << strerror(errno) << ")" << endl);
-        return false;
-    }
-    if(listen(serverSocket, 255) < 0){
-        logError(LOG_FT, lstream << "Cant listen on server socket (" << strerror(errno) << ")" << endl);
-        return false;
-    }
+	/* setup event bases */
+	{
+		this->ioLoop = event_base_new();
+		this->ioThread = new threads::Thread(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, [&]{
+			while(this->active) {
+				debugMessage(LOG_FT, "Entering event loop ({})", (void*) this->ioLoop);
+				event_base_loop(this->ioLoop, EVLOOP_NO_EXIT_ON_EMPTY);
+				if(this->active) {
+					debugMessage(LOG_FT, "Event loop exited ({}). No active events. Sleeping 1 seconds", (void*) this->ioLoop);
+					this_thread::sleep_for(seconds(1));
+				} else {
+					debugMessage(LOG_FT, "Event loop exited ({})", (void*) this->ioLoop);
+				}
+			}
+		});
+		this->ioThread->name("File IO #1").execute();
+	}
 
-    ioLoop = event_base_new();
-    this->acceptEvent = event_new(this->ioLoop, this->serverSocket, EV_READ | EV_PERSIST, [](int a, short b, void* c){ ((FileServer*) c)->onClientAccept(a, b, c); }, this);
-    event_add(this->acceptEvent, nullptr);
+	{
+		for(auto& binding : bindings) {
+			binding->file_descriptor = socket(binding->address.ss_family, SOCK_STREAM | SOCK_NONBLOCK, 0);
+			if(binding->file_descriptor < 0) {
+				logError(LOG_FT, "Failed to bind server to {}. (Failed to create socket: {} | {})", binding->as_string(), errno, strerror(errno));
+				continue;
+			}
 
-    this->ioThread = new threads::Thread(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, [&](){
-        event_base_dispatch(this->ioLoop);
-        debugMessage(LOG_FT, "File-Server accept thread terminated");
-    });
-    this->ioThread->name("File IO #1").execute();
+			int enable = 1, disabled = 0;
+
+			if (setsockopt(binding->file_descriptor, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int)) < 0)
+				logWarning(LOG_FT, "Failed to activate SO_REUSEADDR for binding {} ({} | {})", binding->as_string(), errno, strerror(errno));
+			if(setsockopt(binding->file_descriptor, IPPROTO_TCP, TCP_NOPUSH, &disabled, sizeof disabled) < 0)
+				logWarning(LOG_FT, "Failed to deactivate TCP_NOPUSH for binding {} ({} | {})", binding->as_string(), errno, strerror(errno));
+			if(binding->address.ss_family == AF_INET6) {
+				if(setsockopt(binding->file_descriptor, IPPROTO_IPV6, IPV6_V6ONLY, &enable, sizeof(int)) < 0)
+					logWarning(LOG_FT, "Failed to activate IPV6_V6ONLY for IPv6 binding {} ({} | {})", binding->as_string(), errno, strerror(errno));
+			}
+			if(fcntl(binding->file_descriptor, F_SETFD, FD_CLOEXEC) < 0)
+				logWarning(LOG_FT, "Failed to set flag FD_CLOEXEC for binding {} ({} | {})", binding->as_string(), errno, strerror(errno));
+
+
+			if (bind(binding->file_descriptor, (struct sockaddr *) &binding->address, sizeof(binding->address)) < 0) {
+				logError(LOG_FT, "Failed to bind server to {}. (Failed to bind socket: {} | {})", binding->as_string(), errno, strerror(errno));
+				close(binding->file_descriptor);
+				continue;
+			}
+
+			if (listen(binding->file_descriptor, SOMAXCONN) < 0) {
+				logError(LOG_FT, "Failed to bind server to {}. (Failed to listen: {} | {})", binding->as_string(), errno, strerror(errno));
+				close(binding->file_descriptor);
+				continue;
+			}
+
+			binding->event_accept = event_new(this->ioLoop, binding->file_descriptor, EV_READ | EV_PERSIST, [](int a, short b, void* c){ ((FileServer *) c)->on_client_accept(a, b, c); }, this);
+			event_add(binding->event_accept, nullptr);
+			this->bindings.push_back(binding);
+		}
+
+		if(this->bindings.empty()) {
+			this->stop();
+			error = "failed to bind to any address";
+			return false;
+		}
+	}
 
     for(int index = 0; index < 2; index++){
         auto th = new threads::Thread(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, &FileServer::clientTickingExecutor, this);
@@ -335,16 +371,26 @@ void FileServer::stop() {
 		this->tickingCon.notify_all();
 	}
 
-    if(this->acceptEvent) {
-	    event_del(this->acceptEvent);
-	    event_free(this->acceptEvent);
-	    this->acceptEvent = nullptr;
-    }
+	for(auto& binding : this->bindings) {
+		if(binding->event_accept) {
+			event_del_block(binding->event_accept);
+			event_free(binding->event_accept);
+			binding->event_accept = nullptr;
+		}
+		if(binding->file_descriptor > 0) {
+			if(shutdown(binding->file_descriptor, SHUT_RDWR) < 0)
+				logWarning(LOG_FT, "Failed to shutdown socket for binding {} ({} | {}).", binding->as_string(), errno, strerror(errno));
+			if(close(binding->file_descriptor) < 0)
+				logError(LOG_FT, "Failed to close socket for binding {} ({} | {}).", binding->as_string(), errno, strerror(errno));
+			binding->file_descriptor = -1;
+		}
+	}
+	this->bindings.clear();
 
-    auto clClone = this->connectedClients;
-    for(const auto& cl : clClone) {
-	    cl->disconnect(chrono::milliseconds(1));
-    }
+	auto clClone = this->connectedClients;
+	for(const auto& cl : clClone) {
+		cl->disconnect(chrono::milliseconds(1));
+	}
 
 	if(this->ioLoop) {
 		event_base_loopbreak(this->ioLoop);
@@ -370,40 +416,135 @@ void FileServer::stop() {
 		this->ioLoop = nullptr;
 	}
 
-    delete this->boundAddress;
-    this->boundAddress = nullptr;
-
-    if(this->serverSocket > 0){
-        if(shutdown(this->serverSocket, SHUT_RDWR) < 0) logError(LOG_FT,  "Could not shutdown server socket!");
-        if(close(this->serverSocket) < 0) logError(LOG_FT,  "Could not close server socket!");
-    }
-    this->serverSocket = 0;
+	if(this->server_reserve_fd > 0) {
+		if(close(this->server_reserve_fd) < 0)
+			logError(LOG_FT, "Failed to close backup file descriptor ({} | {})", errno, strerror(errno));
+	}
+	this->server_reserve_fd = -1;
 }
 
+inline std::string logging_address(const sockaddr_storage& address) {
+	if(config::server::disable_ip_saving)
+		return "[0|X.X.X.X" + to_string(net::port(address)) + "|unconnected]";
+	return "[0|X.X.X.X" + net::to_string(address, true) + "|unconnected]";
+}
 
-void FileServer::onClientAccept(int fd, short ev, void *arg) {
-    sockaddr_in remoteAddr{};
-    memset(&remoteAddr, 0, sizeof(sockaddr_in));
-    socklen_t addrLength = sizeof(remoteAddr);
+#define CLOSE_CONNECTION \
+if(shutdown(file_descriptor, SHUT_RDWR) < 0) { \
+	debugMessage(LOG_FT, "[{}] Failed to shutdown socket ({} | {}).", logging_address(remote_address), errno, strerror(errno)); \
+} \
+if(close(file_descriptor) < 0) { \
+	debugMessage(LOG_FT, "[{}] Failed to close socket ({} | {}).", logging_address(remote_address), errno, strerror(errno)); \
+}
 
-    int acceptedSocketFd = accept(serverSocket, (struct sockaddr *) &remoteAddr, &addrLength);
-    if (acceptedSocketFd < 0) {
-        if(errno == EAGAIN){ //No manager
-	        return;
-        }
-	    logError(LOG_FT, "Having an error while accepting a new client. ({}/{})", errno, strerror(errno));
-        return;
-    }
+void FileServer::on_client_accept(int _server_file_descriptor, short ev, void *arg) {
+	sockaddr_storage remote_address{};
+	memset(&remote_address, 0, sizeof(remote_address));
+    socklen_t address_length = sizeof(remote_address);
 
-    shared_ptr<FileClient> client = std::make_shared<FileClient>(this, acceptedSocketFd);
+	int file_descriptor = accept(_server_file_descriptor, (struct sockaddr *) &remote_address, &address_length);
+	if (file_descriptor < 0) {
+		if(errno == EAGAIN)
+			return;
+
+		if(errno == EMFILE || errno == ENFILE) {
+			if(errno == EMFILE)
+				logError(LOG_FT, "Server ran out file descriptors. Please increase the process file descriptor limit or decrease the instance variable 'serverinstance_filetransfer_max_connections'");
+			else
+				logError(LOG_FT, "Server ran out file descriptors. Please increase the process and system-wide file descriptor limit or decrease the instance variable 'serverinstance_filetransfer_max_connections'");
+
+			bool tmp_close_success = false;
+			{
+				lock_guard reserve_fd_lock(server_reserve_fd_lock);
+				if(this->server_reserve_fd > 0) {
+					debugMessage(LOG_FT, "Trying to accept client with the reserved file descriptor to close the incomming connection.");
+					auto _ = [&]{
+						if(close(this->server_reserve_fd) < 0) {
+							debugMessage(LOG_FT, "Failed to close reserved file descriptor");
+							tmp_close_success = false;
+							return;
+						}
+						this->server_reserve_fd = 0;
+
+						errno = 0;
+						file_descriptor = accept(_server_file_descriptor, (struct sockaddr *) &remote_address, &address_length);
+						if(file_descriptor < 0) {
+							if(errno == EMFILE || errno == ENFILE)
+								debugMessage(LOG_FT, "[{}] Even with freeing the reserved descriptor accept failed. Attempting to reclaim reserved file descriptor", logging_address(remote_address));
+							else if(errno == EAGAIN);
+							else {
+								debugMessage(LOG_FT, "[{}] Failed to accept client with reserved file descriptor. ({} | {})", logging_address(remote_address), errno, strerror(errno));
+							}
+							this->server_reserve_fd = dup(1);
+							if(this->server_reserve_fd < 0)
+								debugMessage(LOG_FT, "[{}] Failed to reclaim reserved file descriptor. Future clients cant be accepted!", logging_address(remote_address));
+							else
+								tmp_close_success = true;
+							return;
+						}
+						debugMessage(LOG_FT, "[{}] Successfully accepted client via reserved descriptor (fd: {}). Disconnecting client.", logging_address(remote_address), file_descriptor);
+
+						CLOSE_CONNECTION
+						this->server_reserve_fd = dup(1);
+						if(this->server_reserve_fd < 0)
+							debugMessage(LOG_FT, "Failed to reclaim reserved file descriptor. Future clients cant be accepted!");
+						else
+							tmp_close_success = true;
+						logMessage(LOG_FT, "[{}] Dropping file transfer connection attempt because of too many open file descriptors.", logging_address(remote_address));
+					};
+					_();
+				}
+			}
+
+			if(!tmp_close_success) {
+				debugMessage(LOG_FT, "Sleeping two seconds because we're currently having no resources for this user. (Removing the accept event)");
+				for(auto& binding : this->bindings)
+					event_del_noblock(binding->event_accept);
+				accept_event_deleted = system_clock::now();
+				return;
+			}
+			return;
+		}
+		logMessage(LOG_FT, "Got an error while accepting a new client. (errno: {}, message: {})", errno, strerror(errno));
+		return;
+	}
+	{
+		unique_lock lock(this->clientLock);
+		auto max_connections = serverInstance->properties()[property::SERVERINSTANCE_FILETRANSFER_MAX_CONNECTIONS].as<size_t>();
+		if(max_connections > 0 && max_connections <= this->connectedClients.size()) {
+			lock.unlock();
+			logMessage(LOG_FT, "[{}] Dropping new connection attempt because of too many connected clients.", logging_address(remote_address));
+			CLOSE_CONNECTION
+			return;
+		}
+
+		auto max_ip_connections = serverInstance->properties()[property::SERVERINSTANCE_FILETRANSFER_MAX_CONNECTIONS_PER_IP].as<size_t>();
+		if(max_ip_connections > 0) {
+			size_t connection_count = 0;
+			for(auto& client : this->connectedClients) {
+				if(net::address_equal(client->remote_address, remote_address))
+					connection_count++;
+			}
+
+			if(connection_count >= max_ip_connections) {
+				lock.unlock();
+				logMessage(LOG_FT, "[{}] Dropping new connection attempt because of too many simultaneously connected session from this ip.", logging_address(remote_address));
+				CLOSE_CONNECTION
+				return;
+			}
+		}
+	}
+
+
+	shared_ptr<FileClient> client = std::make_shared<FileClient>(this, file_descriptor);
     client->_this = client;
-    memcpy(&client->remoteAddress, &remoteAddr, sizeof(sockaddr_in));
+    memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
 
     this->clientLock.lock();
     this->connectedClients.push_back(client);
     this->clientLock.unlock();
     event_add(client->readEvent, nullptr);
-	logMessage(LOG_FT, "Got new client from {}", config::server::disable_ip_saving ? "X.X.X.X" : string(inet_ntoa(client->remoteAddress.sin_addr)) + ":" + to_string(ntohs(client->remoteAddress.sin_port)));
+	logMessage(LOG_FT, "[{}] Remote peer connected. Initializing session.", logging_address(remote_address));
 }
 
 void FileServer::clientTickingExecutor() {
@@ -467,6 +608,12 @@ void FileServer::instanceTick() {
 		lock_guard<mutex> tick_lock(this->tickingLock);
 		this->tickQueue.insert(this->tickQueue.end(), client.begin(), client.end()); //Tick all clients :)
 		this->tickingCon.notify_all();
+	}
+	if(this->accept_event_deleted.time_since_epoch().count() != 0 && accept_event_deleted + seconds(5) < system_clock::now()) {
+		debugMessage(LOG_FT, "Readding accept event and try again if we have enough resources again.");
+		for(auto& binding : this->bindings)
+			event_add(binding->event_accept, nullptr);
+		accept_event_deleted = system_clock::time_point{};
 	}
 
 	auto now = system_clock::now();

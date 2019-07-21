@@ -89,7 +89,7 @@ namespace ts {
                 std::recursive_mutex bandwidth_lock;
                 std::deque<std::unique_ptr<BandwidthEntry>> bandwidth;
 
-                sockaddr_in remoteAddress;
+                sockaddr_storage remote_address;
                 int clientFd;
 
                 bool event_read_hold = false;

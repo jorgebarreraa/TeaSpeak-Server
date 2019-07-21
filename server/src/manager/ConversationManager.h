@@ -143,7 +143,7 @@ namespace ts {
 
 					inline ChannelId channel_id() { return this->_channel_id; }
 					/* if for some reason we're not able to open the file then we're in volatile mode */
-					inline bool volatile_only() { return !this->file_handle; }
+					inline bool volatile_only() { return this->_volatile; }
 					void cleanup_cache();
 
 					//void set_history_length(ssize_t /* save length */);
@@ -167,8 +167,10 @@ namespace ts {
 					ts_always_inline std::shared_ptr<ConversationManager> ref_handle() {
 						return this->_ref_handle.lock();
 					}
-					inline ssize_t fread(void* target, size_t length, ssize_t index);
-					inline ssize_t fwrite(void* target, size_t length, ssize_t index, bool extend_file);
+
+					inline bool setup_file();
+					inline ssize_t fread(void* target, size_t length, ssize_t index, bool acquire_handle);
+					inline ssize_t fwrite(void* target, size_t length, ssize_t index, bool extend_file, bool acquire_handle);
 
 					/* block db functions */
 					void db_save_block(const std::shared_ptr<db::MessageBlock>& /* block */);
@@ -204,8 +206,11 @@ namespace ts {
 					/* basic file stuff */
 					std::string file_name;
 					std::mutex file_handle_lock;
+					std::chrono::system_clock::time_point last_access;
 					FILE* file_handle = nullptr;
 					ChannelId _channel_id;
+
+					bool _volatile = false;
 
 					std::chrono::system_clock::time_point _last_message_timestamp;
 			};

@@ -11,9 +11,10 @@
 #include <misc/base64.h>
 
 #include "weblist/WebListManager.h"
-#include "client/voice/VoiceClient.h"
-#include "client/InternalClient.h"
-#include "client/music/MusicClient.h"
+#include "./client/web/WebClient.h"
+#include "./client/voice/VoiceClient.h"
+#include "./client/InternalClient.h"
+#include "./client/music/MusicClient.h"
 #include "music/MusicBotManager.h"
 #include "server/VoiceServer.h"
 #include "server/file/FileServer.h"
@@ -869,7 +870,8 @@ vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlagge
 		if(found_negate) {
 			server_group_data.erase(remove_if(server_group_data.begin(), server_group_data.end(), [](auto data) { return !std::get<2>(data); }), server_group_data.end());
 			logTrace(this->serverId, "[Permission] Found negate flag within server groups. Groups left: {}", server_group_data.size());
-			sassert(!server_group_data.empty()); /* this should never happen! */
+			if(server_group_data.empty())
+				logTrace(this->serverId, "[Permission] After non negated groups have been kicked out the negated groups are empty! This should not happen! Permission: {}, Client ID: {}", permission_type, client_dbid);
 			permission::PermissionValue current_lowest = 0;
 			for(auto& group : server_group_data) {
 				if(!active_server_group || (std::get<3>(group) < current_lowest && std::get<3>(group) != -1)) {
@@ -1035,9 +1037,14 @@ float TSServer::averagePing() {
     float sum = 0;
 
     this->forEachClient([&count, &sum](shared_ptr<ConnectedClient> client) {
-        if(client->getType() != ClientType::CLIENT_TEAMSPEAK) return;
-        count++;
-        sum += duration_cast<milliseconds>(dynamic_pointer_cast<VoiceClient>(client)->calculatePing()).count();
+    	auto type = client->getType();
+    	if(type == ClientType::CLIENT_TEAMSPEAK || type == ClientType::CLIENT_TEASPEAK) {
+		    count++;
+		    sum += duration_cast<milliseconds>(dynamic_pointer_cast<VoiceClient>(client)->calculatePing()).count();
+    	} else if(type == ClientType::CLIENT_WEB) {
+		    count++;
+		    sum += duration_cast<milliseconds>(dynamic_pointer_cast<WebClient>(client)->client_ping()).count();
+    	}
     });
 
 	if(count == 0) return 0;
