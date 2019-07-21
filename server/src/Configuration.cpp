@@ -325,7 +325,7 @@ void read_bindings(YAML::Node& root, const std::deque<std::shared_ptr<EntryBindi
 inline string apply_comments(stringstream &in, map<string, deque<string>>& comments);
 std::deque<std::shared_ptr<EntryBinding>> create_local_bindings(int& version, std::string& license);
 
-#define CURRENT_CONFIG_VERSION 13
+#define CURRENT_CONFIG_VERSION 14
 vector<string> config::parseConfig(const std::string& path) {
 	//FIXME test for premium!
     vector<string> errors;
@@ -406,7 +406,16 @@ vector<string> config::parseConfig(const std::string& path) {
 
 		                nodes_key = YAML::Node(YAML::NodeType::Undefined);
 	                }
-                    default:
+                	case 13:
+	                {
+		                auto nodes_key = resolveNode(config, "binding.query.host").back();
+		                if(nodes_key.IsDefined() && nodes_key.as<string>() == "0.0.0.0")
+			                nodes_key = nodes_key.as<string>() + ",[::]";
+		                auto node_ft = resolveNode(config, "binding.file.host").back();
+		                if(node_ft.IsDefined() && node_ft.as<string>() == "0.0.0.0")
+			                node_ft = node_ft.as<string>() + ",[::]";
+	                }
+	                default:
                         break;
                 }
                 config["version"] = CURRENT_CONFIG_VERSION;
