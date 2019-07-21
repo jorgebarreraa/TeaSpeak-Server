@@ -111,7 +111,7 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
 		this->groupManager = std::make_shared<GroupManager>(nullptr, this->getSql());
 		this->groupManager->loadGroupFormDatabase();
 
-		if (this->groupManager->availableServerGroups(false).empty()){
+		if (this->groupManager->availableServerGroups(false).empty()) {
 			if(!this->setupDefaultGroups()){
 				logCritical(LOG_INSTANCE, "Could not setup server instance! Stopping...");
 				mainThreadActive = false;

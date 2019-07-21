@@ -141,6 +141,7 @@ bool InstanceHandler::setupDefaultGroups() {
 			}
 		}
 	}
+	this->save_group_permissions();
     this->getSql()->pool->threads()->wait_for(); //Wait for all permissions to flush
     return true;
 }
