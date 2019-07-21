@@ -55,6 +55,7 @@ namespace ts {
 		        bool disconnect(ViewReasonId /* reason type */, const std::string& /* reason */, const std::shared_ptr<ts::server::ConnectedClient>& /* invoker */, bool /* notify viewer */);
 
                 virtual void sendCommand(const ts::Command &command, bool low = false) { return this->sendCommand0(command, low); }
+		        /* Note: Order is only guaranteed if progressDirectly is on! */
                 virtual void sendCommand0(const ts::Command &command, bool low = false, bool progressDirectly = false, std::unique_ptr<threads::Future<bool>> listener = nullptr);
                 virtual void sendAcknowledge(uint16_t packetId, bool low = false);
 
