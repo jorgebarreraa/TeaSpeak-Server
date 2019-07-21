@@ -620,7 +620,12 @@ inline void send_channels(ConnectedClient* client, ChannelIT begin, const Channe
 		if(++index > 6)
 			break;
 	}
-	client->sendCommand(channellist);
+	if(dynamic_cast<VoiceClient*>(client)) {
+		auto vc = dynamic_cast<VoiceClient*>(client);
+		vc->sendCommand0(channellist, false, true); /* we need to process this command directly so it will be processed before the channellistfinished stuff */
+	} else {
+		client->sendCommand(channellist);
+	}
 	if(begin != end)
 		send_channels(client, begin, end, override_orderid);
 }

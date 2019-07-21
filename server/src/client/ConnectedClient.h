@@ -121,6 +121,7 @@ namespace ts {
 		        bool isAddressV6() { return this->remote_address.ss_family == AF_INET6; }
 		        const sockaddr_in6* getAddressV6(){ return (sockaddr_in6*) &this->remote_address; }
 
+		        /* Note: Order is not guaranteed here! */
                 virtual void sendCommand(const ts::Command& command, bool low = false) = 0;
 
                 //General manager stuff
