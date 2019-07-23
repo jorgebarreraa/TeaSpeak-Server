@@ -21,7 +21,7 @@ namespace ts {
         class WebClient : public SpeakingClient {
                 friend class WebControlServer;
             public:
-                WebClient(WebControlServer*, int socketFd, const sockaddr_in&);
+                WebClient(WebControlServer*, int socketFd);
                 ~WebClient() override;
 
                 void sendJson(const Json::Value&);

@@ -176,9 +176,9 @@ namespace ts {
                 //Group manager chat
                 virtual bool notifyClientChatComposing(const std::shared_ptr<ConnectedClient> &);
                 virtual bool notifyClientChatClosed(const std::shared_ptr<ConnectedClient> &);
-                virtual bool notifyTextMessage(ChatMessageMode mode, const std::shared_ptr<ConnectedClient> &sender, uint64_t targetId, const std::string &textMessage);
+                virtual bool notifyTextMessage(ChatMessageMode mode, const std::shared_ptr<ConnectedClient> &sender, uint64_t targetId, ChannelId channel_id, const std::string &textMessage);
                 inline void sendChannelMessage(const std::shared_ptr<ConnectedClient>& sender, const std::string& textMessage){
-	                this->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, sender, this->currentChannel ? this->currentChannel->channelId() : 0, textMessage);
+	                this->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, sender, this->currentChannel ? this->currentChannel->channelId() : 0, 0, textMessage);
                 }
                 //Group Client Groups
                 virtual bool notifyServerGroupClientAdd(const std::shared_ptr<ConnectedClient> &invoker, const std::shared_ptr<ConnectedClient> &client, const std::shared_ptr<Group> &group);
@@ -369,6 +369,8 @@ namespace ts {
 		        permission::PermissionValue channels_ignore_view = permNotGranted;
 
                 bool subscribeToAll = false;
+		        uint16_t join_state_id = 1; /* default channel value is 0 and by default we need to calculate at least once, so we use 1 */
+		        bool calculate_and_get_join_state(const std::shared_ptr<BasicChannel>&);
 
                 std::weak_ptr<MusicClient> selectedBot;
 		        std::weak_ptr<MusicClient> subscribed_bot;
@@ -396,7 +398,7 @@ namespace ts {
                 CommandResult handleCommandClientUpdate(Command&);
 		        CommandResult handleCommandClientEdit(Command&);
 		        CommandResult handleCommandClientEdit(Command&, const std::shared_ptr<ConnectedClient>& /* target */);
-		        CommandResult handleCommandClientMove(Command&); //TODO: Use cached permission values
+		        CommandResult handleCommandClientMove(Command&);
                 CommandResult handleCommandClientGetVariables(Command&);
                 CommandResult handleCommandClientKick(Command&);
                 CommandResult handleCommandClientPoke(Command&);

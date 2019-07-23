@@ -178,13 +178,15 @@ bool ConnectedClient::notifyChannelGroupList() {
 	return true;
 }
 
-bool ConnectedClient::notifyTextMessage(ChatMessageMode mode, const shared_ptr<ConnectedClient> &invoker, uint64_t targetId, const string &textMessage) {
+bool ConnectedClient::notifyTextMessage(ChatMessageMode mode, const shared_ptr<ConnectedClient> &invoker, uint64_t targetId, ChannelId channel_id, const string &textMessage) {
 	//notifytextmessage targetmode=1 msg=asdasd target=2 invokerid=1 invokername=WolverinDEV invokeruid=xxjnc14LmvTk+Lyrm8OOeo4tOqw=
 	Command cmd("notifytextmessage");
 	INVOKER(cmd, invoker);
 	cmd["targetmode"] = mode;
 	cmd["target"] = targetId;
 	cmd["msg"] = textMessage;
+	if(this->getType() != ClientType::CLIENT_TEAMSPEAK)
+		cmd["cid"] = channel_id;
 	this->sendCommand(cmd);
 	return true;
 }

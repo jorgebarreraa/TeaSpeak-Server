@@ -394,7 +394,7 @@ void DatabaseHelper::saveClientPermissions(const std::shared_ptr<ts::server::TSS
 		sql::command(this->sql, query,
 		             variable{":serverId", server ? server->getServerId() : 0},
 		             variable{":id", client_dbid},
-		             variable{":chId", 0},
+		             variable{":chId", update.channel_id},
 		             variable{":type", permission::SQL_PERM_USER},
 
 		             variable{":permId", permission_data->name},
@@ -1081,7 +1081,7 @@ std::shared_ptr<Properties> DatabaseHelper::loadClientProperties(const std::shar
 	    }
 
         if(!prop.isModified()) return;
-        if((prop.type().flags & property::FLAG_SAVE) == 0 && (prop.type().flags & property::FLAG_SAVE_MUSIC) == 0) {
+        if((prop.type().flags & property::FLAG_SAVE) == 0 && (type != ClientType::CLIENT_MUSIC || (prop.type().flags & property::FLAG_SAVE_MUSIC) == 0)) {
             logTrace(server ? server->getServerId() : 0, "[Property] Not saving property '" + prop.type().name + "', changed for " + to_string(cldbid) + " (New value: " + prop.value() + ")");
             return;
         }

@@ -317,7 +317,6 @@ std::deque<std::pair<bool, std::shared_ptr<ViewEntry>>> ClientChannelView::updat
 			l_channel = l_channel->next;
 			continue; /* all subchannels had been checked */
 		} else if(visible && !has_perm) {
-			//Test if tree comes invisible
 			for(const auto& entry : this->test_channel(l_channel, l_own, cache))
 				result.emplace_back(false, entry);
 		}

@@ -22,11 +22,10 @@ using namespace ts;
 using namespace ts::server;
 using namespace ts::protocol;
 
-WebClient::WebClient(WebControlServer* server, int fd, const sockaddr_in& addr) : SpeakingClient(server->getTS()->getSql(), server->getTS()), handle(server) {
+WebClient::WebClient(WebControlServer* server, int fd) : SpeakingClient(server->getTS()->getSql(), server->getTS()), handle(server) {
 	memtrack::allocated<WebClient>(this);
 
 	assert(server->getTS());
-	memcpy(&this->remote_address, &addr, sizeof(sockaddr_in));
     this->state = ConnectionState::INIT_LOW;
     this->file_descriptor = fd;
 }

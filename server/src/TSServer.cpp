@@ -372,26 +372,37 @@ bool TSServer::start(std::string& error) {
     }
 
     if(ts::config::web::activated && serverInstance->sslManager()->web_ssl_options()) {
-        string webHostname = this->properties()[property::VIRTUALSERVER_WEB_HOST];
-        if(webHostname.empty()) webHostname = this->properties()[property::VIRTUALSERVER_HOST].as<string>();
+        string web_host_string = this->properties()[property::VIRTUALSERVER_WEB_HOST];
+        if(web_host_string.empty())
+        	web_host_string = this->properties()[property::VIRTUALSERVER_HOST].as<string>();
 
-        sockaddr_in webAddress{};
-        memset(&webAddress, 0, sizeof(webAddress));
-        webAddress.sin_family = AF_INET;
-	    if(!evaluateAddress4(webHostname, webAddress.sin_addr)) {
-		    error = "could not resolve host (WebServer)";
-		    this->stop("Could not start web server");
-		    return false;
-	    }
-        auto port = this->properties()[property::VIRTUALSERVER_WEB_PORT].as<uint16_t>();
-        if(port == 0) port = this->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>();
-        webAddress.sin_port = htons(port);
-        logMessage(this->serverId, "Starting web server on " + webHostname + ":" + to_string(port));
+	    auto web_port = this->properties()[property::VIRTUALSERVER_WEB_PORT].as<uint16_t>();
+	    if(web_port == 0)
+	    	web_port = this->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>();
+
         startTimestamp = std::chrono::system_clock::now();
-
 #ifdef COMPILE_WEB_CLIENT
         webControlServer = new WebControlServer(self.lock());
-        if(!webControlServer->start(&webAddress, error)) {
+
+
+	    auto web_bindings = net::resolve_bindings(web_host_string, web_port);
+	    deque<shared_ptr<WebControlServer::Binding>> bindings;
+
+	    for(auto& binding : web_bindings) {
+		    if(!get<2>(binding).empty()) {
+			    logError(this->serverId, "[Web] Failed to resolve binding for {}: {}", get<0>(binding), get<2>(binding));
+			    continue;
+		    }
+		    auto entry = make_shared<WebControlServer::Binding>();
+		    memcpy(&entry->address, &get<1>(binding), sizeof(sockaddr_storage));
+
+		    entry->file_descriptor = -1;
+		    entry->event_accept = nullptr;
+		    bindings.push_back(entry);
+	    }
+
+	    logMessage(this->serverId, "[Web] Starting server on {}:{}", web_host_string, web_port);
+        if(!webControlServer->start(bindings, error)) {
             error = "could not start web server. Message: " + error;
             this->stop("failed to start");
             return false;
@@ -735,7 +746,7 @@ void TSServer::broadcastMessage(std::shared_ptr<ConnectedClient> invoker, std::s
         return;
     }
     this->forEachClient([&](shared_ptr<ConnectedClient> cl){
-        cl->notifyTextMessage(ChatMessageMode::TEXTMODE_SERVER, invoker, 0, message);
+        cl->notifyTextMessage(ChatMessageMode::TEXTMODE_SERVER, invoker, 0, 0, message);
     });
 }
 

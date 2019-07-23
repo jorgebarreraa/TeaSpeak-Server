@@ -960,8 +960,8 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
 			BIND_GROUP(web);
 			{
 				CREATE_BINDING("default_host", 0);
-				BIND_STRING(config::binding::DefaultWebHost, "0.0.0.0");
-				ADD_NOTE("Multibinding like the voice server isnt supported yet!");
+				BIND_STRING(config::binding::DefaultWebHost, "0.0.0.0,[::]");
+				ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
 			}
 		}
 		{

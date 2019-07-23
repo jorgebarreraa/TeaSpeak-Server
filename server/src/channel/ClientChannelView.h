@@ -23,8 +23,9 @@ namespace ts {
 
 		    bool subscribed = false;
             bool editable = false;
-            bool _deleted = false;
+            bool joinable = false; /* used within notify text message */
             ChannelId previous_channel = 0;
+            uint16_t join_state_id = 0; /* the calculation id for the flag joinable. If this does not match with the join_state_id within the client the flag needs to be recalculated  */
             std::weak_ptr<BasicChannel> handle;
 			std::chrono::system_clock::time_point view_timestamp;
         private:

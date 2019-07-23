@@ -3,21 +3,29 @@
 #include <ThreadPool/Mutex.h>
 #include <ThreadPool/Thread.h>
 #include <event.h>
+#include <misc/net.h>
 
 namespace ts {
     namespace server {
         class TSServer;
         class WebClient;
-        class WebRTCServer;
 
         class WebControlServer {
                 friend class WebClient;
             public:
+		        struct Binding {
+			        sockaddr_storage address{};
+			        int file_descriptor = 0;
+			        ::event* event_accept = nullptr;
+
+			        inline std::string as_string() { return net::to_string(address, true); }
+		        };
+
                 explicit WebControlServer(const std::shared_ptr<TSServer>&);
                 ~WebControlServer();
 
-                bool start(sockaddr_in*, std::string&);
-                inline bool running(){ return _running; }
+		        bool start(const std::deque<std::shared_ptr<Binding>>& /* bindings */, std::string& /* error */);
+		        inline bool running(){ return _running; }
                 void stop();
 
                 std::shared_ptr<TSServer> getTS(){ return this->handle; }
@@ -34,11 +42,15 @@ namespace ts {
                 std::deque<std::shared_ptr<WebClient>> clients;
 
                 bool _running = false;
-                sockaddr_in* boundAddress = nullptr;
-                int serverSocket = 0;
-                ::event* acceptEvent = nullptr;
+		        std::deque<std::shared_ptr<Binding>> bindings;
+
+		        std::mutex server_reserve_fd_lock;
+		        int server_reserve_fd = -1; /* -1 = unset | 0 = in use | > 0 ready to use */
+
+		        //IO stuff
+		        std::chrono::system_clock::time_point accept_event_deleted;
             private:
-                void onClientAccept(int fd, short ev, void *arg);
+		        void on_client_receive(int fd, short ev, void *arg);
                 void unregisterConnection(const std::shared_ptr<WebClient>&);
         };
     }

@@ -1025,6 +1025,9 @@ std::deque<std::shared_ptr<ConversationEntry>> Conversation::message_history(con
 		for(auto it = this->_last_messages.rbegin(); it != this->_last_messages.rend(); it++) {
 			if((*it)->message_timestamp > end_timestamp) /* message has been send after the search timestamp */
 				continue;
+			if(begin_timestamp.time_since_epoch().count() != 0 && (*it)->message_timestamp < begin_timestamp)
+				return result;
+
 			result.push_back(*it);
 			if(--message_count == 0)
 				return result;
@@ -1102,6 +1105,7 @@ std::deque<std::shared_ptr<ConversationEntry>> Conversation::message_history(con
 
 						if(begin_timestamp.time_since_epoch().count() != 0 && rmid->timestamp < begin_timestamp)
 							return result;
+
 						if(rmid->timestamp >= timestamp)
 							continue; /* for some reason we got a message from the index of before where we are. This could happen for "orphaned" blocks which point to a valid block within the future block  */
 						/*

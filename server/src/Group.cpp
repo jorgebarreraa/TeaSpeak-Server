@@ -502,6 +502,9 @@ std::deque<property::ClientProperties> GroupManager::update_server_group_propert
 		}
 	}
 
+	if(!changed.empty())
+		client->join_state_id++; /* groups have changed :) */
+
 	return changed;
 }
 
