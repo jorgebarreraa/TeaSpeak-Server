@@ -1707,8 +1707,12 @@ CommandResult ConnectedClient::handleCommandChannelEdit(Command &cmd) {
 	bool target_channel_type_changed = false;
 	ChannelType::ChannelType target_channel_type = channel->channelType();
 	CHANNEL_PERM_TEST_INIT;
+	CHANNEL_PERMISSION_TEST(permission::i_channel_modify_power, permission::i_channel_needed_modify_power, channel, true);
+
 	for (const auto &key : cmd[0].keys()) {
 		if(key == "cid")
+			continue;
+		if(key == "return_code")
 			continue;
 
 		const auto &property = property::info<property::ChannelProperties>(key);
@@ -1726,6 +1730,9 @@ CommandResult ConnectedClient::handleCommandChannelEdit(Command &cmd) {
 			logError(this->getServerId(), "{} Tried to change a channel property to an invalid value. (Key: {}, Value: \"{}\")", CLIENT_STR_LOG_PREFIX, key, cmd[key].string());
 			continue;
 		}
+
+		if(channel->properties()[*property].as<string>()  == cmd[key].as<string>())
+			continue; /* we dont need to update stuff which is the same */
 
 		if(key == "channel_icon_id") {
 			CHANNEL_PERMISSION_TEST(permission::i_channel_permission_modify_power, permission::i_channel_needed_permission_modify_power, channel, true);
