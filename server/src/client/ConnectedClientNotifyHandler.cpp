@@ -99,7 +99,7 @@ bool ConnectedClient::notifyGroupPermList(const std::shared_ptr<Group>& group, b
 		} else {
 			cmd[index]["permid"] = (uint16_t) (type->type | PERM_ID_GRANT);
 		}
-		cmd[index]["permvalue"] = permission.values.value;
+		cmd[index]["permvalue"] = permission.values.grant;
 		cmd[index]["permnegated"] = permission.flags.negate;
 		cmd[index]["permskip"] = permission.flags.skip;
 		index++;

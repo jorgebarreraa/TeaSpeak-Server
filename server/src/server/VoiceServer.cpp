@@ -519,7 +519,7 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
 									voice_client->socket,
 									event_handle->socket_id,
 									voice_server->io->resolve_file_descriptor(voice_client),
-									voice_client->isAddressV4() ? "v4" : voice_client->isAddressV4() ? "v6" : "v?",
+									voice_client->isAddressV4() ? "v4" : voice_client->isAddressV6() ? "v6" : "v?",
 									event_handle->family == AF_INET ? "v4" : "v6"
 							);
 						} else {
