@@ -588,6 +588,7 @@ namespace ts {
 
 		        CommandResult handleCommandConversationHistory(Command&);
 		        CommandResult handleCommandConversationFetch(Command&);
+		        CommandResult handleCommandConversationMessageDelete(Command&);
 
                 CommandResult handleCommandLogView(Command&);
                 //CMD_TODO handleCommandLogAdd

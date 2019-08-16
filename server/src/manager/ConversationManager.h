@@ -21,6 +21,7 @@ namespace ts {
 				std::string sender_name;
 
 				std::string message;
+				bool flag_message_deleted;
 			};
 
 			namespace fio {
@@ -64,32 +65,33 @@ namespace ts {
 					uint8_t sender_unique_id_length; /* directly followed by this header */
 					uint8_t sender_name_length; /* directly followed after the unique id */
 					uint16_t message_length; /* directly followed after the name */
-					uint16_t message_flags; /* could be later something like deleted etc.... */
+					union {
+						uint16_t message_flags; /* could be later something like deleted etc.... */
+						struct {
+							uint16_t _flags_padding: 15;
+							bool flag_deleted: 1;
+						};
+					};
 				};
 				static_assert(sizeof(MessageHeader) == 26);
 				#pragma pack(pop)
 
 				struct IndexedMessageData {
-					MessageHeader header;
 					std::string sender_unique_id;
 					std::string sender_name;
 					std::string message;
 				};
 
-				struct IndexedMessage {
-					uint32_t offset;
-					std::chrono::system_clock::time_point timestamp;
+				struct IndexedBlockMessage {
+					uint32_t message_offset;
+					MessageHeader header;
 
 					std::shared_ptr<IndexedMessageData> message_data;
 				};
 
 				struct IndexedBlock {
-					bool successfully;
-					/*
-					 * message_index[0] := index of the message (including the header!)
-					 * message_index[1] := timestamp of the message
-					 */
-					std::deque<IndexedMessage> message_index;
+					bool index_successful;
+					std::deque<IndexedBlockMessage> message_index;
 					std::mutex message_index_lock;
 				};
 			}
@@ -135,7 +137,7 @@ namespace ts {
 			class ConversationManager;
 			class Conversation {
 				public:
-					Conversation(const std::shared_ptr<ConversationManager>& /* handle */, ChannelId /* channel id */, const std::string& /* file name */);
+					Conversation(const std::shared_ptr<ConversationManager>& /* handle */, ChannelId /* channel id */, std::string  /* file name */);
 					~Conversation();
 
 					bool initialize(std::string& error);
@@ -157,6 +159,8 @@ namespace ts {
 					std::deque<std::shared_ptr<ConversationEntry>> message_history(size_t limit) {
 						return this->message_history(std::chrono::system_clock::now(), limit, std::chrono::system_clock::time_point{});
 					}
+
+					size_t delete_messages(const std::chrono::system_clock::time_point& /* end timestamp */, size_t /* limit */, const std::chrono::system_clock::time_point& /* begin timestamp */, ClientDbId /* database id */);
 
 					ts_always_inline void set_ref_self(const std::shared_ptr<Conversation>& pointer) {
 						this->_ref_self = pointer;
