@@ -482,29 +482,30 @@ CommandResult SpeakingClient::handleCommandClientInit(Command& cmd) {
 	size_t clones_ip = 0;
 	size_t clones_hwid = 0;
 
+	auto _own_hwid = this->getHardwareId();
 	this->server->forEachClient([&](shared_ptr<ConnectedClient> client) {
 		if(client->getExternalType() != CLIENT_TEAMSPEAK) return;
 		if(client->getUid() == this->getUid())
 			clones_uid++;
 		if(client->getPeerIp() == this->getPeerIp())
 			clones_ip++;
-		if(client->getHardwareId() == this->getHardwareId())
+		if(client->getHardwareId() == _own_hwid)
 			clones_hwid++;
 	});
 
 	if(permissions[permission::i_client_max_clones_uid] > 0 && clones_uid >= permissions[permission::i_client_max_clones_uid]) {
 		logMessage(this->getServerId(), "{} Disconnecting because there are already {} uid clones connected. (Allowed: {})", CLIENT_STR_LOG_PREFIX, clones_uid, permissions[permission::i_client_max_clones_uid]);
-		return {findError("client_too_many_clones_connected"), ""};
+		return {findError("client_too_many_clones_connected"), "too many clones connected (uid)"};
 	}
 
 	if(permissions[permission::i_client_max_clones_ip] > 0 && clones_ip >= permissions[permission::i_client_max_clones_ip]) {
 		logMessage(this->getServerId(), "{} Disconnecting because there are already {} ip clones connected. (Allowed: {})", CLIENT_STR_LOG_PREFIX, clones_ip, permissions[permission::i_client_max_clones_ip]);
-		return {findError("client_too_many_clones_connected"), ""};
+		return {findError("client_too_many_clones_connected"), "too many clones connected (ip)"};
 	}
 
-	if(permissions[permission::i_client_max_clones_hwid] > 0 && clones_hwid >= permissions[permission::i_client_max_clones_hwid]) {
+	if(permissions[permission::i_client_max_clones_hwid] > 0 && clones_hwid >= permissions[permission::i_client_max_clones_hwid] && !_own_hwid.empty()) {
 		logMessage(this->getServerId(), "{} Disconnecting because there are already {} hwid clones connected. (Allowed: {})", CLIENT_STR_LOG_PREFIX, clones_hwid, permissions[permission::i_client_max_clones_hwid]);
-		return {findError("client_too_many_clones_connected"), ""};
+		return {findError("client_too_many_clones_connected"), "too many clones connected (hwid)"};
 	}
 	TIMING_STEP(timings, "max clones ");
 

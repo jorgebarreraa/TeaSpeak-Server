@@ -9,18 +9,25 @@ namespace ts {
 				SqlDataManager();
 				virtual ~SqlDataManager();
 
-				int getVersion() { return this->version; }
+				inline int get_database_version() const { return this->_database_version; }
+				inline int get_permissions_version() const { return this->_database_version; }
 				bool initialize(std::string&);
 				void finalize();
 
 				sql::SqlManager* sql() { return this->manager; }
 			private:
 				sql::SqlManager* manager = nullptr;
-				int version = -1;
-				bool version_present = false;
+				int _database_version = -1;
+				int _permissions_version = -1;
+				bool database_version_present = false;
+				bool permissions_version_present = false;
 
-				void detectVersion();
-				void changeVersion(int);
+				bool detect_versions();
+				bool change_database_version(int);
+				bool change_permission_version(int);
+
+				bool update_database(std::string& /* errror */);
+				bool update_permissions(std::string& /* errror */);
 		};
 	}
 }

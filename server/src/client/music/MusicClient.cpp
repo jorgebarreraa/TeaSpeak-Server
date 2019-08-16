@@ -124,7 +124,8 @@ void MusicClient::initialize_bot() {
 	if(this->_player_state == ReplayState::LOADING)
 		this->_player_state = ReplayState::PLAYING;
 
-	this->properties()[property::CLIENT_COUNTRY] = config::geo::countryFlag;
+	if(!this->properties()->has(property::CLIENT_COUNTRY) || this->properties()[property::CLIENT_COUNTRY].value().empty())
+		this->properties()[property::CLIENT_COUNTRY] = config::geo::countryFlag;
 	if(this->properties()[property::CLIENT_UPTIME_MODE].as<MusicClient::UptimeMode::value>() == MusicClient::UptimeMode::TIME_SINCE_SERVER_START) {
 		this->properties()[property::CLIENT_LASTCONNECTED] = duration_cast<seconds>(this->server->start_timestamp().time_since_epoch()).count();
 	} else {

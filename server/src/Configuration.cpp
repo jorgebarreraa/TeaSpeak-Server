@@ -1363,7 +1363,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             }
             {
                 CREATE_BINDING("unmute_message", 0);
-                BIND_STRING(config::messages::mute_notify_message, "Hey!\nI unmuted you!");
+                BIND_STRING(config::messages::unmute_notify_message, "Hey!\nI unmuted you!");
             }
         }
         {

@@ -616,7 +616,6 @@ void DatabaseHelper::saveChannelPermissions(const std::shared_ptr<ts::server::TS
 	}
 }
 
-#define DBSAVE_MUSIC_BOT  (type == CLIENT_MUSIC ? PROP_DB_SAVE : 0)
 void DatabaseHelper::assign_default_properties_client(Properties *properties, ClientType type){
     Properties& _properties = *properties;
 
@@ -624,91 +623,12 @@ void DatabaseHelper::assign_default_properties_client(Properties *properties, Cl
 	_properties.register_property_type<property::ConnectionProperties>();
 
 	if(type == ClientType::CLIENT_MUSIC){
-		//_properties.registerProperty("channel_last", 0, PROP_DB_SAVE);
-		//_properties.registerProperty("bot_owner", 0, PROP_TEMP); //saved in bot table
-
-		//_properties.registerProperty("music_volume", 1.f, PROP_DB_SAVE);
-		//_properties.registerProperty("music_track_id", 0, PROP_CLIENT_VARIABLE | PROP_CLIENT_VIEW_INFO | PROP_NEW);
-		//_properties.registerProperty("music_player_state", 0, PROP_CLIENT_VARIABLE | PROP_CLIENT_VIEW_INFO | PROP_NEW);
-
 		_properties[property::CLIENT_INPUT_HARDWARE] = true;
 		_properties[property::CLIENT_OUTPUT_HARDWARE] = true;
 	} else if(type == ClientType::CLIENT_QUERY) {
 		_properties[property::CLIENT_INPUT_HARDWARE] = true;
 		_properties[property::CLIENT_OUTPUT_HARDWARE] = true;
 	}
-	/*
-    _properties.registerProperty("client_type", type, PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_type_exact", type, PROP_CLIENT_VIEW_INFO);
-
-    _properties.registerProperty("clid", 0, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO | PROP_CLIENT_VARIABLE);
-    _properties.registerProperty("client_database_id", 0, PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("hwid", "", PROP_PRIVATE | PROP_DB_SAVE);
-    _properties.registerProperty("connection_client_ip", "undefined", PROP_PRIVATE | PROP_DB_SAVE | PROP_SNAPSHOT);
-
-    _properties.registerProperty("client_version", "unknown", PROP_CLIENT_VARIABLE | PROP_CLIENT_VIEW_INFO | PROP_DB_SAVE | PROP_SNAPSHOT);
-    _properties.registerProperty("client_platform", "unknown", PROP_CLIENT_VARIABLE | PROP_CLIENT_VIEW_INFO | PROP_DB_SAVE | PROP_SNAPSHOT);
-    _properties.registerProperty("client_login_name", "", PROP_CLIENT_VARIABLE);
-    _properties.registerProperty("client_created", 0, PROP_SERVER_BOUND | PROP_CLIENT_VARIABLE | DBSAVE_MUSIC_BOT | PROP_SNAPSHOT);
-
-    _properties.registerProperty("client_lastconnected", 0, PROP_SERVER_BOUND | DBSAVE_MUSIC_BOT | PROP_CLIENT_VARIABLE | PROP_SNAPSHOT);
-    _properties.registerProperty("client_totalconnections", 0, PROP_SERVER_BOUND | PROP_CLIENT_VARIABLE | PROP_CLIENT_VIEW_INFO | PROP_SNAPSHOT);
-    _properties.registerProperty("client_month_bytes_uploaded", 0, PROP_SERVER_BOUND | PROP_CLIENT_VARIABLE);
-    _properties.registerProperty("client_month_bytes_downloaded", 0, PROP_SERVER_BOUND | PROP_CLIENT_VARIABLE);
-    _properties.registerProperty("client_total_bytes_uploaded", 0, PROP_SERVER_BOUND | PROP_CLIENT_VARIABLE);
-    _properties.registerProperty("client_total_bytes_downloaded", 0, PROP_SERVER_BOUND | PROP_CLIENT_VARIABLE);
-
-    _properties.registerProperty("connection_server2client_packetloss_keepalive", 0, PROP_SERVER_BOUND);
-    _properties.registerProperty("connection_server2client_packetloss_control", 0, PROP_SERVER_BOUND);
-    _properties.registerProperty("connection_server2client_packetloss_speech", 0, PROP_SERVER_BOUND);
-    _properties.registerProperty("connection_server2client_packetloss_total", 0, PROP_SERVER_BOUND);
-
-    _properties.registerProperty("client_unique_identifier", "", PROP_CLIENT_VIEW_INFO | PROP_SNAPSHOT);
-    _properties.registerProperty("client_nickname", "", PROP_CLIENT_VIEW_INFO | DBSAVE_MUSIC_BOT | PROP_SNAPSHOT);
-    _properties.registerProperty("client_nickname_phonetic", "", PROP_CLIENT_VIEW_INFO);
-
-    _properties.registerProperty("client_input_muted", false, PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_output_muted", false, PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_outputonly_muted", false, PROP_CLIENT_VIEW_INFO);
-
-    _properties.registerProperty("client_input_hardware", false, PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_output_hardware", false, PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_is_recording", false, PROP_CLIENT_VIEW_INFO);
-
-    _properties.registerProperty("client_meta_data", "", PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO); //unused
-
-    _properties.registerProperty("client_channel_group_id", "0", PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_servergroups", "0", PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-
-    _properties.registerProperty("client_away", false, PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_away_message", "", PROP_CLIENT_VIEW_INFO);CLIENT_DESCRIPTION
-
-    _properties.registerProperty("client_flag_avatar", "", PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO | PROP_DB_SAVE); //Some random uuid. File id or stuff like that?
-    _properties.registerProperty("client_description", ts::config::messages::defaultClientDescription, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO | PROP_DB_SAVE | PROP_SNAPSHOT);
-
-    _properties.registerProperty("client_talk_power", 0, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_talk_request", false, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_talk_request_msg", "", PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-
-    _properties.registerProperty("client_is_talker", false, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_is_priority_speaker", false, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_is_channel_commander", false, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-
-    _properties.registerProperty("client_unread_messages", 0, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_needed_serverquery_view_power", 0, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_icon_id", 0, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO | PROP_DB_SAVE);
-
-    _properties.registerProperty("client_country", ts::config::geo::countryFlag, PROP_CLIENT_VIEW_INFO); //Country shortcuts
-    _properties.registerProperty("client_channel_group_inherited_channel_id", 0, PROP_SERVER_BOUND | PROP_CLIENT_VIEW_INFO);
-    _properties.registerProperty("client_badges", "", PROP_CLIENT_VIEW_INFO | PROP_DB_SAVE);
-
-    _properties.registerProperty("client_teaforum_id", 0, PROP_CLIENT_VIEW_INFO | PROP_NEW);
-	_properties.registerProperty("client_teaforum_name", "", PROP_CLIENT_VIEW_INFO | PROP_NEW);
-
-    //Client default channel settings
-    _properties.registerProperty("client_default_channel", "", PROP_PRIVATE);
-    _properties.registerProperty("client_default_channel_password", "", PROP_PRIVATE);
-    */
 }
 
 bool DatabaseHelper::assignDatabaseId(sql::SqlManager *sql, ServerId id, std::shared_ptr<DataClient> cl) {
@@ -1073,7 +993,7 @@ std::shared_ptr<Properties> DatabaseHelper::loadClientProperties(const std::shar
 
 	weak_ptr<TSServer> weak_server = server;
 	auto server_id = server ? server->getServerId() : 0;
-    props->registerNotifyHandler([&, weak_server, server_id, cldbid](Property& prop){ //General save
+    props->registerNotifyHandler([&, weak_server, server_id, cldbid, type](Property& prop){ //General save
 	    auto server = weak_server.lock();
 	    if(!server && server_id != 0) {
 		    logError(server_id, "Tried to update client permissions of a expired server!");

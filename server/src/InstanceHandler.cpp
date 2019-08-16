@@ -97,7 +97,8 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
         sql::command(this->getSql(), sqlQuery, variable{":sid", 0}, variable{":type", property::PropertyType::PROP_TYPE_INSTANCE}, variable{":id", 0}, variable{":key", prop.type().name}, variable{":value", prop.value()})
                 .executeLater().waitAndGetLater(LOG_SQL_CMD, sql::result{1, "future failed"});
     });
-	this->properties()[property::SERVERINSTANCE_DATABASE_VERSION] = this->sql->getVersion();
+	this->properties()[property::SERVERINSTANCE_DATABASE_VERSION] = this->sql->get_database_version();
+	this->properties()[property::SERVERINSTANCE_PERMISSIONS_VERSION] = this->sql->get_permissions_version();
 
 
     globalServerAdmin = std::make_shared<ts::server::InternalClient>(this->getSql(), nullptr, "serveradmin", true);
