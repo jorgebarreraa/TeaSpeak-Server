@@ -179,13 +179,14 @@ bool ConnectedClient::notifyChannelGroupList() {
 	return true;
 }
 
-bool ConnectedClient::notifyTextMessage(ChatMessageMode mode, const shared_ptr<ConnectedClient> &invoker, uint64_t targetId, ChannelId channel_id, const string &textMessage) {
+bool ConnectedClient::notifyTextMessage(ChatMessageMode mode, const shared_ptr<ConnectedClient> &invoker, uint64_t targetId, ChannelId channel_id, const std::chrono::system_clock::time_point& timestamp, const string &textMessage) {
 	//notifytextmessage targetmode=1 msg=asdasd target=2 invokerid=1 invokername=WolverinDEV invokeruid=xxjnc14LmvTk+Lyrm8OOeo4tOqw=
 	Command cmd("notifytextmessage");
 	INVOKER(cmd, invoker);
 	cmd["targetmode"] = mode;
 	cmd["target"] = targetId;
 	cmd["msg"] = textMessage;
+	cmd["timestamp"] = floor<milliseconds>(timestamp.time_since_epoch()).count();
 	if(this->getType() != ClientType::CLIENT_TEAMSPEAK)
 		cmd["cid"] = channel_id;
 	this->sendCommand(cmd);
@@ -709,6 +710,19 @@ bool ConnectedClient::notifyMusicPlayerSongChange(const std::shared_ptr<MusicCli
 	} else {
 		notify["song_id"] = 0;
 	}
+	this->sendCommand(notify);
+	return true;
+}
+
+bool ConnectedClient::notifyConversationMessageDelete(const ts::ChannelId channel_id, const std::chrono::system_clock::time_point& begin, const std::chrono::system_clock::time_point& end, ts::ClientDbId client_id, size_t size) {
+	Command notify("notifyconversationmessagedelete");
+
+	notify["cid"] = channel_id;
+	notify["timestamp_begin"] = floor<milliseconds>(begin.time_since_epoch()).count();
+	notify["timestamp_end"] = floor<milliseconds>(end.time_since_epoch()).count();
+	notify["cldbid"] = client_id;
+	notify["limit"] = size;
+
 	this->sendCommand(notify);
 	return true;
 }

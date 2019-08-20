@@ -122,15 +122,15 @@ bool ConnectedClient::handleTextMessage(ChatMessageMode mode, std::string text, 
     handle_text_command_fn_t function;
     if(mode == ChatMessageMode::TEXTMODE_SERVER) {
         function = [&](const shared_ptr<ConnectedClient>& sender, const string& message) {
-            this->notifyTextMessage(ChatMessageMode::TEXTMODE_SERVER, sender, 0, 0, message);
+            this->notifyTextMessage(ChatMessageMode::TEXTMODE_SERVER, sender, 0, 0, system_clock::now(), message);
         };
     } else if(mode == ChatMessageMode::TEXTMODE_CHANNEL) {
         function = [&](const shared_ptr<ConnectedClient>& sender, const string& message) {
-            this->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, sender, 0, 0, message);
+            this->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, sender, 0, 0, system_clock::now(), message);
         };
     } else if(mode == ChatMessageMode::TEXTMODE_PRIVATE) {
         function = [&, target](const shared_ptr<ConnectedClient>& sender, const string& message) {
-            this->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, target, this->getClientId(), 0, message);
+            this->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, target, this->getClientId(), 0, system_clock::now(), message);
         };
 
     }

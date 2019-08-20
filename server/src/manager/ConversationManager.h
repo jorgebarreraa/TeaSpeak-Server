@@ -152,7 +152,7 @@ namespace ts {
 					ssize_t history_length() { return this->_history_length; }
 
 					inline std::chrono::system_clock::time_point last_message() { return this->_last_message_timestamp; }
-					void register_message(ClientDbId sender_database_id, const std::string& sender_unique_id, const std::string& sender_name, const std::string& message);
+					void register_message(ClientDbId sender_database_id, const std::string& sender_unique_id, const std::string& sender_name, const std::chrono::system_clock::time_point& /* timestamp */, const std::string& message);
 					/* Lookup n messages since end timestamp. Upper time limit is begin timestamp */
 					std::deque<std::shared_ptr<ConversationEntry>> message_history(const std::chrono::system_clock::time_point& /* end timestamp */, size_t /* limit */, const std::chrono::system_clock::time_point& /* begin timestamp */);
 

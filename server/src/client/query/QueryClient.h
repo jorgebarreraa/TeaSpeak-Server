@@ -102,7 +102,7 @@ namespace ts {
 		        bool notifyPluginCmd(std::string name, std::string msg,std::shared_ptr<ConnectedClient>) override;
                 bool notifyClientChatComposing(const std::shared_ptr<ConnectedClient> &ptr) override;
                 bool notifyClientChatClosed(const std::shared_ptr<ConnectedClient> &ptr) override;
-                bool notifyTextMessage(ChatMessageMode mode, const std::shared_ptr<ConnectedClient> &sender, uint64_t targetId, ChannelId channel_id, const std::string &textMessage) override;
+                bool notifyTextMessage(ChatMessageMode mode, const std::shared_ptr<ConnectedClient> &sender, uint64_t targetId, ChannelId channel_id, const std::chrono::system_clock::time_point&, const std::string &textMessage) override;
                 bool notifyServerGroupClientAdd(const std::shared_ptr<ConnectedClient> &invoker, const std::shared_ptr<ConnectedClient> &client, const std::shared_ptr<Group> &group) override;
                 bool notifyServerGroupClientRemove(std::shared_ptr<ConnectedClient> invoker, std::shared_ptr<ConnectedClient> client, std::shared_ptr<Group> group) override;
 

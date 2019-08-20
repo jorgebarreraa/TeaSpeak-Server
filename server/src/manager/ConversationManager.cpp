@@ -598,7 +598,7 @@ bool Conversation::load_message_block_index(const std::shared_ptr<ts::server::co
 				error = "failed to verify message header cookie at index " + to_string(offset);
 				return false;
 			}
-			index->message_index.emplace_back(fio::IndexedBlockMessage{(uint32_t) (offset - block->block_offset), header, nullptr});
+			index->message_index.emplace_back(fio::IndexedBlockMessage{(uint32_t) (offset - block->block_offset), {header}, nullptr});
 			offset += header.total_length;
 		}
 	}
@@ -645,6 +645,11 @@ bool Conversation::load_messages(const std::shared_ptr<db::MessageBlock> &block,
 			continue;
 		}
 
+		auto result = fseek(this->file_handle, sizeof(fio::MessageHeader), SEEK_CUR);
+		if(result == EINVAL) {
+			error = "failed to seek to begin of the message data";
+			return false;
+		}
 
 		auto data = make_shared<fio::IndexedMessageData>();
 		if(header->meta_encrypted) {
@@ -985,9 +990,9 @@ void Conversation::db_save_block(const std::shared_ptr<db::MessageBlock> &block)
 	sql_result.waitAndGetLater(LOG_SQL_CMD, {-1, "future error"});
 }
 
-void Conversation::register_message(ts::ClientDbId sender_database_id, const std::string &sender_unique_id, const std::string &sender_name, const std::string &message) {
+void Conversation::register_message(ts::ClientDbId sender_database_id, const std::string &sender_unique_id, const std::string &sender_name, const std::chrono::system_clock::time_point &ts, const std::string &message) {
 	auto entry = make_shared<ConversationEntry>();
-	entry->message_timestamp = system_clock::now();
+	entry->message_timestamp = ts;
 	this->_last_message_timestamp = entry->message_timestamp;
 	entry->message = message;
 	entry->sender_name = sender_name;
@@ -1156,7 +1161,7 @@ size_t Conversation::delete_messages(const std::chrono::system_clock::time_point
 			if(cldbid != 0 && (*it)->sender_database_id != cldbid)
 				continue;
 
-			(*it)->flag_message_deleted = false;
+			(*it)->flag_message_deleted = true;
 			if(++delete_count_volatile >= message_count)
 				break;
 		}

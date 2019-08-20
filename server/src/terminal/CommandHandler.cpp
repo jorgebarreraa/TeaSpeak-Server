@@ -223,7 +223,7 @@ namespace terminal {
                             return false;
                         }
                         for(const auto &cl : server->getClientsByChannel(channel))
-                            cl->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, server->getServerRoot(), cl->getClientId(), 0, message);
+                            cl->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, server->getServerRoot(), cl->getClientId(), 0, system_clock::now(), message);
                     }
                     break;
                 case ChatMessageMode::TEXTMODE_PRIVATE:
@@ -233,7 +233,7 @@ namespace terminal {
                             logError("Cloud not find manager from clid");
                             return false;
                         }
-                        client->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, server->getServerRoot(), client->getClientId(), 0, message);
+                        client->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, server->getServerRoot(), client->getClientId(), 0, system_clock::now(), message);
                     }
                     break;
                 default:
