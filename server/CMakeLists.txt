@@ -85,6 +85,7 @@ set(SERVER_SOURCE_FILES
 		src/DatabaseHelper.cpp
 
 		src/manager/LetterManager.cpp
+		src/manager/PermissionNameManager.cpp
 
 		tomcryptTest.cpp
 
@@ -184,9 +185,49 @@ target_link_libraries(PermHelper
 		jemalloc
 )
 
+add_executable(PermMapHelper helpers/PermMapGen.cpp)
+target_link_libraries(PermMapHelper
+		${LIBRARY_PATH_ED255}
+
+		TeaSpeak            #Static
+		TeaLicenseHelper    #Static
+		TeaMusic            #Static
+		${LIBRARY_PATH_THREAD_POOL}    #Static
+		${LIBRARY_PATH_TERMINAL}   #Static
+		${LIBRARY_PATH_VARIBALES}
+		${LIBRARY_PATH_YAML}
+		pthread
+		stdc++fs
+		${LIBEVENT_PATH}/libevent.a
+		${LIBEVENT_PATH}/libevent_pthreads.a
+		${LIBRARY_PATH_OPUS}
+		${LIBRARY_PATH_JSON}
+		${LIBRARY_PATH_PROTOBUF}
+
+		#${LIBWEBRTC_LIBRARIES} #ATTENTIAN! WebRTC does not work with crypto! (Already contains a crypto version)
+		${LIBRARY_TOM_CRYPT}
+		${LIBRARY_TOM_MATH}
+
+		#We're forsed to use boringssl caused by the fact that boringssl is already within webrtc!
+
+		#Require a so
+		sqlite3
+
+		${LIBRARY_PATH_BREAKPAD}
+		${LIBRARY_PATH_JDBC}
+		${LIBRARY_PATH_PROTOBUF}
+
+		${LIBRARY_PATH_DATA_PIPES}
+		${LIBRARY_PATH_BORINGSSL_SSL}
+		${LIBRARY_PATH_BORINGSSL_CRYPTO}
+		dl
+		jemalloc
+		)
+
+
 SET(CPACK_PACKAGE_VERSION_MAJOR "1")
 SET(CPACK_PACKAGE_VERSION_MINOR "3")
-SET(CPACK_PACKAGE_VERSION_PATCH "23")
+SET(CPACK_PACKAGE_VERSION_PATCH "24")
 if(BUILD_TYPE_NAME EQUAL OFF)
 	SET(CPACK_PACKAGE_VERSION_DATA  "beta")
 elseif(BUILD_TYPE_NAME STREQUAL "")
