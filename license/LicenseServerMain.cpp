@@ -12,6 +12,7 @@
 
 #include <misc/base64.h>
 #include <misc/digest.h>
+#include <fstream>
 
 using namespace std;
 using namespace std::chrono;
@@ -24,6 +25,7 @@ using namespace license;
  * Requests (license) / ip: SELECT DISTINCT `ip`, COUNT(`ip`) FROM `license_request` WHERE `keyId` = ? GROUP BY `ip`
  *
  * SELECT DISTINCT(`ip`), `keyId` FROM `license_request` WHERE `timestamp` > (UNIX_TIMESTAMP() - 2 * 60 * 60) * 1000
+ * //462
  *
  * SELECT DISTINCT(`ip`), `license_request`.`keyId`, `license_info`.`username` FROM `license_request` LEFT JOIN `license_info` ON `license_info`.`keyId` = `license_request`.`keyId` WHERE `timestamp` > (UNIX_TIMESTAMP() - 2 * 60 * 60) * 1000
  *
@@ -110,9 +112,15 @@ int main(int argc, char** argv) {
 		}
  	}
 	return 0;
-	{
+	*/
+    /*
+    {
+    	ofstream _file_out("version_history.txt");
+
 		auto _now = system_clock::now();
-		auto statistics = license_manager->list_statistics_version(_now - hours(24) * 9, _now, duration_cast<milliseconds>(hours(1)));
+		cout << "Getting statistics" << endl;
+		auto statistics = license_manager->list_statistics_version(_now - hours(24) * 32 * 12, _now, duration_cast<milliseconds>(hours(1)));
+	    cout << "Grouping statistics" << endl;
 		std::deque<std::string> versions;
 		const auto version_name = [](const std::string& key) {
 			auto space = key.find(' ');
@@ -130,6 +138,7 @@ int main(int argc, char** argv) {
 					versions.push_back(name);
 			}
 		}
+	    cout << "Sorting statistics" << endl;
 		sort(versions.begin(), versions.end(), [](const std::string& a, const std::string& b) {
 			const auto index_a = a.find_last_of('.');
 			const auto index_b = b.find_last_of('.');
@@ -141,10 +150,11 @@ int main(int argc, char** argv) {
 			return patch_a > patch_b;
 		});
 
-		cout << "Date";
-		for(auto it = versions.begin(); it != versions.end(); it++)
-			cout << "," << *it;
-		cout << endl;
+	    cout << "Writing statistics" << endl;
+	    _file_out << "Date";
+		for(auto & version : versions)
+			_file_out << "," << version;
+	    _file_out << endl;
 
 		for(const auto& entry : statistics) {
 			auto time = system_clock::to_time_t(entry->timestamp);
@@ -158,14 +168,17 @@ int main(int argc, char** argv) {
 				version_count[name] += version.second;
 			}
 
-			cout << string_time;
+			_file_out << string_time;
 			for(const auto& name : versions) {
-				cout << "," << version_count[name];
+				_file_out << "," << version_count[name];
 			}
-			cout << endl;
-		}
-	}
-	*/
+			_file_out << endl;
+		}s
+	    cout << "Done statistics" << endl;
+		_file_out.flush();
+    }
+	return 0;
+     */
 
 	ssl_manager = make_shared<ts::ssl::SSLManager>();
 	{

@@ -124,6 +124,7 @@ ts::CommandResult VoiceClient::handleCommandClientInitIv(Command& command) {
 		initivexpand2["beta"] = base64::encode(this->crypto.beta);
 		initivexpand2["omega"] = serverOmega;
 		initivexpand2["proof"] = proof;
+		initivexpand2["tvd"] = "";
 		initivexpand2["root"] = base64::encode((char*) this->crypto.chain_data->public_key, 32);
 		initivexpand2["ot"] = 1;
 

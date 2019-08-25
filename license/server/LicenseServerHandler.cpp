@@ -95,14 +95,25 @@ bool LicenseServer::handleDisconnect(shared_ptr<ConnectedClient>& client, protoc
 
 inline void fill_info(proto::license::LicenseInfo* proto, const shared_ptr<LicenseInfo>& info, const std::string& key) {
     proto->set_key(key);
-    proto->set_username(info->username);
-    proto->set_first_name(info->first_name);
-    proto->set_last_name(info->last_name);
-    proto->set_email(info->email);
-    proto->set_type(info->type);
-    proto->set_created(duration_cast<milliseconds>(info->creation.time_since_epoch()).count());
-    proto->set_begin(duration_cast<milliseconds>(info->start.time_since_epoch()).count());
-    proto->set_end(duration_cast<milliseconds>(info->end.time_since_epoch()).count());
+    if(info) {
+	    proto->set_username(info->username);
+	    proto->set_first_name(info->first_name);
+	    proto->set_last_name(info->last_name);
+	    proto->set_email(info->email);
+	    proto->set_type(info->type);
+	    proto->set_created(duration_cast<milliseconds>(info->creation.time_since_epoch()).count());
+	    proto->set_begin(duration_cast<milliseconds>(info->start.time_since_epoch()).count());
+	    proto->set_end(duration_cast<milliseconds>(info->end.time_since_epoch()).count());
+    } else {
+	    proto->set_username("invalid (null)");
+	    proto->set_first_name("invalid (null)");
+	    proto->set_last_name("invalid (null)");
+	    proto->set_email("invalid (null)");
+	    proto->set_type(0);
+	    proto->set_created(0);
+	    proto->set_begin(0);
+	    proto->set_end(0);
+    }
 }
 
 std::string string_to_hex(const std::string& input)
@@ -154,7 +165,9 @@ bool LicenseServer::handleServerValidation(shared_ptr<ConnectedClient> &client, 
 	client->unique_identifier = pkt.info().has_unique_id() ? pkt.info().unique_id() : client->address();
 	if(remoteLicense && pkt.licensed()) {
         auto info = this->manager->licenseInfo(remoteLicense->key());
+
         if(!info) {
+	        response.mutable_blacklist()->set_reason("License hasn't been found.");
 	        response.set_valid(false);
 
 	        /*
@@ -179,6 +192,7 @@ bool LicenseServer::handleServerValidation(shared_ptr<ConnectedClient> &client, 
 	        logMessage(LOG_GENERAL, "[CLIENT][{}] Remote license hasn't been found in database. Shutting down server!", client->address());
         } else {
 	        if(info->deleted) {
+		        response.mutable_blacklist()->set_reason("License has been deleted.");
 		        response.set_valid(false);
 		        logMessage(LOG_GENERAL, "[CLIENT][{}] Remote license has been deleted! Shutting down server!", client->address());
 	        } else {
@@ -191,7 +205,15 @@ bool LicenseServer::handleServerValidation(shared_ptr<ConnectedClient> &client, 
 	    response.set_valid(true);
 	}
 
-	response.mutable_blacklist()->set_state(ts::proto::license::VALID);
+	if(response.valid())
+		response.mutable_blacklist()->set_state(ts::proto::license::VALID);
+	else {
+		if(!response.has_license_info())
+			fill_info(response.mutable_license_info(), nullptr, ""); /* "Hack" for old clients which require a license. Else the server would not be stopped */
+		response.mutable_blacklist()->set_state(ts::proto::license::BLACKLISTED); /* "Hack" for all old clients */
+		client->invalid_license = true;
+	}
+
 	client->sendPacket(protocol::packet{protocol::PACKET_SERVER_VALIDATION_RESPONSE, response});
 	client->protocol.state = protocol::PROPERTY_ADJUSTMENT;
 	return true;
@@ -199,6 +221,18 @@ bool LicenseServer::handleServerValidation(shared_ptr<ConnectedClient> &client, 
 
 bool LicenseServer::handlePacketPropertyUpdate(shared_ptr<ConnectedClient> &client, protocol::packet &packet, std::string &error) {
 	TEST_PROTOCOL_STATE(PROPERTY_ADJUSTMENT);
+	if(client->invalid_license) {
+		ts::proto::license::PropertyUpdateResponse response;
+		response.set_accepted(true);
+		response.set_reset_speach(0);
+		response.set_speach_total_remote(0);
+		response.set_speach_varianz_corrector(0);
+		client->sendPacket(protocol::packet{protocol::PACKET_SERVER_PROPERTY_ADJUSTMENT, response});
+		this->disconnectClient(client, "finished");
+
+		/* Not sure if we really want here to log these data. May put a lvalid=false within the db? */
+		return true;
+	}
 	PARSE_PROTO(PropertyUpdateRequest, pkt);
 
 	logMessage("[CLIENT][" + client->address() + "] Got server statistics:");

@@ -49,6 +49,8 @@ namespace license {
 		    std::string key;
 		    std::string unique_identifier;
 
+		    bool invalid_license = false;
+
             void init();
             void uninit();
             void sendPacket(const protocol::packet&);

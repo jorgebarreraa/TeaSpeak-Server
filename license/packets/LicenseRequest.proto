@@ -45,7 +45,7 @@ message ServerValidation {
 }
 
 message LicenseResponse {
-    required bool valid                 = 1;
+    required bool valid                 = 1; //If set the license is valid. The blacklist field could still be active. If the flag is false then the blacklist will container the message
     required Blacklist blacklist        = 2;
     optional LicenseInfo license_info   = 3; //Only availible when ServerValidation::license_info = true
 }

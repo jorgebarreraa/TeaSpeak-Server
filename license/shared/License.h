@@ -101,7 +101,7 @@ namespace license {
 
 	    inline std::string key() { return std::string(data.licenceKey, 64); }
 	    inline std::chrono::time_point<std::chrono::system_clock> end() { return std::chrono::system_clock::time_point() + std::chrono::milliseconds(this->data.endTimestamp); }
-	    inline std::string owner() { return std::string(this->data.licenceOwner); }
+	    inline std::string owner() { return std::string(this->data.licenceOwner); } //Scopetita
         inline bool isValid() { return data.endTimestamp == 0 || std::chrono::system_clock::now() < this->end(); }
         inline bool isPremium(){ return isPremiumLicense(data.type); }
     } __attribute__ ((__packed__));

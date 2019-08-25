@@ -29,13 +29,13 @@ namespace license {
                         threads::Mutex entry_update_lock;
 						std::deque<CacheEntry*> entries;
 				};
+
 				struct UserStatistics {
-					std::chrono::system_clock::time_point timestamp;
-					uint64_t clients_online;
-					uint64_t web_clients_online;
-					uint64_t bots_online;
-					uint64_t queries_online;
-					uint64_t servers_online;
+					uint64_t clients_online = 0;
+					uint64_t web_clients_online = 0;
+					uint64_t bots_online = 0;
+					uint64_t queries_online = 0;
+					uint64_t servers_online = 0;
 				};
 
 				struct ExtendedUserStatistics : public UserStatistics{
@@ -43,13 +43,28 @@ namespace license {
 				};
 
 				struct GlobalUserStatistics : public UserStatistics {
-					uint64_t instance_online;
+					uint64_t instance_online = 0;
+				};
+
+				struct DatabaseUserStatistics : public UserStatistics {
+					std::chrono::system_clock::time_point timestamp{};
 				};
 
 				struct GlobalVersionsStatistic {
 					std::chrono::system_clock::time_point timestamp;
 					std::map<std::string, uint32_t> versions;
 				};
+
+				struct UserHistory {
+					std::chrono::system_clock::time_point begin{};
+					std::chrono::system_clock::time_point end{};
+					std::chrono::milliseconds interval{0};
+
+					size_t record_count = 0;
+					GlobalUserStatistics history[0];
+				};
+				static_assert(sizeof(UserHistory) == 32);
+
 			public:
 				LicenseManager(sql::SqlManager* database);
 				~LicenseManager();
@@ -68,7 +83,7 @@ namespace license {
 				bool logRequest(const std::string& /* key */, const std::string& /* unique_id */, const std::string& /* ip */, const std::string& /* version */, int /* result */);
 				bool logStatistic(const std::string& /* key */, const std::string& /* unique_id */, const std::string& /* ip */, const ts::proto::license::PropertyUpdateRequest&);
 				//std::deque<std::unique_ptr<ExtendedUserStatistics>> list_statistics_user(const std::string& key, const std::chrono::system_clock::time_point& begin, const std::chrono::system_clock::time_point& end);
-				std::deque<std::unique_ptr<GlobalUserStatistics>> list_statistics_user(const std::chrono::system_clock::time_point& begin, const std::chrono::system_clock::time_point& end, const std::chrono::milliseconds& /* interval */);
+				std::shared_ptr<UserHistory> list_statistics_user(const std::chrono::system_clock::time_point& begin, const std::chrono::system_clock::time_point& end, const std::chrono::milliseconds& /* interval */);
 				std::deque<std::unique_ptr<GlobalVersionsStatistic>> list_statistics_version(const std::chrono::system_clock::time_point& begin, const std::chrono::system_clock::time_point& end, const std::chrono::milliseconds& /* interval */);
 
 				inline sql::SqlManager* sql() { return this->database; }

@@ -9,8 +9,17 @@ using namespace std;
 using namespace std::chrono;
 
 void LicenceRequest::handlePacketDisconnect(const std::string& message) {
-	if(this->state != protocol::DISCONNECTING)
-		LICENSE_FERR(this, UnexcpectedDisconnectException, "Remote side closed the connection (" + message + ")");
+	if(this->state != protocol::DISCONNECTING) {
+		/*
+		 * We got an early disconnect.
+		 * Test if we have a result. If so and the license is invalid then we could use that result
+		 */
+		if(this->response && !this->response->license_valid) {
+			this->currentFuture->executionSucceed(this->response);
+		} else {
+			LICENSE_FERR(this, UnexcpectedDisconnectException, "Remote side closed the connection unexpectedly (" + message + ")");
+		}
+	}
 }
 
 void LicenceRequest::handlePacketHandshake(const std::string& data) {
@@ -48,7 +57,9 @@ void LicenceRequest::handlePacketLicenseInfo(const std::string& message) {
 
 	auto result = make_shared<LicenseRequestResponse>();
 	auto licenseInfo = make_shared<LicenseInfo>();
-	if(!response.has_license_info() && this->data->license) LICENSE_FERR(this, InvalidResponseException, "Missing license info");
+	if(!response.has_license_info() && this->data->license && response.valid() && response.blacklist().state() == ts::proto::license::VALID) {
+		LICENSE_FERR(this, InvalidResponseException, "Missing license info");
+	}
 
 	if(this->data->license) {
 		licenseInfo->type = (LicenseType) response.license_info().type();
@@ -74,7 +85,6 @@ void LicenceRequest::handlePacketLicenseInfo(const std::string& message) {
 
 	result->license = licenseInfo;
 	this->response = result;
-
 
 	ts::proto::license::PropertyUpdateRequest infos;
 	infos.set_speach_total(this->data->speach_total);

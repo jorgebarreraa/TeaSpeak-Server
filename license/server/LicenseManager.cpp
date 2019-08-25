@@ -305,43 +305,117 @@ bool LicenseManager::logStatistic(const std::string &key, const std::string& uni
     return true;
 }
 
-std::deque<std::unique_ptr<LicenseManager::GlobalUserStatistics>> LicenseManager::list_statistics_user(const system_clock::time_point &begin, const system_clock::time_point &end, const milliseconds &interval) {
-	map<std::string, deque<unique_ptr<LicenseManager::UserStatistics>>> server_statistics;
+std::shared_ptr<LicenseManager::UserHistory> LicenseManager::list_statistics_user(const system_clock::time_point &begin, const system_clock::time_point &end, const milliseconds &interval) {
 	auto timeout = hours(2) + minutes(10); //TODO timeout configurable?
 
-	auto state = command(this->database,"SELECT * FROM `history_online` WHERE `timestamp` >= :timestamp_start AND `timestamp` <= :timestamp_end ORDER BY `timestamp` ASC",
+	/* initialize the result */
+	auto allocated_records = (size_t) floor((end - begin) / interval) + 1;
+	auto _result = (UserHistory*) malloc(sizeof(UserHistory) + sizeof(GlobalUserStatistics) * allocated_records);
+	new (_result) UserHistory();
+
+	auto result = shared_ptr<UserHistory>(_result, [](UserHistory* ptr){
+		ptr->~UserHistory();
+		free(ptr);
+	});
+
+
+	result->record_count = 0;
+	result->begin = begin;
+	result->end = end;
+	result->interval = interval;
+
+	memset(&result->history[0], 0, allocated_records * sizeof(GlobalUserStatistics));
+	auto info = &_result->history[0];
+
+	/* temp db variables */
+	map<std::string, LicenseManager::DatabaseUserStatistics> server_statistics;
+
+	bool have_key, have_uid;
+	LicenseManager::DatabaseUserStatistics temp_stats; /* temp struct for stats parsing */
+	LicenseManager::DatabaseUserStatistics* stats_ptr; /* pointer to the target stats */
+	std::chrono::system_clock::time_point current_timestamp = begin + interval; /* upper limit of the current interval */
+
+	auto state = command(this->database, "SELECT * FROM `history_online` WHERE `timestamp` >= :timestamp_start AND `timestamp` <= :timestamp_end ORDER BY `timestamp` ASC",
 			variable{":timestamp_start", duration_cast<milliseconds>(begin.time_since_epoch() - timeout).count()},
 			variable{":timestamp_end", duration_cast<milliseconds>(end.time_since_epoch()).count()}
-	).query([&server_statistics](int columns, std::string* values, std::string* names){
-		size_t key_id = 0;
-		std::string unique_id;
-		auto info = make_unique<LicenseManager::UserStatistics>();
+	).query([&](int columns, std::string* values, std::string* names) {
+		/* find the user statistic ptr */
+		{
+			size_t key_id = 0;
+			std::string unique_id;
+
+			have_key = false;
+			have_uid = false;
+			for(int index = 0; index < columns; index++) {
+				try {
+					if(names[index] == "keyId") {
+						key_id = stoull(values[index]);
+						have_key = true;
+					} else if(names[index] == "unique_id") {
+						unique_id = values[index];
+						have_uid = true;
+					} else {
+						continue;
+					}
+					if(have_key && have_uid)
+						break;
+				} catch (std::exception& ex) {
+					logError("Failed to parse column " + names[index] + " => " + ex.what() + " (Value: " + values[index] + ")");
+					return 0;
+				}
+			}
+
+			if(!have_key || !have_uid) return 0; //TODO: May log a warning
+			if(key_id == 0) return 0;
+
+			stats_ptr = &server_statistics[to_string(key_id) + "_" + unique_id];
+		}
+
 		for(int index = 0; index < columns; index++) {
 			try {
-				if(names[index] == "keyId")
-					key_id = stoull(values[index]);
-				else if(names[index] == "unique_id")
-					unique_id = values[index];
-				else if(names[index] == "timestamp")
-					info->timestamp = system_clock::time_point() + milliseconds(stoll(values[index]));
+				if(names[index] == "timestamp")
+					temp_stats.timestamp = system_clock::time_point() + milliseconds(stoll(values[index]));
 				else if(names[index] == "server")
-					info->servers_online = stoull(values[index]);
+					temp_stats.servers_online = stoull(values[index]);
 				else if(names[index] == "clients")
-					info->clients_online = stoull(values[index]);
+					temp_stats.clients_online = stoull(values[index]);
 				else if(names[index] == "web")
-					info->web_clients_online = stoull(values[index]);
+					temp_stats.web_clients_online = stoull(values[index]);
 				else if(names[index] == "music")
-					info->bots_online = stoull(values[index]);
+					temp_stats.bots_online = stoull(values[index]);
 				else if(names[index] == "queries")
-					info->queries_online = stoull(values[index]);
+					temp_stats.queries_online = stoull(values[index]);
 			} catch (std::exception& ex) {
 				logError("Failed to parse column " + names[index] + " => " + ex.what() + " (Value: " + values[index] + ")");
 				return 0;
 			}
 		}
-		if(key_id == 0) return 0;
 
-		server_statistics[to_string(key_id) + "_" + unique_id].push_back(std::move(info));
+		/* because the query could only be oldest to newest */
+		while(temp_stats.timestamp > current_timestamp) {
+			assert(_result->record_count < allocated_records); /* ensure we write to valid memory */
+
+			auto min_timestamp = current_timestamp - timeout;
+			for(auto& server : server_statistics) {
+				auto& second = server.second;
+				if(second.timestamp < min_timestamp || second.timestamp.time_since_epoch().count() == 0)
+					continue; /* last server request is too old to be counted */
+
+				info->instance_online++;
+				info->queries_online += second.queries_online;
+				info->bots_online += second.bots_online;
+				info->web_clients_online += second.web_clients_online;
+				info->clients_online += second.clients_online;
+				info->servers_online += second.servers_online;
+			}
+
+			info++;
+			_result->record_count++;
+			current_timestamp += interval; /* lets gather for the next interval */
+		}
+
+		/* write the "new" statistic */
+		memcpy(stats_ptr, &temp_stats, sizeof(temp_stats));
 		return 0;
 	});
 
@@ -350,41 +424,28 @@ std::deque<std::unique_ptr<LicenseManager::GlobalUserStatistics>> LicenseManager
 		return {};
 	}
 
-	std::deque<std::unique_ptr<LicenseManager::GlobalUserStatistics>> result;
-	system_clock::time_point current_timestamp = begin;
-	while(current_timestamp <= end) {
-		auto info = make_unique<LicenseManager::GlobalUserStatistics>();
-		info->timestamp = current_timestamp;
+	/* flush the last record */
+	do {
+		assert(_result->record_count < allocated_records); /* ensure we write to valid memory */
 
+		auto min_timestamp = current_timestamp - timeout;
 		for(auto& server : server_statistics) {
-			while(!server.second.empty()) {
-				auto& first = *server.second.begin();
-				if(first->timestamp > current_timestamp) break; //Entry within the future
-				if(first->timestamp + timeout < current_timestamp) { //Entry within the past
-					server.second.pop_front();
-					continue;
-				}
-				if(server.second.size() > 1) {
-					auto& second = *(server.second.begin() + 1);
-					if(second->timestamp <= current_timestamp) {
-						server.second.pop_front(); //The next entry is more up 2 date
-						continue;
-					}
-				}
+			auto& second = server.second;
+			if(second.timestamp < min_timestamp)
+				continue; /* last server request is too old to be counted */
 
-				info->instance_online++;
-				info->queries_online += first->queries_online;
-				info->bots_online += first->bots_online;
-				info->web_clients_online += first->web_clients_online;
-				info->clients_online += first->clients_online;
-				info->servers_online += first->servers_online;
-				break;
-			}
+			info->instance_online++;
+			info->queries_online += second.queries_online;
+			info->bots_online += second.bots_online;
+			info->web_clients_online += second.web_clients_online;
+			info->clients_online += second.clients_online;
+			info->servers_online += second.servers_online;
 		}
 
-		result.push_back(std::move(info));
+		info++;
+		_result->record_count++;
 		current_timestamp += interval;
-	}
+	} while(current_timestamp < end);
 
 	return result;
 }
@@ -393,7 +454,7 @@ std::deque<std::unique_ptr<LicenseManager::GlobalVersionsStatistic>> LicenseMana
 	map<std::string, deque<unique_ptr<LicenseManager::GlobalVersionsStatistic>>> server_statistics;
 	auto timeout = hours(2) + minutes(10); //TODO timeout configurable?
 
-	auto state = command(this->database,"SELECT * FROM `history_version` WHERE `timestamp` >= :timestamp_start AND `timestamp` <= :timestamp_end ORDER BY `timestamp` ASC",
+	auto state = command(this->database, "SELECT * FROM `history_version` WHERE `timestamp` >= :timestamp_start AND `timestamp` <= :timestamp_end ORDER BY `timestamp` ASC",
 	                     variable{":timestamp_start", duration_cast<milliseconds>(begin.time_since_epoch() - timeout).count()},
 	                     variable{":timestamp_end", duration_cast<milliseconds>(end.time_since_epoch()).count()}
 	).query([&server_statistics](int columns, std::string* values, std::string* names){

@@ -11,6 +11,7 @@
 #include <log/LogUtils.h>
 #include <misc/sassert.h>
 #include <misc/timer.h>
+#include "./web/WebClient.h"
 
 using namespace std::chrono;
 using namespace std;
@@ -247,16 +248,65 @@ bool ConnectedClient::notifyClientChannelGroupChanged(
 	return true;
 }
 
-bool ConnectedClient::notifyConnectionInfo(std::shared_ptr<ConnectedClient> target, std::shared_ptr<ConnectionInfoData> info) {
+bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &target, const shared_ptr<ConnectionInfoData> &info) {
     Command notify("notifyconnectioninfo");
     notify["clid"] = target->getClientId();
 
-    if(target->getClientId() != this->getClientId()){
-        for(const auto& elm : info->properties)
-            notify[elm.first] = elm.second;
-        notify["connection_connected_time"] = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now() - target->connectTimestamp).count();
-        notify["connection_filetransfer_bandwidth_sent"] = 0;
-        notify["connection_filetransfer_bandwidth_received"] = 0;
+    if(target->getClientId() != this->getClientId()) {
+	    /* default values which normally sets the client */
+	    notify["connection_bandwidth_received_last_minute_control"] = -1;
+	    notify["connection_bandwidth_received_last_minute_keepalive"] = -1;
+	    notify["connection_bandwidth_received_last_minute_speech"] = -1;
+	    notify["connection_bandwidth_received_last_second_control"] = -1;
+	    notify["connection_bandwidth_received_last_second_keepalive"] = -1;
+	    notify["connection_bandwidth_received_last_second_speech"] = -1;
+
+	    notify["connection_bandwidth_sent_last_minute_control"] = -1;
+	    notify["connection_bandwidth_sent_last_minute_keepalive"] = -1;
+	    notify["connection_bandwidth_sent_last_minute_speech"] = -1;
+	    notify["connection_bandwidth_sent_last_second_control"] = -1;
+	    notify["connection_bandwidth_sent_last_second_keepalive"] = -1;
+	    notify["connection_bandwidth_sent_last_second_speech"] = -1;
+
+	    notify["connection_bytes_received_control"] = -1;
+	    notify["connection_bytes_received_keepalive"] = -1;
+	    notify["connection_bytes_received_speech"] = -1;
+	    notify["connection_bytes_sent_control"] = -1;
+	    notify["connection_bytes_sent_keepalive"] = -1;
+	    notify["connection_bytes_sent_speech"] = -1;
+
+	    notify["connection_packets_received_control"] = -1;
+	    notify["connection_packets_received_keepalive"] = -1;
+	    notify["connection_packets_received_speech"] = -1;
+	    notify["connection_packets_sent_control"] = -1;
+	    notify["connection_packets_sent_keepalive"] = -1;
+	    notify["connection_packets_sent_speech"] = -1;
+
+	    notify["connection_server2client_packetloss_control"] = -1;
+	    notify["connection_server2client_packetloss_keepalive"] = -1;
+	    notify["connection_server2client_packetloss_speech"] = -1;
+	    notify["connection_server2client_packetloss_total"] = -1;
+
+	    notify["connection_ping"] = 0;
+	    notify["connection_ping_deviation"] = 0;
+
+	    notify["connection_connected_time"] = 0;
+	    notify["connection_idle_time"] = 0;
+
+	    notify["connection_filetransfer_bandwidth_sent"] = 0;
+	    notify["connection_filetransfer_bandwidth_received"] = 0;
+
+    	if(info) {
+		    for(const auto& elm : info->properties) {
+			    notify[elm.first] = elm.second;
+		    }
+    	} else {
+    		//Fill in some server stuff
+    		if(dynamic_pointer_cast<VoiceClient>(target))
+    		    notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<VoiceClient>(target)->calculatePing()).count();
+    		else if(dynamic_pointer_cast<WebClient>(target))
+			    notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<WebClient>(target)->client_ping()).count();
+    	}
     }
 
     if(target->getClientId() == this->getClientId() || this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_client_remoteaddress_view, 1, target->currentChannel, true)) {
@@ -264,11 +314,13 @@ bool ConnectedClient::notifyConnectionInfo(std::shared_ptr<ConnectedClient> targ
         notify["connection_client_port"] = target->getPeerPort();
     }
 
-    notify["connection_client2server_packetloss_speech"] = 0.f;
-    notify["connection_client2server_packetloss_keepalive"] = 0.f;
-    notify["connection_client2server_packetloss_control"] = 0.f;
-    notify["connection_client2server_packetloss_total"] = 0.f;
+    //Needs to be filled out
+	notify["connection_client2server_packetloss_speech"] = -1;
+	notify["connection_client2server_packetloss_keepalive"] = -1;
+	notify["connection_client2server_packetloss_control"] = -1;
+	notify["connection_client2server_packetloss_total"] = -1;
 
+	notify["connection_connected_time"] = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now() - target->connectTimestamp).count();
     notify["connection_idle_time"] = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now() - target->idleTimestamp).count();
     this->sendCommand(notify);
     return true;

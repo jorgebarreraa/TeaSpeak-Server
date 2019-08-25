@@ -90,7 +90,8 @@ void VoiceClient::tick(const std::chrono::system_clock::time_point &time) {
 							     duration_cast<milliseconds>(time - this->lastPingRequest).count(),
 							     duration_cast<milliseconds>(time - this->lastPingResponse).count());
 
-					this->requestConnectionInfo(nullptr);
+					bool force;
+					this->request_connection_info(nullptr, force);
 					this->lastPingResponse = system_clock::now();
 					return;
 				}

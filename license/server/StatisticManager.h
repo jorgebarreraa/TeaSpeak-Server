@@ -34,9 +34,9 @@ namespace license {
 			std::chrono::system_clock::time_point begin;
 			std::chrono::system_clock::time_point end;
 			std::chrono::milliseconds period;
-				HistoryType type;
+			HistoryType type;
 
-			std::deque<std::unique_ptr<server::LicenseManager::GlobalUserStatistics>> statistics;
+			std::shared_ptr<server::LicenseManager::UserHistory> statistics;
 		};
 
 		class StatisticManager {
