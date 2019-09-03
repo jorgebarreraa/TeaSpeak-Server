@@ -12,6 +12,7 @@
 #include "src/server/QueryServer.h"
 #include "src/server/file/FileServer.h"
 #include "SignalHandler.h"
+#include "src/manager/PermissionNameMapper.h"
 #include <ThreadPool/Timer.h>
 #include "ShutdownHelper.h"
 #include <sys/utsname.h>
@@ -252,9 +253,15 @@ bool InstanceHandler::startInstance() {
     if (this->active)
     	return false;
     active = true;
+	string errorMessage;
+
     this->web_list->enabled = ts::config::server::enable_teamspeak_weblist;
 
-	string errorMessage;
+    this->permission_mapper = make_shared<permission::PermissionNameMapper>();
+	if(!this->permission_mapper->initialize(config::permission_mapping_file, errorMessage)) {
+		logCritical(LOG_INSTANCE, "Failed to initialize permission name mapping from file {}: {}", config::permission_mapping_file, errorMessage);
+		return false;
+	}
 	this->sslMgr = new ssl::SSLManager();
 	if(!this->sslMgr->initialize()) {
 		logCritical("Failed to initialize ssl manager.");

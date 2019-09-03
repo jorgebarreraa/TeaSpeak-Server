@@ -84,6 +84,7 @@ bool TSServer::initialize(bool test_properties) {
 			properties()[property::VIRTUALSERVER_KEYPAIR] = "";
 		}
 	}
+
 	int err;
 	if(!_serverKey){
 		debugMessage(this->serverId, "Generating new server keypair");

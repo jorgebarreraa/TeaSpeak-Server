@@ -7,6 +7,7 @@
 #include "../server/VoiceServer.h"
 #include "../InstanceHandler.h"
 #include "../server/QueryServer.h"
+#include "../manager/PermissionNameMapper.h"
 #include "music/MusicClient.h"
 #include <log/LogUtils.h>
 #include <misc/sassert.h>
@@ -73,16 +74,17 @@ bool ConnectedClient::notifyGroupPermList(const std::shared_ptr<Group>& group, b
 	int index = 0;
 
 	auto permissions = group->permissions()->permissions();
+	auto permission_mapper = serverInstance->getPermissionMapper();
+	auto client_type = this->getType();
 	for (const auto &permission_data : permissions) {
 		auto& permission = get<1>(permission_data);
 		if(!permission.flags.value_set)
 			continue;
 
-		auto type = permission::resolvePermissionData(get<0>(permission_data));
 		if(as_sid) {
-			cmd[index]["permsid"] = type->name;
+			cmd[index]["permsid"] = permission_mapper->permission_name(client_type, get<0>(permission_data));
 		} else {
-			cmd[index]["permid"] = (uint16_t) type->type;
+			cmd[index]["permid"] = (uint16_t) get<0>(permission_data);
 		}
 		cmd[index]["permvalue"] = permission.values.value;
 		cmd[index]["permnegated"] = permission.flags.negate;
@@ -94,11 +96,10 @@ bool ConnectedClient::notifyGroupPermList(const std::shared_ptr<Group>& group, b
 		if(!permission.flags.grant_set)
 			continue;
 
-		auto type = permission::resolvePermissionData(get<0>(permission_data));
 		if(as_sid) {
-			cmd[index]["permsid"] = type->grant_name;
+			cmd[index]["permsid"] = permission_mapper->permission_name_grant(client_type, get<0>(permission_data));
 		} else {
-			cmd[index]["permid"] = (uint16_t) (type->type | PERM_ID_GRANT);
+			cmd[index]["permid"] = (uint16_t) (get<0>(permission_data) | PERM_ID_GRANT);
 		}
 		cmd[index]["permvalue"] = permission.values.grant;
 		cmd[index]["permnegated"] = permission.flags.negate;
@@ -123,11 +124,13 @@ bool ConnectedClient::notifyClientPermList(ClientDbId cldbid, const std::shared_
 	int index = 0;
 	res[index]["cldbid"] = cldbid;
 
+	auto permission_mapper = serverInstance->getPermissionMapper();
+	auto client_type = this->getType();
 	for (const auto &permission_data : permissions) {
 		auto& permission = std::get<1>(permission_data);
 		if(permission.flags.value_set) {
 			if (perm_sids)
-				res[index]["permsid"] = permission::resolvePermissionData(get<0>(permission_data))->name;
+				res[index]["permsid"] = permission_mapper->permission_name(client_type, get<0>(permission_data));
 			else
 				res[index]["permid"] = get<0>(permission_data);
 			res[index]["permvalue"] = permission.values.value;
@@ -140,7 +143,7 @@ bool ConnectedClient::notifyClientPermList(ClientDbId cldbid, const std::shared_
 
 		if(permission.flags.grant_set) {
 			if (perm_sids)
-				res[index]["permsid"] = permission::resolvePermissionData(get<0>(permission_data))->grant_name;
+				res[index]["permsid"] = permission_mapper->permission_name_grant(client_type, get<0>(permission_data));
 			else
 				res[index]["permid"] = (get<0>(permission_data) | PERM_ID_GRANT);
 			res[index]["permvalue"] = permission.values.grant;

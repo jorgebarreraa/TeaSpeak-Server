@@ -70,7 +70,6 @@ void VoiceClient::handlePacketPing(const std::unique_ptr<protocol::ClientPacket>
     this->connection->sendPacket(pkt);
 }
 
-
 void VoiceClient::handlePacketVoice(const std::unique_ptr<protocol::ClientPacket>& packet) {
     if (packet->type() == PacketTypeInfo::Voice) {
         SpeakingClient::handlePacketVoice(packet->data(), packet->has_flag(PacketFlag::Compressed), packet->has_flag(PacketFlag::Fragmented));

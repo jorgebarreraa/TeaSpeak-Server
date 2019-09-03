@@ -39,6 +39,7 @@ std::string config::database::sqlite::sync_mode;
 std::shared_ptr<license::License> config::license;
 std::shared_ptr<license::License> config::license_original;
 bool config::experimental_31 = false;
+std::string config::permission_mapping_file;
 
 bool ts::config::binding::enforce_default_voice_host = false;
 std::string ts::config::binding::DefaultVoiceHost;
@@ -895,6 +896,12 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
 		    CREATE_BINDING("command_prefix", 0);
 		    BIND_STRING(config::music::command_prefix, ".");
 		    ADD_DESCRIPTION("The default channel chat command prefix");
+	    }
+	    {
+		    CREATE_BINDING("permission_mapping", 0);
+		    BIND_STRING(config::permission_mapping_file, "resources/permission_mapping.txt");
+		    ADD_DESCRIPTION("Mapping for the permission names");
+		    ADD_SENSITIVE();
 	    }
     }
 	{

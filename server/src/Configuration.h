@@ -46,6 +46,7 @@ namespace ts {
 	    extern std::shared_ptr<license::License> license_original;
 
         extern bool experimental_31;
+        extern std::string permission_mapping_file;
 
         namespace binding {
         	extern bool enforce_default_voice_host;

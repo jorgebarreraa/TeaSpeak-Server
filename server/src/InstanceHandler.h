@@ -15,6 +15,10 @@ namespace ts {
 		class WebListManager;
 	}
 
+	namespace permission {
+		class PermissionNameMapper;
+	}
+
     namespace server {
         class InstanceHandler {
             public:
@@ -62,6 +66,8 @@ namespace ts {
 		        std::shared_ptr<ts::Properties> getDefaultServerProperties() { return this->default_server_properties; }
 		        std::shared_ptr<webio::LoopManager> getWebIoLoop() { return this->web_event_loop; }
 		        std::shared_ptr<weblist::WebListManager> getWebList() { return this->web_list; }
+
+		        std::shared_ptr<permission::PermissionNameMapper> getPermissionMapper() { return this->permission_mapper; }
 		        std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
             private:
                 std::mutex activeLock;
@@ -103,6 +109,7 @@ namespace ts {
 		        std::shared_ptr<stats::ConnectionStatistics> statistics = nullptr;
                 std::shared_ptr<threads::Scheduler> tick_manager = nullptr;
 
+		        std::shared_ptr<permission::PermissionNameMapper> permission_mapper = nullptr;
                 std::shared_ptr<TeamSpeakLicense> teamspeak_license = nullptr;
 
 		        threads::Mutex lock_tick;
