@@ -265,12 +265,14 @@ target_link_libraries(TeaSpeakServer
 		sqlite3
 
 		${LIBRARY_PATH_BREAKPAD}
-		${LIBRARY_PATH_JDBC}
 		${LIBRARY_PATH_PROTOBUF}
 
 		#${LIBWEBRTC_LIBRARIES} #ATTENTIAN! WebRTC does not work with crypto! (Already contains a crypto version)
 		${LIBRARY_TOM_CRYPT}
 		${LIBRARY_TOM_MATH}
+
+		mysqlclient.a
+		z
 
 		${LIBRARY_PATH_ED255}
 )
