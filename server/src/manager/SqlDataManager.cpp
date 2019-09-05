@@ -442,7 +442,7 @@ bool SqlDataManager::update_permissions(std::string &error) {
 				query += "IGNORE ";
 			else
 				query += "OR IGNORE ";
-			query += "INTO `permissions` (serverId, type, id, channelId, permId, value, grant, flag_skip, flag_negate) ";
+			query += "INTO `permissions` (`serverId`, `type`, `id`, `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate`) ";
 			query += string() + "SELECT DISTINCT `permissions`.`serverId`, 0, `groupId`, 0, "
 					+ "'" + permission + "', "
 					+ to_string(value.has_value ? value.value : -2) + ", "

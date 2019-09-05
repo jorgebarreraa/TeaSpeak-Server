@@ -39,7 +39,6 @@ resolve_library(LIBRARY_TOM_MATH                OFF "${LIBRARY_PATH}/tommath/bui
 resolve_library(LIBRARY_TOM_CRYPT               OFF "${LIBRARY_PATH}/tomcrypt/libtomcrypt.a")
 resolve_library(LIBRARY_PATH_BREAKPAD           OFF "${LIBRARY_PATH}/breakpad/build/src/client/linux/libbreakpad_client.a")
 resolve_library(LIBRARY_PATH_PROTOBUF           OFF "${LIBRARY_PATH}/protobuf/build/libprotobuf.a")
-resolve_library(LIBRARY_PATH_JDBC               OFF "${LIBRARY_PATH}/mysqlconnector/build/jdbc/driver/libmysqlcppconn.so.7" "${LIBRARY_PATH}/mysqlconnector/build/jdbc/libmysqlcppconn.so.7")
 resolve_library(LIBRARY_PATH_BORINGSSL_SSL      OFF "${LIBRARY_PATH}/boringssl/build/ssl/libssl.so")
 resolve_library(LIBRARY_PATH_BORINGSSL_CRYPTO   OFF "${LIBRARY_PATH}/boringssl/build/crypto/libcrypto.so")
 resolve_library(LIBRARY_PATH_THREAD_POOL        OFF "${LIBRARY_PATH}/Thread-Pool/build/libThreadPoolStatic.a")

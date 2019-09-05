@@ -274,6 +274,9 @@ target_link_libraries(TeaSpeakServer
 		${LIBRARY_TOM_CRYPT}
 		${LIBRARY_TOM_MATH}
 
+		mysqlclient.a
+		z
+
 		${LIBRARY_PATH_ED255}
 )
 
