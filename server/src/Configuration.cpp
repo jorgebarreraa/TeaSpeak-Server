@@ -9,26 +9,12 @@
 #include <log/LogUtils.h>
 #include <regex>
 #include <src/geo/GeoLocation.h>
+#include <misc/strobf.h>
 
 using namespace std;
 using namespace std::chrono;
 using namespace ts;
 using namespace ts::config;
-
-inline std::string decode_string(const std::string& input)
-{
-    const size_t passwordLength = 16;
-    static const char password[passwordLength] = "invalid pointer";
-    // out = in XOR NOT(password)
-    std::string result = input;
-    for (size_t i = 0; i < input.length(); i++)
-        result[i] ^= ~password[i % passwordLength];
-    return result;
-}
-
-//"Password" is "invalid pointe"
-#define CRYPTED_VERSION_PLATFORM decode_string("\xda\xf8\xe7\xeb\xeb") //Its "Linux"
-#define CRYPTED_VERSION_PREFIX decode_string("\xc2\xf4\xe8\xcd\xe3\xf3\xfa\xb4\xaf") //Its "TeaSpeak "
 
 //Variable define
 std::string config::database::url;
@@ -432,7 +418,7 @@ vector<string> config::parseConfig(const std::string& path) {
 			    //Due to an implementation mistake every default license looks like this:
 			    //AQA7CN26AAAAAMoLy9BIR2S9HyMeqBx7ZMUUc1rFXkt5YztwZCQRngncqtSs8hsQrzszzeNQSEcVXLtvIhm6m331OgjdugAAAADKbA25Oxab9/MK0xK3iZ8mUg+YkaZQkYS2Bj4Kcq2WFTCynv+sIfeYaei+VV8f/AJvxJDUfADJoSoGX85BIT3cTV+usRs3Adx0Ix/Wi5G4roL8Ypl0p8lYwELLGEVyEQf21rYMWOtVkQk2yoGuQikgLxr6p9sShKmAoES1lbHr8Xk=
 			    //teaspeak_license = license::createLocalLicence(license::LicenseType::DEMO, system_clock::time_point(), "TeaSpeak");
-			    teaspeak_license = "AQA7CN26AAAAAMoLy9BIR2S9HyMeqBx7ZMUUc1rFXkt5YztwZCQRngncqtSs8hsQrzszzeNQSEcVXLtvIhm6m331OgjdugAAAADKbA25Oxab9/MK0xK3iZ8mUg+YkaZQkYS2Bj4Kcq2WFTCynv+sIfeYaei+VV8f/AJvxJDUfADJoSoGX85BIT3cTV+usRs3Adx0Ix/Wi5G4roL8Ypl0p8lYwELLGEVyEQf21rYMWOtVkQk2yoGuQikgLxr6p9sShKmAoES1lbHr8Xk=";
+			    teaspeak_license = strobf("AQA7CN26AAAAAMoLy9BIR2S9HyMeqBx7ZMUUc1rFXkt5YztwZCQRngncqtSs8hsQrzszzeNQSEcVXLtvIhm6m331OgjdugAAAADKbA25Oxab9/MK0xK3iZ8mUg+YkaZQkYS2Bj4Kcq2WFTCynv+sIfeYaei+VV8f/AJvxJDUfADJoSoGX85BIT3cTV+usRs3Adx0Ix/Wi5G4roL8Ypl0p8lYwELLGEVyEQf21rYMWOtVkQk2yoGuQikgLxr6p9sShKmAoES1lbHr8Xk=").string();
 			    config::license = license::readLocalLicence(teaspeak_license, err);
 		    } else {
 			    config::license_original = license::readLocalLicence(teaspeak_license, err);
@@ -441,8 +427,8 @@ vector<string> config::parseConfig(const std::string& path) {
 
 		    if(!config::license){
 #if true
-			    logErrorFmt(true, LOG_GENERAL, "The given license isnt valid!");
-			    logErrorFmt(true, LOG_GENERAL, "Falling back to the default license.");
+			    logErrorFmt(true, LOG_GENERAL, strobf("The given license isnt valid!").string());
+			    logErrorFmt(true, LOG_GENERAL, strobf("Falling back to the default license.").string());
 			    teaspeak_license = "none";
 			    goto license_parsing;
 #else
@@ -451,17 +437,17 @@ vector<string> config::parseConfig(const std::string& path) {
 #endif
 		    }
 		    if(!config::license){
-			    errors.emplace_back("Invalid license code!");
+			    errors.emplace_back(strobf("Invalid license code!").string());
 			    return errors;
 		    }
 		    if(!config::license->isValid()) {
 		    	if(config::license->data.type == license::LicenseType::INVALID) {
-				    errors.emplace_back("Give license isn't valid!");
+				    errors.emplace_back(strobf("Give license isn't valid!").string());
 				    return errors;
 		    	}
 
-			    logErrorFmt(true, LOG_GENERAL, "The given license isnt valid!");
-			    logErrorFmt(true, LOG_GENERAL, "Falling back to the default license.");
+			    logErrorFmt(true, LOG_GENERAL, strobf("The given license isnt valid!").string());
+			    logErrorFmt(true, LOG_GENERAL, strobf("Falling back to the default license.").string());
 			    teaspeak_license = "none";
 			    goto license_parsing;
 		    }
@@ -475,7 +461,7 @@ vector<string> config::parseConfig(const std::string& path) {
 		    for(const auto& entry : config::web::ice_servers) {
 			    auto dp = entry.find(':');
 			    if(dp == string::npos) {
-			    	errors.push_back("Invalid ice server entry! Missing port");
+			    	errors.emplace_back("Invalid ice server entry! Missing port");
 			    	continue;
 			    }
 			    auto host = entry.substr(0, dp);
@@ -493,21 +479,21 @@ vector<string> config::parseConfig(const std::string& path) {
 		    }
 	    }
 
-        auto currentVersion = CRYPTED_VERSION_PREFIX + build::version()->string(true);
+        auto currentVersion = strobf("TeaSpeak ").string() + build::version()->string(true);
         if(currentVersion != config::server::DefaultServerVersion) {
             auto ref = config::server::DefaultServerVersion;
             try {
-                auto pattern = "TeaSpeak " + build::pattern();
+                auto pattern = strobf("TeaSpeak\\s+").string() + build::pattern();
                 static std::regex const matcher(pattern);
                 if (std::regex_match(ref, matcher)) {
-                    logMessage("Updating displayed version in config to " + currentVersion);
+                    logMessage(LOG_GENERAL, "Updating displayed TeaSpeak server version in config from {} to {}", ref, currentVersion);
                     config["server"]["version"] = currentVersion;
                     config::server::DefaultServerVersion = currentVersion;
                 } else {
-                    debugMessage("Pattern not match (" + pattern + ")");
+                    debugMessage(LOG_GENERAL, "Config version string does not matches default pattern. Do no updating it (Pattern: {}, Value: {})", pattern, ref);
                 }
             } catch(std::exception& e){
-                logError("Could not update displayed version (" + string(e.what()) + ")");
+                logError(LOG_GENERAL, "Could not update displayed version ({})", e.what());
             }
         }
 
@@ -1114,13 +1100,13 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
         BIND_GROUP(server)
         {
             CREATE_BINDING("platform", PREMIUM_ONLY);
-            BIND_STRING(config::server::DefaultServerPlatform, CRYPTED_VERSION_PLATFORM);
+            BIND_STRING(config::server::DefaultServerPlatform, strobf("Linux").string());
             ADD_DESCRIPTION("The displayed platform to the client");
             ADD_NOTE("This option is only for the premium version.");
         }
         {
             CREATE_BINDING("version", PREMIUM_ONLY);
-            BIND_STRING(config::server::DefaultServerVersion, CRYPTED_VERSION_PREFIX + build::version()->string(true));
+            BIND_STRING(config::server::DefaultServerVersion, strobf("TeaSpeak ").string() + build::version()->string(true));
             ADD_DESCRIPTION("The displayed version to the client");
 	        ADD_NOTE("This option is only for the premium version.");
         }

@@ -46,6 +46,15 @@ namespace interaction {
             *(DefaultMemoryInfo*) SHARED_MEMORY_PTR = DefaultMemoryInfo{};
             info = (DefaultMemoryInfo*) SHARED_MEMORY_PTR;
 
+            /* initialize the mutex */
+	        {
+		        pthread_mutexattr_t attr{};
+		        pthread_mutexattr_init(&attr);
+		        pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_NORMAL);
+		        pthread_mutexattr_setpshared(&attr, true);
+		        pthread_mutex_init(&info->memoryLock, &attr);
+	        }
+
             pthread_mutex_lock(&info->memoryLock);
             memset(info->infoUsed, 0, sizeof(info->infoUsed) / sizeof(info->infoUsed[0]));
         } else {

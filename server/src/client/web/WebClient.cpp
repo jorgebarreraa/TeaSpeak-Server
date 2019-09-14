@@ -451,6 +451,8 @@ void WebClient::handleMessage(const std::string &message) {
                 this->voice_bridge = make_unique<web::VoiceBridge>(dynamic_pointer_cast<WebClient>(_this.lock())); //FIXME Add config
 
 	            this->voice_bridge->callback_voice_data = [&](const pipes::buffer_view& buffer, bool a, bool b) {
+		            /* may somehow get the "real" packet size? */
+		            this->connectionStatistics->logIncomingPacket(stats::ConnectionStatistics::category::VOICE, buffer.length());
 		            this->handlePacketVoice(buffer, a, b);
 	            };
 	            this->voice_bridge->callback_initialized = [&](){
@@ -637,10 +639,15 @@ void WebClient::send_voice_packet(const pipes::buffer_view &view, const Speaking
 	shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
 	if(this->voice_bridge) {
 		auto channel = this->voice_bridge->voice_channel();
-		if(channel) channel->send(view);
+		if(channel) {
+			channel->send(view);
+			/* may somehow get the "real" packet size? */
+			this->connectionStatistics->logOutgoingPacket(stats::ConnectionStatistics::category::VOICE, view.length());
+		}
 	}
 }
 
 void WebClient::send_voice_whisper_packet(const pipes::buffer_view &view, const SpeakingClient::VoicePacketFlags &flags) {
 	logError(this->server->getServerId(), "Web client got whisper packet");
+	//As well log the data!
 }

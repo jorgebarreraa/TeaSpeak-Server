@@ -255,7 +255,10 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
     Command notify("notifyconnectioninfo");
     notify["clid"] = target->getClientId();
 
+    /* we deliver data to the web client as well, because its a bit dump :D */
     if(target->getClientId() != this->getClientId()) {
+    	auto report = target->connectionStatistics->full_report();
+
 	    /* default values which normally sets the client */
 	    notify["connection_bandwidth_received_last_minute_control"] = -1;
 	    notify["connection_bandwidth_received_last_minute_keepalive"] = -1;
@@ -271,6 +274,7 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
 	    notify["connection_bandwidth_sent_last_second_keepalive"] = -1;
 	    notify["connection_bandwidth_sent_last_second_speech"] = -1;
 
+	    /* its flipped here because the report is out of the clients view */
 	    notify["connection_bytes_received_control"] = -1;
 	    notify["connection_bytes_received_keepalive"] = -1;
 	    notify["connection_bytes_received_speech"] = -1;
@@ -278,6 +282,7 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
 	    notify["connection_bytes_sent_keepalive"] = -1;
 	    notify["connection_bytes_sent_speech"] = -1;
 
+	    /* its flipped here because the report is out of the clients view */
 	    notify["connection_packets_received_control"] = -1;
 	    notify["connection_packets_received_keepalive"] = -1;
 	    notify["connection_packets_received_speech"] = -1;
@@ -296,21 +301,42 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
 	    notify["connection_connected_time"] = 0;
 	    notify["connection_idle_time"] = 0;
 
-	    notify["connection_filetransfer_bandwidth_sent"] = 0;
-	    notify["connection_filetransfer_bandwidth_received"] = 0;
-
-    	if(info) {
-		    for(const auto& elm : info->properties) {
-			    notify[elm.first] = elm.second;
-		    }
-    	} else {
-    		//Fill in some server stuff
-    		if(dynamic_pointer_cast<VoiceClient>(target))
-    		    notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<VoiceClient>(target)->calculatePing()).count();
-    		else if(dynamic_pointer_cast<WebClient>(target))
-			    notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<WebClient>(target)->client_ping()).count();
-    	}
+	    /* its flipped here because the report is out of the clients view */
+	    notify["connection_filetransfer_bandwidth_sent"] = report.file_bytes_received;
+	    notify["connection_filetransfer_bandwidth_received"] = report.file_bytes_sent;
     }
+
+	if(info) {
+		for(const auto& elm : info->properties) {
+			notify[elm.first] = elm.second;
+		}
+	} else {
+		//Fill in some server stuff
+		if(dynamic_pointer_cast<VoiceClient>(target))
+			notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<VoiceClient>(target)->calculatePing()).count();
+		else if(dynamic_pointer_cast<WebClient>(target))
+			notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<WebClient>(target)->client_ping()).count();
+
+		if(target->getType() == ClientType::CLIENT_TEASPEAK || target->getType() == ClientType::CLIENT_TEAMSPEAK || target->getType() == ClientType::CLIENT_WEB) {
+			auto report = target->connectionStatistics->full_report();
+
+			/* its flipped here because the report is out of the clients view */
+			notify["connection_bytes_received_control"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::COMMAND];
+			notify["connection_bytes_received_keepalive"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::ACK];
+			notify["connection_bytes_received_speech"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::VOICE];
+			notify["connection_bytes_sent_control"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::COMMAND];
+			notify["connection_bytes_sent_keepalive"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::ACK];
+			notify["connection_bytes_sent_speech"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::VOICE];
+
+			/* its flipped here because the report is out of the clients view */
+			notify["connection_packets_received_control"] = report.connection_packets_sent[stats::ConnectionStatistics::category::COMMAND];
+			notify["connection_packets_received_keepalive"] = report.connection_packets_sent[stats::ConnectionStatistics::category::ACK];
+			notify["connection_packets_received_speech"] = report.connection_packets_sent[stats::ConnectionStatistics::category::VOICE];
+			notify["connection_packets_sent_control"] = report.connection_packets_sent[stats::ConnectionStatistics::category::COMMAND];
+			notify["connection_packets_sent_keepalive"] = report.connection_packets_sent[stats::ConnectionStatistics::category::ACK];
+			notify["connection_packets_sent_speech"] = report.connection_packets_sent[stats::ConnectionStatistics::category::VOICE];
+		}
+	}
 
     if(target->getClientId() == this->getClientId() || this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_client_remoteaddress_view, 1, target->currentChannel, true)) {
         notify["connection_client_ip"] = target->getLoggingPeerIp();

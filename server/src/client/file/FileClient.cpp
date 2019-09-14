@@ -353,7 +353,7 @@ bool FileClient::tick() {
 					}
 
 					this->bytesHandled += read;
-					this->client->getConnectionStatistics()->logFileTransfareOut(read);
+					this->client->getConnectionStatistics()->logFileTransferOut(read);
 					if(read > 0){
 						writeBuffer.resize(read);
 						this->sendMessage(writeBuffer);
@@ -449,7 +449,7 @@ bool FileClient::applyKey(const string &key) {
 
 
 bool FileClient::uploadWriteBytes(const pipes::buffer_view& message) {
-	this->client->getConnectionStatistics()->logFileTransfareIn(message.length());
+	this->client->getConnectionStatistics()->logFileTransferIn(message.length());
 	if(!fstream->good()){
 		logError(LOG_FT, "{} uploadWriteBytes(...) called with invalid fstream!", this->client_prefix());
 		return false;

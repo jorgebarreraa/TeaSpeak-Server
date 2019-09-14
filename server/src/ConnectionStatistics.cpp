@@ -89,24 +89,12 @@ std::shared_ptr<Properties> ConnectionStatistics::statistics() {
     return this->properties;
 }
 
-/* general statistics */
-inline int8_t typeIndex(const PacketTypeInfo& type){
-    if(type == PacketTypeInfo::Command || type == PacketTypeInfo::CommandLow)
-        return 1;
-    else if(type == PacketTypeInfo::Ack || type == PacketTypeInfo::AckLow)
-        return 2;
-    else if(type == PacketTypeInfo::Voice || type == PacketTypeInfo::VoiceWhisper)
-        return 3;
-    return -1;
-}
-
-void ConnectionStatistics::logIncomingPacket(const ClientPacket& pkt) {
+void ConnectionStatistics::logIncomingPacket(const category::value &category, size_t size) {
 	auto info_entry = new StatisticEntry{};
 	info_entry->timestamp = system_clock::now();
-	info_entry->size = uint16_t(pkt.data().length() + pkt.header().length() + pkt.mac().length());
+	info_entry->size = uint16_t(size);
 
-	auto index = typeIndex(pkt.type());
-	this->_log_incoming_packet(info_entry, index);
+	this->_log_incoming_packet(info_entry, category);
 }
 
 void ConnectionStatistics::_log_incoming_packet(ts::stats::StatisticEntry *info_entry, int8_t index) {
@@ -128,14 +116,14 @@ void ConnectionStatistics::_log_incoming_packet(ts::stats::StatisticEntry *info_
 		this->handle->_log_incoming_packet(info_entry, index);
 }
 
-void ConnectionStatistics::logOutgoingPacket(const ServerPacket& pkt) {
+void ConnectionStatistics::logOutgoingPacket(const category::value &category, size_t size) {
 	auto info_entry = new StatisticEntry{};
 	info_entry->timestamp = system_clock::now();
-	info_entry->size = uint16_t(pkt.data().length() + pkt.header().length() + pkt.mac().length());
+	info_entry->size = uint16_t(size);
 
-	auto index = typeIndex(pkt.type());
-	this->_log_outgoing_packet(info_entry, index);
+	this->_log_outgoing_packet(info_entry, category);
 }
+
 
 void ConnectionStatistics::_log_outgoing_packet(ts::stats::StatisticEntry *info_entry, int8_t index) {
 	if(index >= 0 && index <= 3) {
@@ -157,7 +145,7 @@ void ConnectionStatistics::_log_outgoing_packet(ts::stats::StatisticEntry *info_
 }
 
 /* file transfer */
-void ConnectionStatistics::logFileTransfareIn(uint64_t bytes) {
+void ConnectionStatistics::logFileTransferIn(uint64_t bytes) {
 	auto info_entry = new StatisticEntry{};
 	info_entry->timestamp = system_clock::now();
 	info_entry->size = bytes;
@@ -180,7 +168,7 @@ void ConnectionStatistics::_log_incoming_file_packet(ts::stats::StatisticEntry *
 		this->handle->_log_incoming_file_packet(info_entry);
 }
 
-void ConnectionStatistics::logFileTransfareOut(uint64_t bytes) {
+void ConnectionStatistics::logFileTransferOut(uint64_t bytes) {
 	auto info_entry = new StatisticEntry{};
 	info_entry->timestamp = system_clock::now();
 	info_entry->size = bytes;
@@ -304,6 +292,22 @@ DataSummery ConnectionStatistics::dataReport() {
     report.recv_minute /= 60;
     report.send_minute /= 60;
     return report;
+}
+
+FullReport ConnectionStatistics::full_report() {
+	FullReport report{};
+
+	for(size_t index = 0 ; index < 4; index++) {
+		report.connection_bytes_sent[index] = (uint64_t) this->connection_bytes_sent[index];
+		report.connection_packets_sent[index] = (uint64_t) this->connection_packets_sent[index];
+		report.connection_bytes_received[index] = (uint64_t) this->connection_bytes_received[index];
+		report.connection_packets_received[index] = (uint64_t) this->connection_packets_received[index];
+	}
+
+	report.file_bytes_sent = this->file_bytes_sent;
+	report.file_bytes_received = this->file_bytes_received;
+
+	return report;
 }
 
 std::pair<uint64_t, uint64_t> ConnectionStatistics::mark_file_bytes() {

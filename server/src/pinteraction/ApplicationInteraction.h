@@ -14,7 +14,7 @@ namespace interaction {
 
     template <size_t N>
     struct MemoryInfo {
-        pthread_mutex_t memoryLock = PTHREAD_MUTEX_INITIALIZER;
+        pthread_mutex_t memoryLock;
 
         size_t instanceCount = 0;
         size_t maxInstances = N;

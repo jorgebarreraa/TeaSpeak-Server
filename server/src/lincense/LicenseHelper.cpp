@@ -1,4 +1,5 @@
 #include <log/LogUtils.h>
+#include <misc/strobf.h>
 #include <src/Configuration.h>
 #include <arpa/inet.h>
 #include <src/SignalHandler.h>
@@ -50,7 +51,7 @@ void LicenseHelper::tick() {
             if(promise.state() != threads::FutureState::WORKING){
             	auto exception = this->request.current->exception();
                 if(promise.state() == threads::FutureState::FAILED) {
-                    this->handle_request_failed(verbose, exception ? exception->what() : "unknown");
+                    this->handle_request_failed(verbose, exception ? exception->what() : strobf("unknown").c_str());
                     this->request.current = nullptr; /* connection should be already closed */
                     return;
                 } else {
@@ -58,23 +59,23 @@ void LicenseHelper::tick() {
                     this->request.current = nullptr; /* connection should be already closed */
 
                     if(!response){
-                        this->handle_request_failed(verbose, exception ? exception->what() : "invalid result (null)");
+                        this->handle_request_failed(verbose, exception ? exception->what() : strobf("invalid result (null)").c_str());
                         return;
                     }
                     if(!response->license_valid || !response->properties_valid){
                         if(!response->license_valid) {
-                            if(config::license->isPremium()) logCritical("Could not validate license.");
-                            else logCritical("Your server has been shutdown remotely!");
+                            if(config::license->isPremium()) logCritical(strobf("Could not validate license.").c_str());
+                            else logCritical(strobf("Your server has been shutdown remotely!").c_str());
                         } else if(!response->properties_valid) {
-                            logCritical("Property adjustment failed!");
+                            logCritical(strobf("Property adjustment failed!").c_str());
                         } else
-                            logCritical("Your license expired!");
-                        logCritical("Stopping application!");
+                            logCritical(strobf("Your license expired!").c_str());
+                        logCritical(strobf("Stopping application!").c_str());
                         ts::server::shutdownInstance();
                         return;
                     } else {
                         this->scheduled_request = this->last_request + hours(2);
-                        logMessage(LOG_INSTANCE, "License successfully validated! Scheduling next check at {}", format_time(this->scheduled_request));
+                        logMessage(LOG_INSTANCE, strobf("License successfully validated! Scheduling next check at {}").c_str(), format_time(this->scheduled_request));
                         if(response->speach_reset)
                             serverInstance->resetSpeechTime();
                         serverInstance->properties()[property::SERVERINSTANCE_SPOKEN_TIME_VARIANZ] = response->speach_varianz_adjustment;
@@ -99,9 +100,9 @@ void LicenseHelper::tick() {
 void LicenseHelper::do_request(bool verbose) {
     if(verbose) {
         if(config::license && config::license->isPremium())
-            logMessage(LOG_INSTANCE, "Validating license");
+            logMessage(LOG_INSTANCE, strobf("Validating license").c_str());
         else
-            logMessage(LOG_INSTANCE, "Validating instance integrity");
+            logMessage(LOG_INSTANCE, strobf("Validating instance integrity").c_str());
     }
 
     this->last_request = system_clock::now();
@@ -116,7 +117,7 @@ void LicenseHelper::do_request(bool verbose) {
             if(verbose) {
                 auto promise = request->requestInfo();
                 if(promise.state() == threads::FutureState::WORKING) {
-                    logMessage(LOG_INSTANCE, "Old check timed out (10 min). Running new one!");
+                    logMessage(LOG_INSTANCE, strobf("Old check timed out (10 min). Running new one!").c_str());
                 }
             }
             request->abortRequest();
@@ -131,26 +132,26 @@ void LicenseHelper::do_request(bool verbose) {
         server_addr.sin_family = AF_INET;
 
 #ifdef DO_LOCAL_REQUEST
-        auto license_host = gethostbyname("localhost");
+        auto license_host = gethostbyname(strobf("localhost").c_str());
         server_addr.sin_addr.s_addr = ((in_addr*) license_host->h_addr)->s_addr;
 #else
-        auto license_host = gethostbyname("license.teaspeak.de");
+        auto license_host = gethostbyname(strobf("license.teaspeak.de").c_str());
         if(!license_host){
-            if(verbose) logError("Could not valid license! (1)");
+            if(verbose) logError(strobf("Could not valid license! (1)").c_str());
             return;
         }
         if(!license_host->h_addr){
-            if(verbose) logError("Could not valid license! (2)");
+            if(verbose) logError(strobf("Could not valid license! (2)").c_str());
             return;
         }
         server_addr.sin_addr.s_addr = ((in_addr*) license_host->h_addr)->s_addr;
-        logger::logger(0)->debug("Requesting server {}", inet_ntoa(server_addr.sin_addr));
+        logger::logger(0)->debug(strobf("Requesting server {}").c_str(), inet_ntoa(server_addr.sin_addr));
         int first = server_addr.sin_addr.s_addr >> 24;
         if(first == 0 || first == 127 || first == 255) {
             if(config::license->isPremium()) {
-                logError("You tried to nullroot 'license.teaspeak.de'!");
-                logCritical("Could not validate license!");
-                logCritical("Stopping server!");
+                logError(strobf("You tried to nullroot 'license.teaspeak.de'!").c_str());
+                logCritical(strobf("Could not validate license!").c_str());
+                logCritical(strobf("Stopping server!").c_str());
                 ts::server::shutdownInstance();
                 return;
             }
@@ -175,9 +176,9 @@ void LicenseHelper::do_request(bool verbose) {
 void LicenseHelper::handle_request_failed(bool verbose, const std::string& error) {
     if(verbose) {
         if(config::license && config::license->isPremium())
-            logError(LOG_INSTANCE, "License validation failed: {}", error);
+            logError(LOG_INSTANCE, strobf("License validation failed: {}").c_str(), error);
         else
-            logError(LOG_INSTANCE, "Instance integrity check failed: {}", error);
+            logError(LOG_INSTANCE, strobf("Instance integrity check failed: {}").c_str(), error);
     }
     this->request_fail_count++;
     milliseconds next_request;
@@ -193,5 +194,5 @@ void LicenseHelper::handle_request_failed(bool verbose, const std::string& error
 
     this->scheduled_request = this->last_request + next_request;
     if(verbose)
-        logMessage(LOG_INSTANCE, "Scheduling next check at {}", format_time(this->scheduled_request));
+        logMessage(LOG_INSTANCE, strobf("Scheduling next check at {}").c_str(), format_time(this->scheduled_request));
 }

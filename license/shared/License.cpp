@@ -22,7 +22,7 @@ namespace license {
      std::shared_ptr<License> readLocalLicence(const std::string& buffer, std::string& error){
         string bbuffer = base64::decode(buffer);
         if(bbuffer.length() < sizeof(License)) {
-            error = "Invalid license size";
+            error = "invalid size";
             return nullptr;
         }
 
@@ -30,7 +30,7 @@ namespace license {
         memcpy(license, bbuffer.data(), sizeof(License));
 
         if(license->header.version != LICENSE_VERSION){
-            error = "Invalid license version (" + to_string(license->header.version) + ")";
+            error = "invalid version (" + to_string(license->header.version) + ")";
             return nullptr;
         }
         xorBuffer(&((char*) license)[sizeof(License::header)], sizeof(License::data), license->header.cryptKey, sizeof(license->header.cryptKey));

@@ -2,6 +2,7 @@
 #include <iomanip>
 #include <netinet/in.h>
 #include <log/LogUtils.h>
+#include <misc/strobf.h>
 
 #include "../InstanceHandler.h"
 #include "../manager/ConversationManager.h"
@@ -46,7 +47,7 @@ if(!var) { \
     return true; \
 } \
 if(!ignore_disabled && var->properties()[property::CLIENT_DISABLED].as<bool>()) { \
-	send_message(serverInstance->musicRoot(), "This bot has been disabled. Upgrade your TeaSpeak license to use more bots."); \
+	send_message(serverInstance->musicRoot(), strobf("This bot has been disabled. Upgrade your TeaSpeak license to use more bots.").string()); \
 	return true; \
 }
 

@@ -67,6 +67,7 @@ namespace build {
     int buildCount(){ return BUILD_COUNT; }
 
     std::string pattern(){
-        return R"([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}(\-.*)?)";
+        //return R"([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}(\-.*)?)";
+        return R"([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}(-\S+( \[[Bb]uild: \d+\])?)?)";
     }
 }

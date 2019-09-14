@@ -91,7 +91,7 @@ inline deque<std::shared_ptr<BanRecord>> resolveBansByQuery(sql::command& comman
 
     if(!res) cerr << res << endl;
 
-    debugMessage("Query: " + command.sqlCommand() + " -> " + to_string(result.size()));
+    debugMessage(LOG_GENERAL, "Query: {} -> {}", command.sqlCommand(), result.size());
     return result;
 }
 
@@ -263,11 +263,11 @@ void BanManager::trigger_ban(const std::shared_ptr<BanRecord>& record,
 		         variable{":hid", hardware_id},
 		         variable{":name", nickname},
 		         variable{":ip", ip},
-		         variable{":timestamp", duration_cast<milliseconds>(record->until.time_since_epoch()).count()}
+		         variable{":timestamp", duration_cast<milliseconds>(chrono::system_clock::now().time_since_epoch()).count()}
 	).executeLater().waitAndGetLater(LOG_SQL_CMD, {1, "future failed"});
 
 	record->triggered++;
-	sql::command(this->sql, "UPDATE `bannedClients` SET `triggered` = :triggered WHERE `banId` = :bid AND `serverId` = :sid",
+	sql::command(this->sql, "UPDATE `bannedClients` SET `triggered` = :triggered WHERE `banId` = :banId AND `serverId` = :sid",
 	             variable{":sid", record->serverId},
 	             variable{":banId", record->banId},
 	             variable{":triggered", record->triggered}
