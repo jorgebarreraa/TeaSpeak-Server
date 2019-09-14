@@ -532,10 +532,10 @@ void ServerChannelTree::on_channel_entry_deleted(const shared_ptr<BasicChannel> 
 
 	auto server = this->server.lock();
 	if(server) {
-		server->getGroupManager()->handleChannelDeleted(channel);
+		server->getGroupManager()->handleChannelDeleted(channel->channelId());
 		server->conversation_manager()->delete_conversation(channel->channelId());
 	} else
-		serverInstance->getGroupManager()->handleChannelDeleted(channel);
+		serverInstance->getGroupManager()->handleChannelDeleted(channel->channelId());
 
 
 	auto sql_result = sql::command(this->sql, "DELETE FROM `channels` WHERE `serverId` = '" + to_string(this->getServerId()) + "' AND `channelId` = '" + to_string(channel->channelId()) + "'").execute();
