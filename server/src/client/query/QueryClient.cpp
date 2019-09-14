@@ -159,7 +159,7 @@ bool QueryClient::closeConnection(const std::chrono::system_clock::time_point& f
 			unique_lock channel_lock(this->server->channel_tree_lock);
 			this->server->unregisterClient(_this.lock(), "disconnected", channel_lock);
 		}
-		this->server->groups->disableCache(_this.lock());
+		this->server->groups->disableCache(this->getClientDatabaseId());
 		this->server = nullptr;
 	}
 
@@ -234,7 +234,7 @@ void QueryClient::disconnectFinal() {
 		    unique_lock channel_lock(this->server->channel_tree_lock);
 		    this->server->unregisterClient(_this.lock(), "disconnected", channel_lock);
 	    }
-        this->server->groups->disableCache(_this.lock());
+        this->server->groups->disableCache(this->getClientDatabaseId());
         this->server = nullptr;
     }
 

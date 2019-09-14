@@ -17,7 +17,7 @@ namespace ts {
         class ConnectedClient;
     }
 
-    class CachedClient;
+	struct CachedClient;
     class GroupManager;
     class Group;
 
@@ -66,10 +66,14 @@ namespace ts {
     };
 
     struct CachedClient {
-        std::shared_ptr<server::ConnectedClient> client;
-        std::vector<std::shared_ptr<GroupAssignment>> serverGroups;
-        std::map<ts::ChannelId, std::shared_ptr<GroupAssignment>> channelGroups;
-        threads::Mutex lock;
+        ClientDbId client_database_id;
+
+        std::vector<std::shared_ptr<GroupAssignment>> server_groups;
+        std::map<ts::ChannelId, std::shared_ptr<GroupAssignment>> channel_groups;
+
+        size_t use_count = 0;
+
+        std::mutex lock; /* never lock this lock before the general client cache! */
     };
 
     class Group {
@@ -160,6 +164,12 @@ namespace ts {
                 return false;
             }
 
+            std::shared_ptr<GroupAssignment> get_group_assignment(const ClientDbId& client_database_id, const std::shared_ptr<Group>& group) {
+	            for(const auto& assign : this->getAssignedServerGroups(client_database_id))
+	            	if(assign->group == group) return assign;
+	            return nullptr;
+            }
+
             std::vector<std::shared_ptr<GroupAssignment>> getServerGroups(ClientDbId cldbid, server::ClientType type);
             inline bool hasServerGroup(uint64_t cldbId, server::ClientType type, const std::shared_ptr<Group>& group){
                 for(const auto& assign : this->getServerGroups(cldbId, type)) if(assign->group == group) return true;
@@ -200,15 +210,15 @@ namespace ts {
             std::shared_ptr<Group> defaultGroup(GroupTarget type, bool enforce_property = false);
 
             std::deque<property::ClientProperties> update_server_group_property(const std::shared_ptr<server::ConnectedClient> &client, bool channel_lock);
-            void enableCache(std::shared_ptr<server::ConnectedClient> client);
-            void disableCache(const std::shared_ptr<server::ConnectedClient> &client);
-            bool isClientCached(const std::shared_ptr<server::ConnectedClient> &client);
+            void enableCache(const ClientDbId& /* client database id */); /* if this called disableCache(...) MUST be called to decrease the reference count */
+            void disableCache(const ClientDbId& /* client database id */);
+            bool isClientCached(const ClientDbId& /* client database id */);
             void clearCache();
 
 
             bool isLocalGroup(std::shared_ptr<Group>);
         protected:
-            void handleChannelDeleted(std::shared_ptr<BasicChannel> );
+            void handleChannelDeleted(const ChannelId& /* channel id */);
         private:
             std::shared_ptr<GroupManager> root = nullptr;
 		    std::weak_ptr<server::TSServer> server;
@@ -221,6 +231,6 @@ namespace ts {
 
             int insertGroupFromDb(int count, char** values, char** column);
 
-            inline std::shared_ptr<CachedClient> resolveCached(ClientDbId cldbId);
+            inline std::shared_ptr<CachedClient> resolve_cached_client(ClientDbId client_database_id);
     };
 }

@@ -45,9 +45,9 @@ void QueryServer::unregisterConnection(const shared_ptr<QueryClient> &client) {
 	}
 
     if(client->server) {
-	    client->server->getGroupManager()->disableCache(client);
+	    client->server->getGroupManager()->disableCache(client->getClientDatabaseId());
     } else {
-    	serverInstance->getGroupManager()->disableCache(client);
+    	serverInstance->getGroupManager()->disableCache(client->getClientDatabaseId());
     }
     /* client->handle = nullptr; */
 }
