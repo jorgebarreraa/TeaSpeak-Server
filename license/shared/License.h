@@ -32,46 +32,208 @@ namespace license {
         const char cryptKey[64]; //The dummy key for data de/encryption
     } __attribute__ ((__packed__));
 
-    /*
     namespace v2 {
-    	namespace data {
-    		struct ChainHead {
-				uint32_t chain_version;
-				uint32_t chain_magic;
-				uint8_t sign[32];
-    		} __attribute__ ((__packed__));
+    	struct LicenseHeader {
+		    uint16_t version; /* first 16 bytes const version */
+		    uint64_t crypt_key_seed; /* the seed */
+		    uint8_t crypt_key_verify_offset; /*  the first 8 bits determine how much generations (n * 3) and the rest what value is expeted. Due to the loss of 8 bits does the highest 8 bits get xored with the lowerst and 56 bits get compared */
+		    uint8_t crypt_key_verify[5];
+    	} __attribute__ ((__packed__));
+    	static_assert(sizeof(LicenseHeader) == 16);
 
-    		struct ChainEntryHead {
-                uint8_t entry_type; //sign bit = contains private
-				int64_t entry_begin;
-				int32_t entry_length;
-                uint8_t key[32];
-    		} __attribute__ ((__packed__));
+    	struct BodyHeader {
+			uint16_t length_private_data;
+		    uint16_t length_hierarchy; /* contains all public data */
+
+		    uint8_t checksum_hierarchy[20]; /* SHA1 */
+		    uint8_t private_data_sign[64]; /* ed sign from the hierarchy created public key */
+    	} __attribute__ ((__packed__));
+
+    	extern std::array<uint8_t, 32> public_root_key;
+
+    	struct HierarchyEntry;
+    	struct LicensePrivate;
+    	struct LicensePrivateWriteOptions;
+    	struct License {
+    		public:
+    			static std::shared_ptr<License> read(const uint8_t* /* buffer */, size_t /* max size */, uint8_t& /* error */);
+    			static std::shared_ptr<License> create(const std::vector<std::shared_ptr<const HierarchyEntry>>& hierarchy, const std::array<uint8_t, 32>& /* precalculated last entry */);
+    			/* Note for the write method: Make the private version index configurable, so we could "export" the license */
+    			/* Note for the write method: Write "private_buffer" if we're not able to resign the private data. As well enfore (assert) that we have a private buffer (e.g. by the read method) */
+
+			    ~License();
+			    const std::vector<std::shared_ptr<const HierarchyEntry>> hierarchy() const { return this->_hierarchy; }
+				bool push_entry(const std::shared_ptr<const HierarchyEntry>& /* entry */, size_t* /* index */ = nullptr);
+
+			    bool hierarchy_timestamps_valid();
+
+			    template <typename I, typename... Args>
+			    bool push_entry(Args&&... args) {
+			    	std::array<uint8_t, 32> key_private{}, key_public{};
+			    	if(!this->generate_keypair(key_private.data(), key_public.data())) return false;
+
+			    	auto entry = I::create(key_public.data(), std::forward<Args>(args)...);
+			    	if(!entry) return false;
+
+			    	size_t index;
+				    if(!this->push_entry(entry, &index)) return false;
+
+			    	this->_register_raw_private_key(index, key_private.data());
+			    	return true;
+			    }
+
+			    std::array<uint8_t, 32> generate_public_key(const uint8_t* /* public key root */, int /* length */ = -1) const;
+
+			    std::string write(int& /* error */);
+
+			    bool private_data_editable() const;
+			    bool write_private_data(const LicensePrivateWriteOptions& /* write options */);
+
+			    inline uint8_t version() const { return this->_version; }
+		    private:
+			    License() = default;
+
+			    uint8_t _version = 0;
+
+			    std::array<uint8_t, 64> private_buffer_sign{};
+			    uint8_t* private_buffer = nullptr;
+			    size_t private_buffer_length = 0;
+			    std::shared_ptr<LicensePrivate> private_data{};
+
+			    uint64_t crypt_seed = 0;
+    	        std::vector<std::shared_ptr<const HierarchyEntry>> _hierarchy{};
+
+    	        bool generate_keypair(uint8_t* /* private key */, uint8_t* /* public key */);
+    	        void _register_raw_private_key(size_t /* index */, uint8_t* /* key */);
+    	};
+
+	    struct LicensePrivateWriteOptions {
+		    int precalculated_key_index = -2; /* -2 => Do not write any private keys; -1 => Write everything */
+	    };
+
+    	struct LicensePrivate {
+		    public:
+    			static std::shared_ptr<LicensePrivate> read(const std::shared_ptr<License>& /* handle */, uint8_t /* version */, const uint8_t* /* buffer */, size_t /* length */, uint8_t& /* error */);
+			    static std::shared_ptr<LicensePrivate> create(const std::shared_ptr<License>& /* handle */, int /* precalculated private key index */, const uint8_t* /* precalculated key */);
+
+			    bool private_key_chain_valid();
+
+			    bool has_meta(const std::string& key) const { return this->meta_data.count(key) > 0; }
+			    std::string get_meta(const std::string& key) const { return this->meta_data.at(key); }
+			    void set_meta(const std::string& key, const std::string& value) { this->meta_data[key] = value; }
+
+			    /* if target is null just increase the offset! */
+			    bool write(uint8_t* /* target */, size_t& /* offset */, size_t /* length */, const LicensePrivateWriteOptions& /* options */);
+
+			    void register_raw_private_key(uint8_t /* index */, const uint8_t* /* key */);
+    			bool has_raw_private_key(uint8_t /* index */) const;
+
+    			bool private_key_calculable(uint8_t /* index */) const;
+    			bool calculate_private_key(uint8_t* /* response */, uint8_t /* index */) const;
+		    private:
+    			std::weak_ptr<License> _handle;
+			    LicensePrivate() = default;
+
+			    int precalculated_private_key_index = -2; /* -2 means not set, -1 means root key */
+			    std::array<uint8_t, 32> precalculated_private_key{};
+			    std::map<uint8_t, std::array<uint8_t, 32>> private_keys{};
+			    std::map<std::string, std::string> meta_data{};
+    	};
+
+    	namespace hierarchy {
+    		struct Intermediate;
     	}
 
-    	struct LicenseIssuer {
-    	    std::string name;
-    	    std::string email;
+    	struct HierarchyEntry {
+    		friend struct hierarchy::Intermediate;
+    		public:
+    			~HierarchyEntry();
+
+				static std::shared_ptr<const HierarchyEntry> read(const uint8_t* /* buffer */, size_t& /* offset */, size_t /* max size */);
+			    bool write(uint8_t* /* buffer */, size_t& /* offset */, size_t /* max size */) const;
+			    inline size_t write_length() const { return 43 + this->read_body_length; }
+
+			    inline uint8_t entry_type() const { return this->_entry_type; }
+
+			    template <typename T = std::chrono::system_clock>
+			    inline typename T::time_point begin_timestamp() const { return typename T::time_point{} + std::chrono::minutes(this->_timestamp_begin); }
+
+			    template <typename T = std::chrono::system_clock>
+			    inline typename T::time_point end_timestamp() const { return typename T::time_point{} + std::chrono::minutes(this->_timestamp_end); }
+
+			    inline const std::array<uint8_t, 32>& public_key() const { return this->_public_key; }
+			    inline std::array<uint8_t, 32>& public_key() {
+				    this->_hash_set = false;
+			    	return this->_public_key;
+			    }
+
+			    inline const uint8_t* body() const { return this->read_body; }
+			    inline const size_t body_length() const { return this->read_body_length; }
+
+			    template <typename I>
+			    inline I interpret_as() const {
+				    assert(this->interpret_as<I>());
+				    return I{this->read_body, this->read_body_length};
+			    }
+
+			    template <typename I>
+			    inline bool interpretable_as() const { return I::type == this->_entry_type; }
+
+			    inline bool hash(uint8_t* /* hash result [64] */) const;
+		    protected:
+			    template <typename T = std::chrono::system_clock>
+			    HierarchyEntry(uint8_t type, const uint8_t* public_key, const typename T::time_point& begin, const typename T::time_point& end) {
+			    	this->_entry_type = type;
+			    	memcpy(this->_public_key.data(), public_key, this->_public_key.size());
+				    this->_timestamp_begin = std::chrono::floor<std::chrono::minutes>(begin.time_since_epoch()).count();
+				    this->_timestamp_end = std::chrono::floor<std::chrono::minutes>(end.time_since_epoch()).count();
+			    }
+		    private:
+			    HierarchyEntry() = default;
+
+			    mutable std::array<uint8_t, 64> _hash{};
+			    mutable bool _hash_set = false;
+
+			    uint8_t _entry_type = 0;
+    			std::array<uint8_t, 32> _public_key{};
+
+    			uint32_t _timestamp_begin = 0; /* Minutes since epoch! */
+			    uint32_t _timestamp_end = 0; /* Minutes since epoch! */
+
+			    uint8_t* read_body = nullptr;
+			    size_t read_body_length = 0;
+
+			    bool allocate_read_body(size_t);
     	};
 
-    	struct LicenseChainEntry {
-    	    data::ChainEntryHead head;
-            struct {
-                bool contains;
-                uint8_t key[32];
-            } prv_key;
-            LicenseIssuer issuer;
-    	};
+    	namespace hierarchy {
+    		struct BodyInterpreter {
+			    public:
+				    BodyInterpreter() = delete;
 
-        struct LicenseChain {
-            public:
-                data::ChainHead head;
-                std::deque<LicenseChainEntry> entries;
+    			protected:
+				    BodyInterpreter(const uint8_t* memory, size_t length) { this->_memory = memory; this->_length = length; }
+				    const uint8_t* _memory = nullptr;
+				    size_t _length = 0;
+    		};
 
-            private:
-        };
+    		struct Intermediate : public BodyInterpreter {
+				    friend struct HierarchyEntry;
+    			public:
+    				static constexpr uint8_t type = 1;
+				    static std::shared_ptr<const HierarchyEntry> create(
+						    const uint8_t* /* public key */,
+						    const std::chrono::system_clock::time_point& /* begin */,
+						    const std::chrono::system_clock::time_point& /* end */,
+						    const std::string& /* description */
+				    );
+
+					std::string_view description();
+    			private:
+				    Intermediate(const uint8_t* memory, size_t length) : BodyInterpreter(memory, length) {}
+    		};
+    	}
     }
-    */
 
     enum LicenseType : uint8_t {
         INVALID,

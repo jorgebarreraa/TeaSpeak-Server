@@ -14,6 +14,7 @@ ServerManager::ServerManager(InstanceHandler* handle) : handle(handle) {
     this->puzzles = new protocol::PuzzleManager();
 	this->handshakeTickers = new threads::Scheduler(1, "handshake ticker");
     this->execute_loop = new event::EventExecutor("executor #");
+	//this->join_loop = new event::EventExecutor("joiner #");
     this->_ioManager = new io::VoiceIOManager();
 
 	this->handshakeTickers->schedule("ticker", [&](){ this->tickHandshakeClients(); }, seconds(1));
@@ -40,6 +41,11 @@ ServerManager::~ServerManager() {
         this->execute_loop->shutdown();
     delete this->execute_loop;
     this->execute_loop = nullptr;
+
+    if(this->join_loop)
+    	this->join_loop->shutdown();
+    delete this->join_loop;
+    this->join_loop = nullptr;
 
     if(this->handshakeTickers) {
         this->handshakeTickers->shutdown();

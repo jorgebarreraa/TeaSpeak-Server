@@ -13,7 +13,6 @@ message Blacklist {
     optional string reason          = 2;
 }
 
-
 message LicenseInfo {
     required bytes  key             = 1;
     required string username        = 2;

@@ -2,6 +2,8 @@
 #include <shared/License.h>
 #include <shared/LicenseRequest.h>
 #include <event2/thread.h>
+#include <random>
+#include <ed25519/ed25519.h>
 
 using namespace std;
 using namespace std::chrono;
@@ -24,7 +26,33 @@ using namespace license;
 int main(int ac, char** av){
 	auto state = evthread_use_pthreads();
 	assert(state == 0);
+	string error;
 
+
+	std::array<uint8_t, 32> private_key, public_key;
+
+	std::random_device rd;
+	std::uniform_int_distribution<uint8_t> d;
+
+	uint8_t root_seed[64];
+	for(auto& e : root_seed)
+		e = d(rd);
+	ed25519_create_keypair(public_key.data(), private_key.data(), root_seed);
+
+	cout << "Key Pair generated:" << endl;
+	cout << "Private Key:" << hex;
+	for(auto& e : private_key)
+		cout << " 0x" << (e <= 0xF ? "0" : "") << (uint32_t) e << ",";
+	cout << endl;
+
+	cout << "Public Key :" << hex;
+	for(auto& e : public_key)
+		cout << " 0x" << (e <= 0xF ? "0" : "") << (uint32_t) e << ",";
+	cout << endl;
+
+	return true;
+
+#if 0
 	srand(system_clock::now().time_since_epoch().count());
 	cout << "Generating new license" << endl;
 
@@ -83,5 +111,6 @@ int main(int ac, char** av){
 			cerr << "Could not load info after throwing: " << endl << ex.what() << endl;
 		}
 	}
+#endif
 	return 0;
 }

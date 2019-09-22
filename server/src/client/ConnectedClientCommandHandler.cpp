@@ -7583,6 +7583,7 @@ CommandResult ConnectedClient::handleCommandDummy_IpChange(ts::Command &cmd) {
 		}
 	}
 
+	this->properties()[property::CONNECTION_CLIENT_IP] = this->getLoggingPeerIp();
 	return CommandResult::Success;
 }
 
