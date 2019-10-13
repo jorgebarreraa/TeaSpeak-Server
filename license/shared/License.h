@@ -84,7 +84,7 @@ namespace license {
 
 			    std::array<uint8_t, 32> generate_public_key(const uint8_t* /* public key root */, int /* length */ = -1) const;
 
-			    std::string write(int& /* error */);
+			    std::string write(uint8_t& /* error */);
 
 			    bool private_data_editable() const;
 			    bool write_private_data(const LicensePrivateWriteOptions& /* write options */);
@@ -128,7 +128,7 @@ namespace license {
 			    void register_raw_private_key(uint8_t /* index */, const uint8_t* /* key */);
     			bool has_raw_private_key(uint8_t /* index */) const;
 
-    			bool private_key_calculable(uint8_t /* index */) const;
+    			bool private_key_calculable(int /* index */) const;
     			bool calculate_private_key(uint8_t* /* response */, uint8_t /* index */) const;
 		    private:
     			std::weak_ptr<License> _handle;
@@ -141,11 +141,11 @@ namespace license {
     	};
 
     	namespace hierarchy {
-    		struct Intermediate;
+    		struct BodyInterpreter;
     	}
 
     	struct HierarchyEntry {
-    		friend struct hierarchy::Intermediate;
+    		friend struct hierarchy::BodyInterpreter;
     		public:
     			~HierarchyEntry();
 
@@ -172,12 +172,12 @@ namespace license {
 
 			    template <typename I>
 			    inline I interpret_as() const {
-				    assert(this->interpret_as<I>());
+				    assert(this->interpretable_as<I>());
 				    return I{this->read_body, this->read_body_length};
 			    }
 
 			    template <typename I>
-			    inline bool interpretable_as() const { return I::type == this->_entry_type; }
+			    inline bool interpretable_as() const { return I::_type == this->_entry_type; }
 
 			    inline bool hash(uint8_t* /* hash result [64] */) const;
 		    protected:
@@ -207,20 +207,54 @@ namespace license {
     	};
 
     	namespace hierarchy {
+    		struct type {
+    			enum value : uint8_t {
+    				Intermediate = 1,
+    				Server = 2,
+				    Ephemeral = 8
+    			};
+
+    			static constexpr const char* name(const value& value) {
+    				switch (value) {
+					    case Intermediate:
+					    	return "Intermediate";
+					    case Server:
+						    return "Server";
+					    case Ephemeral:
+						    return "Ephemeral";
+
+					    default:
+					    	return "Unknown";
+    				}
+    			}
+    		};
     		struct BodyInterpreter {
 			    public:
 				    BodyInterpreter() = delete;
 
     			protected:
+    				template <typename T>
+    				static std::shared_ptr<HierarchyEntry> _create(
+    						const uint8_t *pub_key,
+    						const std::chrono::system_clock::time_point &begin,
+    						const std::chrono::system_clock::time_point &end,
+    						size_t buffer_size, uint8_t*& buffer_ptr
+                    ) {
+					    auto result = std::shared_ptr<HierarchyEntry>(new HierarchyEntry{T::_type, pub_key, begin, end});
+					    if(!result || !result->allocate_read_body(buffer_size)) return nullptr;
+					    result->read_body_length = buffer_size;
+					    buffer_ptr = result->read_body;
+    				    return result;
+    				}
+
 				    BodyInterpreter(const uint8_t* memory, size_t length) { this->_memory = memory; this->_length = length; }
 				    const uint8_t* _memory = nullptr;
 				    size_t _length = 0;
     		};
 
     		struct Intermediate : public BodyInterpreter {
-				    friend struct HierarchyEntry;
     			public:
-    				static constexpr uint8_t type = 1;
+    				static constexpr uint8_t _type = type::Intermediate;
 				    static std::shared_ptr<const HierarchyEntry> create(
 						    const uint8_t* /* public key */,
 						    const std::chrono::system_clock::time_point& /* begin */,
@@ -232,6 +266,38 @@ namespace license {
     			private:
 				    Intermediate(const uint8_t* memory, size_t length) : BodyInterpreter(memory, length) {}
     		};
+
+		    struct Server : public BodyInterpreter {
+			    public:
+				    static constexpr uint8_t _type = type::Server;
+				    static std::shared_ptr<const HierarchyEntry> create(
+						    const uint8_t* /* public key */,
+						    const std::chrono::system_clock::time_point& /* begin */,
+						    const std::chrono::system_clock::time_point& /* end */,
+
+						    const std::string& /* email */,
+						    const std::optional<std::string>& /* value */
+				    );
+
+				    std::string_view contact_email();
+
+				    bool has_username();
+				    std::string_view username();
+			    private:
+				    Server(const uint8_t* memory, size_t length) : BodyInterpreter(memory, length) {}
+		    };
+
+		    struct Ephemeral : public BodyInterpreter {
+			    public:
+				    static constexpr uint8_t _type = type::Ephemeral;
+				    static std::shared_ptr<const HierarchyEntry> create(
+						    const uint8_t* /* public key */,
+						    const std::chrono::system_clock::time_point& /* begin */,
+						    const std::chrono::system_clock::time_point& /* end */
+				    );
+			    private:
+				    Ephemeral(const uint8_t* memory, size_t length) : BodyInterpreter(memory, length) {}
+		    };
     	}
     }
 

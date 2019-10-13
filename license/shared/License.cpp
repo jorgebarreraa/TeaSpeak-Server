@@ -119,7 +119,6 @@ namespace license::v2 {
 	}
 
 	std::shared_ptr<License> License::create(const std::vector<std::shared_ptr<const license::v2::HierarchyEntry>> &hierarchy, const std::array<uint8_t, 32> &prv_key) {
-		assert(!hierarchy.empty());
 		auto result = shared_ptr<License>(new License{});
 
 		result->_version = 2;
@@ -175,20 +174,24 @@ namespace license::v2 {
 
 		/* "decode" the data */
 		{
-			auto index = 0;
-			while(index + 4 < decoded_buffer_length) {
-				auto& memory = *(uint32_t*) (&*decoded_buffer + index);
+			auto index = sizeof(header);
+			auto index_decoded = 0;
+			while(index + 4 < length) {
+				auto& memory = *(uint32_t*) (&*decoded_buffer + index_decoded);
 				memory = *(uint32_t*) (buffer + index);
 				memory ^= (uint32_t) crypt_key_gen();
 				index += 4;
+				index_decoded += 4;
 			}
-			while(index < decoded_buffer_length) {
-				auto& memory = *(uint8_t*) (&*decoded_buffer + index);
+			while(index < length) {
+				auto& memory = *(uint8_t*) (&*decoded_buffer + index_decoded);
 				memory = *(uint8_t*) (buffer + index);
 				memory ^= (uint8_t) crypt_key_gen();
 				index++;
+				index_decoded++;
 			}
 		}
+
 		memcpy(&body_header, &*decoded_buffer, sizeof(body_header));
 		if(decoded_buffer_length < sizeof(body_header) + body_header.length_hierarchy + body_header.length_private_data) {
 			error = 2; /* buffer too small */
@@ -243,7 +246,7 @@ namespace license::v2 {
 		return result;
 	}
 
-	std::string License::write(int &error) {
+	std::string License::write(uint8_t &error) {
 		if(!this->private_data || !this->private_buffer_length) {
 			error = 2; /* missing private data */
 			return "";
@@ -278,8 +281,8 @@ namespace license::v2 {
 					error = 3; /* failed to write hierarchy */
 					return "";
 				}
-			body_header.length_hierarchy = offset - begin_offset;
 
+			body_header.length_hierarchy = offset - begin_offset;
 			digest::sha1((char*) &*buffer + begin_offset, body_header.length_hierarchy, body_header.checksum_hierarchy);
 		}
 
@@ -335,6 +338,8 @@ namespace license::v2 {
 	}
 
 	bool License::write_private_data(const LicensePrivateWriteOptions& write_options) {
+		if(this->_hierarchy.empty()) return false;
+
 		uint8_t private_key[64]; //ed25519_sign requires 64 bytes (may it expects a public key in front?)
 		if(!this->private_data->calculate_private_key(private_key, this->_hierarchy.size() - 1))
 			return false;
@@ -409,7 +414,7 @@ namespace license::v2 {
 
 		std::array<uint8_t, 32> result{};
 		ge_p3_tobytes((uint8_t*) result.data(), &parent_key);
-		return {};
+		return result;
 	}
 
 	bool License::push_entry(const std::shared_ptr<const HierarchyEntry> &entry, size_t* index) {
@@ -542,7 +547,7 @@ namespace license::v2 {
 	bool LicensePrivate::write(uint8_t *buffer, size_t &offset, size_t length, const LicensePrivateWriteOptions& options) {
 		if(options.precalculated_key_index < -1) {
 			if(buffer) {
-				if((offset + 2) < length) return false;
+				if((offset + 2) > length) return false;
 				*(buffer + offset++) = 0; /* no precalculated private key */
 				*(buffer + offset++) = 0; /* no raw private keys */
 			} else {
@@ -553,23 +558,24 @@ namespace license::v2 {
 			if(index < 0) return false; /* we will NEVER write the root key */
 
 			if(buffer) {
-				if((offset + 2 + 32) < length) return false;
+				if((offset + 2 + 32) > length) return false;
 				*(buffer + offset++) = 1;
 				{
 					*(buffer + offset++) = index;
 
 					if(!this->calculate_private_key(buffer + offset, index))
 						return false;
+					offset += 32;
 				}
 
-				if((offset + 1) < length) return false;
+				if((offset + 1) > length) return false;
 				auto& private_key_count = *(buffer + offset++);
 				private_key_count = 0;
 				for(auto& [key_index, key] : this->private_keys) {
 					if(key_index <= index)
 						continue;
 
-					if((offset + 1 + key.size()) < length) return false;
+					if((offset + 1 + key.size()) > length) return false;
 					*(buffer + offset++) = key_index;
 					memcpy(buffer + offset, key.data(), key.size());
 
@@ -592,12 +598,12 @@ namespace license::v2 {
 		}
 
 		if(buffer) {
-			if((offset + 4) < length) return false;
+			if((offset + 4) > length) return false;
 			*(uint32_t*) (buffer + offset) = this->meta_data.size();
 			offset += 4;
 
 			for(auto& [key, value] : this->meta_data) {
-				if((offset + 3 + key.length() + value.length()) < length) return false;
+				if((offset + 3 + key.length() + value.length()) > length) return false;
 
 				*(buffer + offset++) = key.length();
 				*(uint16_t*)(buffer + offset) = value.length();
@@ -625,7 +631,7 @@ namespace license::v2 {
 		auto hierarchy = handle->hierarchy();
 
 		auto base_index = this->precalculated_private_key_index;
-		if(base_index >= hierarchy.size()) return false;
+		if(base_index >= (int64_t) hierarchy.size()) return false;
 		if(base_index < -1) return true; /* means we don't have a private key */
 
 		while(base_index < hierarchy.size()) {
@@ -635,12 +641,12 @@ namespace license::v2 {
 		return true;
 	}
 
-	bool LicensePrivate::private_key_calculable(uint8_t index) const {
+	bool LicensePrivate::private_key_calculable(int index) const {
 		auto handle = this->_handle.lock();
 		if(!handle) return false;
 
 		auto hierarchy = handle->hierarchy();
-		if(index >= hierarchy.size()) return false;
+		if(index >= (int64_t) hierarchy.size()) return false;
 
 
 		auto base_index = this->precalculated_private_key_index;
@@ -726,6 +732,9 @@ namespace license::v2 {
 		if(!result->allocate_read_body(body_length)) return nullptr;
 
 		if(body_length > 0) {
+			result->allocate_read_body(body_length);
+			if(!result->read_body) return nullptr;
+			result->read_body_length = body_length;
 			memcpy(result->read_body, buffer + offset, body_length);
 			offset += body_length;
 		}
@@ -779,11 +788,11 @@ namespace license::v2 {
 			return true;
 		}
 
-		size_t length = 42 + this->read_body_length, offset = 0;
-		auto buffer = (uint8_t*) malloc(length);
+		size_t length = 43 + this->read_body_length, offset = 0;
+		auto buffer = unique_ptr<uint8_t, decltype(::free)*>((uint8_t*) malloc(length), ::free);
 		if(!buffer) return false;
-		if(this->write(buffer, offset, length)) {
-			digest::sha512((char*) buffer, length, this->_hash.data());
+		if(this->write(&*buffer, offset, length)) {
+			digest::sha512((char*) &*buffer, length, this->_hash.data());
 			this->_hash_set = true;
 		}
 
@@ -800,13 +809,52 @@ namespace license::v2 {
 
 		std::shared_ptr<const HierarchyEntry> Intermediate::create(const uint8_t *pub_key, const std::chrono::system_clock::time_point &begin, const std::chrono::system_clock::time_point & end, const std::string &description) {
 			assert(description.size() < 256);
-			auto result = shared_ptr<HierarchyEntry>(new HierarchyEntry{hierarchy::Intermediate::type, pub_key, begin, end});
+			auto buffer_length = description.size() + 1;
 
-			if(!result || !result->allocate_read_body(description.size() + 1)) return nullptr;
-			memcpy(result->read_body + 1, description.data(), description.length());
-			*result->read_body = (uint8_t) description.length();
+			uint8_t* buffer;
+			auto result = BodyInterpreter::_create<Intermediate>(pub_key, begin, end, buffer_length, buffer);
+			if(!result) return nullptr;
+
+			memcpy(buffer + 1, description.data(), description.length());
+			*buffer = (uint8_t) description.length();
 
 			return result;
+		}
+
+		bool Server::has_username() {
+			return *(this->_memory + 1) > 0;
+		}
+
+		std::string_view Server::contact_email() {
+			return {(const char*) this->_memory + 2, *this->_memory};
+		}
+
+		std::string_view Server::username() {
+			return {(const char*) this->_memory + 2 + *this->_memory, *(this->_memory + 1)};
+		}
+
+		std::shared_ptr<const HierarchyEntry> Server::create(const uint8_t *pub_key, const std::chrono::system_clock::time_point &begin, const std::chrono::system_clock::time_point & end, const std::string &email, const std::optional<std::string> &username) {
+			assert(email.size() < 256);
+			assert(!username.has_value() || username->size() < 256);
+			auto buffer_length = 2 + email.size() + (username.has_value() ? username->length() : 0);
+
+			uint8_t* buffer;
+			auto result = BodyInterpreter::_create<Intermediate>(pub_key, begin, end, buffer_length, buffer);
+			if(!result) return nullptr;
+
+			memcpy(buffer + 2, email.data(), email.length());
+			*buffer = (uint8_t) email.length();
+
+			if(username.has_value())
+				memcpy(buffer + 2 + email.length(), username->data(), username->length());
+			*(buffer + 1) = (uint8_t) (username.has_value() ? username->length() : 0);
+
+			return result;
+		}
+
+		std::shared_ptr<const HierarchyEntry> Ephemeral::create(const uint8_t *pub_key, const std::chrono::system_clock::time_point &begin, const std::chrono::system_clock::time_point & end) {
+			uint8_t* buffer;
+			return BodyInterpreter::_create<Ephemeral>(pub_key, begin, end, 0, buffer);
 		}
 	}
 

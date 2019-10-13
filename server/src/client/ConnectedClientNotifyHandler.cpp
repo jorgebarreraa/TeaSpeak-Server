@@ -160,7 +160,7 @@ bool ConnectedClient::notifyClientPermList(ClientDbId cldbid, const std::shared_
 bool ConnectedClient::notifyChannelGroupList() {
 	Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifychannelgrouplist" : "");
 	int index = 0;
-	for (const auto &group : (this->server ? this->server->groups : serverInstance->getGroupManager().get())->availableChannelGroups(false)) {
+	for (const auto &group : (this->server ? this->server->groups : serverInstance->getGroupManager().get())->availableChannelGroups(true)) {
 		if(group->target() == GroupTarget::GROUPTARGET_CHANNEL) {
 			cmd[index]["cgid"] = group->groupId();
 		} else {

@@ -53,16 +53,7 @@ namespace ts {
 
         struct IOEventLoop {
             IOEventLoop() = default;
-            ~IOEventLoop() {
-            	if(this->executor.joinable()) {
-            		auto handle = this->executor.native_handle();
-		            timespec timeout{};
-		            clock_gettime(CLOCK_REALTIME, &timeout);
-		            timeout.tv_sec += 5;
-            		auto join_result = pthread_timedjoin_np(handle, nullptr, &timeout);
-            	}
-            	assert(!this->executor.joinable());
-            }
+            ~IOEventLoop();
 
             int bound_thread = -1; /* -1 represents that this loop is bound to no thread at all */
 

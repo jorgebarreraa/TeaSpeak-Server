@@ -106,6 +106,19 @@ void VoiceIOManager::adjustExecutors(size_t size) {
     }
 }
 
+IOEventLoop::~IOEventLoop() {
+	if(this->executor.joinable()) {
+		auto handle = this->executor.native_handle();
+		timespec timeout{};
+		clock_gettime(CLOCK_REALTIME, &timeout);
+		timeout.tv_sec += 5;
+		auto join_result = pthread_timedjoin_np(handle, nullptr, &timeout);
+		if(join_result == EBUSY)
+			logError(LOG_INSTANCE, "Failed to shutdown IO event loop. Error: {}", join_result);
+	}
+	assert(!this->executor.joinable());
+}
+
 /**
  * @warning executor lock must be locked!
  */
