@@ -69,7 +69,7 @@ namespace ts {
 
                 pipes::SSL ssl_handler;
 
-                threads::Mutex bufferLock;
+		        std::mutex buffer_lock;
                 std::deque<std::string> writeQueue;
 		        std::deque<std::string> readQueue;
 

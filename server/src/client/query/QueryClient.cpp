@@ -167,7 +167,7 @@ bool QueryClient::closeConnection(const std::chrono::system_clock::time_point& f
         this->flushThread = new threads::Thread(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, [ownLock, flushTimeout](){
             while(ownLock->state == ConnectionState::DISCONNECTING && flushTimeout > system_clock::now()){
                 {
-                    lock_guard<threads::Mutex> l(ownLock->bufferLock);
+	                std::lock_guard buffer_lock(ownLock->buffer_lock);
                     if(ownLock->readQueue.empty() && ownLock->writeQueue.empty()) break;
                 }
                 usleep(10 * 1000);
@@ -192,7 +192,7 @@ void QueryClient::disconnectFinal() {
 	lock_guard<recursive_mutex> lock_tick(this->lock_query_tick);
 	lock_guard<recursive_mutex> lock_handle(this->lock_packet_handle);
 	threads::MutexLock lock_close(this->closeLock);
-	threads::MutexLock lock_buffer(this->bufferLock);
+	std::unique_lock buffer_lock(this->buffer_lock, try_to_lock);
 
 	if(final_disconnected) {
 		logError(LOG_QUERY, "Tried to disconnect a client twice!");
@@ -247,7 +247,7 @@ void QueryClient::disconnectFinal() {
 
 void QueryClient::writeRawMessage(const std::string &message) {
 	{
-		threads::MutexLock lock(this->bufferLock);
+		std::lock_guard lock(this->buffer_lock);
 		this->writeQueue.push_back(message);
 	}
 	if(this->writeEvent) event_add(this->writeEvent, nullptr);
@@ -255,10 +255,12 @@ void QueryClient::writeRawMessage(const std::string &message) {
 
 void QueryClient::handleMessageWrite(int fd, short, void *) {
     auto ownLock = _this.lock();
-	threads::MutexTryLock lock(this->bufferLock);
+
+	std::unique_lock buffer_lock(this->buffer_lock, try_to_lock);
 	if(this->state == ConnectionState::DISCONNECTED) return;
-    if(!lock) {
-	    if(this->writeEvent) event_add(this->writeEvent, nullptr);
+    if(!buffer_lock.owns_lock()) {
+	    if(this->writeEvent)
+	    	event_add(this->writeEvent, nullptr);
         return;
     }
 
@@ -314,7 +316,13 @@ void QueryClient::handleMessageRead(int fd, short, void *) {
     if(length <= 0){
         if(errno == EINTR || errno == EAGAIN)
             ;//event_add(this->readEvent, nullptr);
-        else {
+        else if(length == 0 && errno == 0) {
+            logMessage(LOG_QUERY, "{} Connection closed. Client disconnected.", CLIENT_STR_LOG_PREFIX);
+            event_del_noblock(this->readEvent);
+            std::thread([ownLock]{
+            	ownLock->closeConnection();
+            }).detach();
+        } else {
 			logError(LOG_QUERY, "{} Failed to read! Code: {} errno: {} message: {}", CLIENT_STR_LOG_PREFIX, length, errno, strerror(errno));
 	        event_del_noblock(this->readEvent);
             threads::Thread(THREAD_SAVE_OPERATIONS, [ownLock](){ ownLock->closeConnection(); }).detach();
@@ -324,7 +332,7 @@ void QueryClient::handleMessageRead(int fd, short, void *) {
 
 	buffer.resize(length);
 	{
-		threads::MutexLock l(this->bufferLock);
+		std::lock_guard buffer_lock(this->buffer_lock);
 		if(this->state == ConnectionState::DISCONNECTED)
 			return;
 		this->readQueue.push_back(std::move(buffer));
@@ -348,7 +356,7 @@ bool QueryClient::tickIOMessageProgress() {
 	string message;
 	bool next = false;
 	{
-		threads::MutexLock l(this->bufferLock);
+		std::lock_guard buffer_lock(this->buffer_lock);
 		if(this->readQueue.empty()) return false;
 		message = std::move(this->readQueue.front());
 		this->readQueue.pop_front();
@@ -386,7 +394,7 @@ bool QueryClient::tickIOMessageProgress() {
 		}
 		next = true;
 		{
-			threads::MutexLock l(this->bufferLock);
+			std::lock_guard buffer_lock(this->buffer_lock);
 			this->readQueue.push_front(std::move(message));
 		}
 	}
@@ -465,18 +473,40 @@ bool QueryClient::handleMessage(const pipes::buffer_view& message) {
         CMD_RESET_IDLE; //if idle time over 5 min than connection drop
         return true;
     }
-	logTrace(LOG_QUERY, "[{}:{}] Got query command {}", this->getLoggingPeerIp(), this->getPeerPort(), command);
+
+    if((uint8_t) command[0] == 255) {
+	    string commands{};
+
+	    /* we got a telnet command here */
+	    while(command.size() >= 2 && (uint8_t) command[0] == 255) {
+		    uint8_t code = command[1];
+		    uint8_t option = command[2];
+
+		    if(!commands.empty())
+			    commands += ", ";
+		    commands += to_string(code) + ":" + to_string(option);
+		    command = command.substr(3);
+	    }
+
+	    logTrace(LOG_QUERY, "[{}:{}] Received telnet command(s): {}. Ignoring it.",this->getLoggingPeerIp(), this->getPeerPort(), commands);
+	    CMD_RESET_IDLE;
+        if(command.empty())
+        	return true;
+    }
 
 	unique_ptr<Command> cmd;
     try {
 	    cmd = make_unique<Command>(Command::parse(pipes::buffer_view{(void*) command.data(), command.length()}, true, !ts::config::server::strict_ut8_mode));
     } catch(std::invalid_argument& ex) {
+	    logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (invalid argument): {}", this->getLoggingPeerIp(), this->getPeerPort(), command);
     	this->notifyError(CommandResult{findError("parameter_convert"), ex.what()});
     	return false;
     } catch(command_malformed_exception& ex) {
+	    logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (malformed command at {}): {}", this->getLoggingPeerIp(), this->getPeerPort(), ex.index(), command);
     	this->notifyError(CommandResult{findError("parameter_convert"), "invalid character @" + to_string(ex.index())});
 	    return false;
     } catch(std::exception& ex) {
+	    logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (exception: {}): {}", this->getLoggingPeerIp(), this->getPeerPort(), ex.what(), command);
 	    this->notifyError(CommandResult{ErrorType::VSError, ex.what()});
 	    return false;
     }
