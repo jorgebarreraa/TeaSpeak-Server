@@ -83,22 +83,41 @@ bool ServerManager::initialize(bool autostart) {
 
     auto beg = system_clock::now();
     size_t server_count = 0;
-    sql::command(this->handle->getSql(), "SELECT `serverId`, `host`, `port` FROM `servers`").query([&](ServerManager* mgr, int length, char** values, char** columns){
+    sql::command(this->handle->getSql(), "SELECT `serverId`, `host`, `port` FROM `servers`").query([&](ServerManager* mgr, int length, std::string* values, std::string* columns){
         ServerId id = 0;
         std::string host;
         uint16_t port = 0;
 
-        for(int index = 0; index < length; index++)
-            if(strcmp(columns[index], "serverId") == 0)
-                id = static_cast<ServerId>(stoll(values[index]));
-            else if(strcmp(columns[index], "host") == 0)
-                host = values[index];
-            else if(strcmp(columns[index], "port") == 0)
-                port = static_cast<uint16_t>(stoul(values[index]));
+        for(int index = 0; index < length; index++) {
+	        try {
+		        if(columns[index] == "serverId")
+			        id = static_cast<ServerId>(stoll(values[index]));
+		        else if(columns[index] == "host")
+			        host = values[index];
+		        else if(columns[index] == "port")
+			        port = static_cast<uint16_t>(stoul(values[index]));
+	        } catch(std::exception& ex) {
+	        	logError(LOG_INSTANCE, "Failed to parse virtual server from database. Failed to parse field {} with value {}: {}", columns[index], values[index], ex.what());
+	        	return 0;
+	        }
+        }
 
-        assert(id != 0);
-        assert(port != 0);
-        assert(!host.empty());
+
+        if(id == 0) {
+        	logError(LOG_INSTANCE, "Failed to load virtual server from database. Server id is zero!");
+        	return 0;
+        }
+
+        if(host.empty()) {
+		    logWarning(id, "The loaded host is empty. Using default one (from the config.yml)");
+		    host = config::binding::DefaultVoiceHost;
+	    }
+
+        if(port == 0) {
+	        logError(LOG_INSTANCE, "Failed to load virtual server from database. Server port is zero!");
+	        return 0;
+        }
+
 
         auto server = make_shared<TSServer>(id, this->handle->getSql());
         server->self = server;

@@ -65,7 +65,7 @@ class CLIParser {
 
 #define REQ_CMD(variable, message, ...)                             \
 if(!options.option_exists({__VA_ARGS__}, false)) {                  \
-    cerr << "missing user" << endl;                                 \
+    cerr << message << endl;                                        \
     return 1;                                                       \
 }                                                                   \
 auto variable = url_decode(options.get_option({__VA_ARGS__}))       \
@@ -84,8 +84,8 @@ int main(int argc, char **argv) {
 	REQ_CMD(email, "missing email", "-m", "--email");
 	REQ_CMD(license_type, "missing license_type", "-l", "--license-type");
 
-	REQ_CMD(auth_user, "missing authentification user", "-au", "--auth-user");
-	REQ_CMD(auth_pass, "missing authentification user", "-ap", "--auth-pass");
+	REQ_CMD(auth_user, "missing authentication user", "-au", "--auth-user");
+	REQ_CMD(auth_pass, "missing authentication user", "-ap", "--auth-pass");
 
 	REQ_CMD(server_host, "missing server host", "-h", "--server-host");
 	REQ_CMD(server_port, "missing server port", "-p", "--server-port");

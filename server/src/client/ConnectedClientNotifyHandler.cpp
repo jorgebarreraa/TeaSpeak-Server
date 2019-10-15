@@ -255,45 +255,46 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
     Command notify("notifyconnectioninfo");
     notify["clid"] = target->getClientId();
 
+	auto not_set = this->getType() == CLIENT_TEAMSPEAK ? 0 : -1;
     /* we deliver data to the web client as well, because its a bit dump :D */
     if(target->getClientId() != this->getClientId()) {
     	auto report = target->connectionStatistics->full_report();
 
 	    /* default values which normally sets the client */
-	    notify["connection_bandwidth_received_last_minute_control"] = -1;
-	    notify["connection_bandwidth_received_last_minute_keepalive"] = -1;
-	    notify["connection_bandwidth_received_last_minute_speech"] = -1;
-	    notify["connection_bandwidth_received_last_second_control"] = -1;
-	    notify["connection_bandwidth_received_last_second_keepalive"] = -1;
-	    notify["connection_bandwidth_received_last_second_speech"] = -1;
+	    notify["connection_bandwidth_received_last_minute_control"] = not_set;
+	    notify["connection_bandwidth_received_last_minute_keepalive"] = not_set;
+	    notify["connection_bandwidth_received_last_minute_speech"] = not_set;
+	    notify["connection_bandwidth_received_last_second_control"] = not_set;
+	    notify["connection_bandwidth_received_last_second_keepalive"] = not_set;
+	    notify["connection_bandwidth_received_last_second_speech"] = not_set;
 
-	    notify["connection_bandwidth_sent_last_minute_control"] = -1;
-	    notify["connection_bandwidth_sent_last_minute_keepalive"] = -1;
-	    notify["connection_bandwidth_sent_last_minute_speech"] = -1;
-	    notify["connection_bandwidth_sent_last_second_control"] = -1;
-	    notify["connection_bandwidth_sent_last_second_keepalive"] = -1;
-	    notify["connection_bandwidth_sent_last_second_speech"] = -1;
-
-	    /* its flipped here because the report is out of the clients view */
-	    notify["connection_bytes_received_control"] = -1;
-	    notify["connection_bytes_received_keepalive"] = -1;
-	    notify["connection_bytes_received_speech"] = -1;
-	    notify["connection_bytes_sent_control"] = -1;
-	    notify["connection_bytes_sent_keepalive"] = -1;
-	    notify["connection_bytes_sent_speech"] = -1;
+	    notify["connection_bandwidth_sent_last_minute_control"] = not_set;
+	    notify["connection_bandwidth_sent_last_minute_keepalive"] = not_set;
+	    notify["connection_bandwidth_sent_last_minute_speech"] = not_set;
+	    notify["connection_bandwidth_sent_last_second_control"] = not_set;
+	    notify["connection_bandwidth_sent_last_second_keepalive"] = not_set;
+	    notify["connection_bandwidth_sent_last_second_speech"] = not_set;
 
 	    /* its flipped here because the report is out of the clients view */
-	    notify["connection_packets_received_control"] = -1;
-	    notify["connection_packets_received_keepalive"] = -1;
-	    notify["connection_packets_received_speech"] = -1;
-	    notify["connection_packets_sent_control"] = -1;
-	    notify["connection_packets_sent_keepalive"] = -1;
-	    notify["connection_packets_sent_speech"] = -1;
+	    notify["connection_bytes_received_control"] = not_set;
+	    notify["connection_bytes_received_keepalive"] = not_set;
+	    notify["connection_bytes_received_speech"] = not_set;
+	    notify["connection_bytes_sent_control"] = not_set;
+	    notify["connection_bytes_sent_keepalive"] = not_set;
+	    notify["connection_bytes_sent_speech"] = not_set;
 
-	    notify["connection_server2client_packetloss_control"] = -1;
-	    notify["connection_server2client_packetloss_keepalive"] = -1;
-	    notify["connection_server2client_packetloss_speech"] = -1;
-	    notify["connection_server2client_packetloss_total"] = -1;
+	    /* its flipped here because the report is out of the clients view */
+	    notify["connection_packets_received_control"] = not_set;
+	    notify["connection_packets_received_keepalive"] = not_set;
+	    notify["connection_packets_received_speech"] = not_set;
+	    notify["connection_packets_sent_control"] = not_set;
+	    notify["connection_packets_sent_keepalive"] = not_set;
+	    notify["connection_packets_sent_speech"] = not_set;
+
+	    notify["connection_server2client_packetloss_control"] = not_set;
+	    notify["connection_server2client_packetloss_keepalive"] = not_set;
+	    notify["connection_server2client_packetloss_speech"] = not_set;
+	    notify["connection_server2client_packetloss_total"] = not_set;
 
 	    notify["connection_ping"] = 0;
 	    notify["connection_ping_deviation"] = 0;
@@ -344,10 +345,10 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
     }
 
     //Needs to be filled out
-	notify["connection_client2server_packetloss_speech"] = -1;
-	notify["connection_client2server_packetloss_keepalive"] = -1;
-	notify["connection_client2server_packetloss_control"] = -1;
-	notify["connection_client2server_packetloss_total"] = -1;
+	notify["connection_client2server_packetloss_speech"] = not_set;
+	notify["connection_client2server_packetloss_keepalive"] = not_set;
+	notify["connection_client2server_packetloss_control"] = not_set;
+	notify["connection_client2server_packetloss_total"] = not_set;
 
 	notify["connection_connected_time"] = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now() - target->connectTimestamp).count();
     notify["connection_idle_time"] = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now() - target->idleTimestamp).count();
