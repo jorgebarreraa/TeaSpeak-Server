@@ -622,19 +622,19 @@ void DatabaseHelper::saveChannelPermissions(const std::shared_ptr<ts::server::TS
 	}
 }
 
-void DatabaseHelper::assign_default_properties_client(Properties *properties, ClientType type){
-    Properties& _properties = *properties;
+std::shared_ptr<Properties> DatabaseHelper::default_properties_client(std::shared_ptr<Properties> properties, ClientType type){
+	if(!properties)
+		properties = make_shared<Properties>();
 
-	_properties.register_property_type<property::ClientProperties>();
-	_properties.register_property_type<property::ConnectionProperties>();
+	properties->register_property_type<property::ClientProperties>();
+	properties->register_property_type<property::ConnectionProperties>();
 
-	if(type == ClientType::CLIENT_MUSIC){
-		_properties[property::CLIENT_INPUT_HARDWARE] = true;
-		_properties[property::CLIENT_OUTPUT_HARDWARE] = true;
-	} else if(type == ClientType::CLIENT_QUERY) {
-		_properties[property::CLIENT_INPUT_HARDWARE] = true;
-		_properties[property::CLIENT_OUTPUT_HARDWARE] = true;
+	if(type == ClientType::CLIENT_MUSIC || type == ClientType::CLIENT_QUERY){
+		(*properties)[property::CLIENT_INPUT_HARDWARE] = true;
+		(*properties)[property::CLIENT_OUTPUT_HARDWARE] = true;
 	}
+
+	return properties;
 }
 
 bool DatabaseHelper::assignDatabaseId(sql::SqlManager *sql, ServerId id, std::shared_ptr<DataClient> cl) {
@@ -954,8 +954,7 @@ std::shared_ptr<Properties> DatabaseHelper::loadChannelProperties(const shared_p
 }
 
 std::shared_ptr<Properties> DatabaseHelper::loadClientProperties(const std::shared_ptr<TSServer>& server, ClientDbId cldbid, ClientType type) {
-    auto props = std::make_shared<Properties>();
-    assign_default_properties_client(props.get(), type);
+    auto props = DatabaseHelper::default_properties_client(nullptr, type);
     if(server) {
         props->operator[](property::CLIENT_DESCRIPTION) = server->properties()[property::VIRTUALSERVER_DEFAULT_CLIENT_DESCRIPTION].value();
     }

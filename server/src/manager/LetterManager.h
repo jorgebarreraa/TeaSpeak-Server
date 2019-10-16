@@ -30,6 +30,7 @@ namespace ts {
                 ~LetterManager();
 
 
+                size_t unread_letter_count(const ClientUid&);
                 std::vector<std::shared_ptr<LetterHeader>> avariableLetters(ClientUid);
                 std::shared_ptr<Letter> getFullLetter(LetterId);
 

@@ -90,23 +90,28 @@ namespace ts {
                 virtual permission::PermissionValue getPermissionGrantValue(permission::PermissionTestType test, permission::PermissionType, const std::shared_ptr<BasicChannel>& targetChannel = nullptr);
                 virtual bool permissionGrantGranted(permission::PermissionTestType test, permission::PermissionType, permission::PermissionValue, const std::shared_ptr<BasicChannel>& targetChannel = nullptr, bool required = true);
 
-                inline bool permission_granted(permission::PermissionType, permission::PermissionValue, bool = false) = delete; /* we dont accept permission type enums! */
-                inline bool permission_granted(ts::permission::PermissionValue value, ts::permission::PermissionValue required, bool enforce_required = true) {
-                    if(required == permNotGranted || required == 0) {
-                        if(enforce_required)
-                            return value == -1 || value > 0;
-                        else
-                            return true;
-                    } else if(value == permNotGranted) {
-                        return false;
-                    } else {
-                        if(value == -1)
-                            return true;
-                        else if(value >= required)
-                            return true;
-                    }
-                    return false;
+                template <typename T>
+                inline bool permission_granted(T, permission::PermissionValue, bool = false) = delete; /* only permission values */
+                [[deprecated]] __always_inline bool permission_granted(ts::permission::PermissionValue value, ts::permission::PermissionValue required, bool enforce_required = true) {
+                    return DataClient::permission_granted({value, value != permNotGranted}, required, enforce_required);
                 }
+
+		        static inline bool permission_granted(ts::permission::v2::PermissionFlaggedValue value, ts::permission::PermissionValue required, bool enforce_required = true) {
+			        if(required == permNotGranted || required == 0) {
+				        if(enforce_required)
+					        return value.value == -1 || value.value > 0;
+				        else
+					        return true;
+			        } else if(!value.has_value) {
+				        return false;
+			        } else {
+				        if(value.value == -1)
+					        return true;
+				        else if(value.value >= required)
+					        return true;
+			        }
+			        return false;
+		        }
 
                 virtual std::vector<std::shared_ptr<GroupAssignment>> assignedServerGroups();
                 virtual std::shared_ptr<GroupAssignment> assignedChannelGroup(const std::shared_ptr<BasicChannel> &);

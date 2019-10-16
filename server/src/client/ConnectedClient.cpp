@@ -246,9 +246,10 @@ std::deque<std::shared_ptr<BasicChannel>> ConnectedClient::subscribeChannel(cons
 
 			if(!general_granted && channel != this->currentChannel) {
 				auto granted_permission = this->calculate_permission_value(permission::i_channel_subscribe_power, channel->channelId());
-				if((granted_permission.has_value && granted_permission.value == -1) || !channel->permission_granted(permission::i_channel_needed_subscribe_power, granted_permission, false)) {
+
+				if(!channel->permission_granted(permission::i_channel_needed_subscribe_power, granted_permission, false)) {
 					auto ignore_power = this->calculate_permission_value(permission::b_channel_ignore_subscribe_power, channel->channelId());
-					if(!ignore_power.has_value && ignore_power.value < 1)
+					if(!ignore_power.has_value || ignore_power.value < 1)
 						continue;
 				}
 			}

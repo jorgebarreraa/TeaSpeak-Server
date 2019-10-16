@@ -76,7 +76,7 @@ namespace ts {
 
         class DatabaseHelper {
             public:
-                static void assign_default_properties_client(Properties *, ClientType type);
+                static std::shared_ptr<Properties> default_properties_client(std::shared_ptr<Properties> /* properties */, ClientType /* type */);
                 static bool assignDatabaseId(sql::SqlManager *, ServerId id, std::shared_ptr<DataClient>);
 
                 explicit DatabaseHelper(sql::SqlManager*);
