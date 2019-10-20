@@ -17,7 +17,7 @@ using namespace std::chrono;
 
 inline void generate(char* buffer, size_t length){
     for(int index = 0; index < length; index++)
-        buffer[index] = rand();
+        buffer[index] = (uint8_t) rand();
 }
 
 namespace license {
@@ -124,7 +124,7 @@ namespace license::v2 {
 		result->_version = 2;
 		result->crypt_seed = std::mt19937_64{std::random_device{}()}();
 		result->_hierarchy = hierarchy;
-		result->private_data = LicensePrivate::create(result, hierarchy.size() - 1, prv_key.data());
+		result->private_data = LicensePrivate::create(result, (int) hierarchy.size() - 1, prv_key.data());
 
 		return result;
 	}

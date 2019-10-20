@@ -74,6 +74,14 @@ namespace ts {
                                                                     std::shared_ptr<TSServer> server = nullptr,
                                                                     bool server_defined = false);
 
+		        virtual permission::v2::PermissionFlaggedValue permissionValueFlagged(
+		        		                                            permission::PermissionType,
+		                                                            const std::shared_ptr<BasicChannel>& channel = nullptr,
+				                                                    std::shared_ptr<CalculateCache> cache = nullptr,
+		                                                            std::shared_ptr<TSServer> server = nullptr,
+		                                                            bool server_defined = false
+                );
+
                 virtual bool permissionGranted(permission::PermissionTestType test,
                                                permission::PermissionType,
                                                permission::PermissionValue,

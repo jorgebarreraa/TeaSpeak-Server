@@ -86,7 +86,19 @@ namespace ts {
 		        bool is_subscriber(const std::shared_ptr<ConnectedClient>&);
 
             protected:
-                void broadcast_text_message(const std::string &message);
+	        public:
+		        bool notifyClientMoved(
+		        		const std::shared_ptr<ConnectedClient> &client,
+		        		const std::shared_ptr<BasicChannel> &target_channel,
+		        		ViewReasonId reason,
+		        		std::string msg,
+		        		std::shared_ptr<ConnectedClient> invoker,
+		        		bool lock_channel_tree
+                ) override;
+
+	        protected:
+
+		        void broadcast_text_message(const std::string &message);
 
                 void tick(const std::chrono::system_clock::time_point &time) override;
                 std::chrono::system_clock::time_point next_music_tick;

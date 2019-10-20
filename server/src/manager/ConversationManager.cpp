@@ -22,7 +22,6 @@ namespace fs = std::experimental::filesystem;
 
 /* Using const O3 to improve unreadability */
 #if 0
-/*
 /* Debug */
 0x555555c542a2 push   rbp
 0x555555c542a3 mov    rbp,rsp
@@ -192,7 +191,6 @@ namespace fs = std::experimental::filesystem;
 0x555555c41ed4 pop    r14
 0x555555c41ed6 pop    rbp
 0x555555c41ed7 ret
- */
 #endif
 __attribute__((optimize("-O3"), always_inline)) void apply_crypt(void* source, void* target, size_t length, uint64_t base_key) {
 	uint64_t crypt_key = base_key;

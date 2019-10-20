@@ -147,7 +147,7 @@ std::shared_ptr<file::FileTransfereKey> FileServer::generateDownloadTransferKey(
 	result->owner = client;
 	result->server = client->getServerId();
 
-	result->key_id = rand() % 65535;
+	result->key_id = (uint16_t) (rand() & 0xFFFF);
     result->createTimestamp = std::chrono::system_clock::now();
     result->key = randomString(16);
     result->offset = offset;
@@ -183,7 +183,7 @@ std::shared_ptr<file::FileTransfereKey> FileServer::generateUploadTransferKey(st
 	result->owner = client;
 	result->server = client->getServerId();
 
-	result->key_id = rand() % 65535;
+	result->key_id = (uint16_t) (rand() & 0xFFFF);
     result->createTimestamp = std::chrono::system_clock::now();
     result->key = randomString(16);
     result->offset = offset;

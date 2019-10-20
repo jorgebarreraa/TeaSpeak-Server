@@ -89,11 +89,11 @@ namespace license {
 			    bool private_data_editable() const;
 			    bool write_private_data(const LicensePrivateWriteOptions& /* write options */);
 
-			    inline uint8_t version() const { return this->_version; }
+			    [[nodiscard]] inline uint16_t version() const { return this->_version; }
 		    private:
 			    License() = default;
 
-			    uint8_t _version = 0;
+			    uint16_t _version = 0;
 
 			    std::array<uint8_t, 64> private_buffer_sign{};
 			    uint8_t* private_buffer = nullptr;

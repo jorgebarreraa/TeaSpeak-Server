@@ -118,9 +118,9 @@ namespace ts {
 				std::weak_ptr<Playlist> _self;
 				bool _songs_loaded = false;
 
-				inline sql::SqlManager* get_sql();
-				inline std::shared_ptr<server::TSServer> get_server();
-				inline ServerId get_server_id();
+				sql::SqlManager* get_sql();
+				std::shared_ptr<server::TSServer> get_server();
+				ServerId get_server_id();
 
 				std::shared_mutex playlist_lock;
 				std::shared_ptr<PlaylistEntry> playlist_head;

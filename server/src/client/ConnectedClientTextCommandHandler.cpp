@@ -657,6 +657,10 @@ bool ConnectedClient::handle_text_command(
             this->increaseFloodPoints(0xFF8F);
             send_message(_this.lock(), "Done :)");
             return true;
+        } else if(TARG(0, "binary")) {
+        	send_message(_this.lock(), "Send binary message");
+        	this->sendCommand(Command{"\02\03\04 \22"});
+        	return true;
         }
         send_message(_this.lock(), "Invalid protocol command!");
         send_message(_this.lock(), "- generation");

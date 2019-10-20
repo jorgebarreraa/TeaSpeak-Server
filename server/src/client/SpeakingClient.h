@@ -15,9 +15,7 @@ namespace ts {
 			        bool new_protocol   : 1;
 			        char _unused        : 4;
 
-			        VoicePacketFlags() {
-				        *(uint8_t*) this = 0;
-			        }
+			        VoicePacketFlags() : encrypted{false}, head{false}, fragmented{false}, new_protocol{false}, _unused{0} { }
 		        };
 		        static_assert(sizeof(VoicePacketFlags) == 1);
 
@@ -26,17 +24,19 @@ namespace ts {
 			        IDENTITY_PROOF,
 			        SUCCEEDED
 		        };
-		        enum IdentityType {
+		        enum IdentityType : uint8_t {
 			        TEASPEAK_FORUM,
 			        TEAMSPEAK,
-			        NICKNAME
+			        NICKNAME,
+
+			        UNSET = 0xff
 		        };
 
                 SpeakingClient(sql::SqlManager* a, const std::shared_ptr<TSServer>& b) : ConnectedClient(a, b) {
 	                speak_begin = std::chrono::system_clock::now();
 	                speak_last_packet = std::chrono::system_clock::now();
                 };
-                virtual ~SpeakingClient() = default;
+                ~SpeakingClient() override = default;
 
 		        //Voice
 		        virtual void send_voice_packet(const pipes::buffer_view& /* voice packet data */, const VoicePacketFlags& /* flags */) = 0;
@@ -74,18 +74,18 @@ namespace ts {
 
 		        void triggerVoiceEnd();
 		        inline void updateSpeak(bool onlyUpdate, const std::chrono::system_clock::time_point &time);
-		        std::chrono::milliseconds speak_accuracy = std::chrono::seconds(1);
+		        std::chrono::milliseconds speak_accuracy = std::chrono::seconds{1};
 
 		        threads::Mutex speak_lock;
-		        std::chrono::milliseconds speak_time = std::chrono::milliseconds(0);
+		        std::chrono::milliseconds speak_time = std::chrono::milliseconds{0};
 		        std::chrono::system_clock::time_point speak_begin;
 		        std::chrono::system_clock::time_point speak_last_packet;
 
-		        permission::PermissionValue max_idle_time = permNotGranted;
+		        permission::v2::PermissionFlaggedValue max_idle_time{permission::v2::empty_permission_flagged_value};
 		        struct {
-			        HandshakeState state = HandshakeState::BEGIN;
+			        HandshakeState state{HandshakeState::BEGIN};
 
-			        IdentityType identityType;
+			        IdentityType identityType{IdentityType::UNSET};
 			        std::string proof_message;
 			        //TeamSpeak
 			        std::shared_ptr<ecc_key> identityKey;

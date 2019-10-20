@@ -454,10 +454,12 @@ void TSServer::preStop(const std::string& reason) {
 	for(const auto& cl : this->getClients()) {
 		unique_lock channel_lock(cl->channel_lock);
 		if (cl->currentChannel) {
-			if(cl->getType() == CLIENT_TEAMSPEAK)
-				((VoiceClient*) cl.get())->disconnect(VREASON_SERVER_SHUTDOWN, reason, nullptr, false);
-			else
+			auto vc = dynamic_pointer_cast<VoiceClient>(cl);
+			if(vc) {
+				vc->disconnect(VREASON_SERVER_SHUTDOWN, reason, nullptr, false);
+			} else {
 				cl->notifyClientLeftView(cl, nullptr, ViewReasonId::VREASON_SERVER_SHUTDOWN, reason, nullptr, false);
+			}
 		}
 		cl->visibleClients.clear();
 		cl->mutedClients.clear();
@@ -486,7 +488,7 @@ void TSServer::stop(const std::string& reason) {
             cl->server = nullptr;
             cl->loadDataForCurrentServer();
         } else if(cl->getType() == CLIENT_MUSIC) {
-        	cl->properties()[property::CLIENT_LAST_CHANNEL] = cl->currentChannel ? cl->currentChannel->channelId() : 0;
+	        cl->disconnect("");
 	        cl->currentChannel = nullptr;
         } else if(cl->getType() == CLIENT_INTERNAL) {
 

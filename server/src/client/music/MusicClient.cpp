@@ -107,17 +107,26 @@ bool MusicClient::closeConnection(const std::chrono::system_clock::time_point&) 
     return true;
 }
 
-/*
-bool MusicClient::joinChannel(std::shared_ptr<BasicChannel>  channel, ViewReasonId reason, bool notifySelf, const std::shared_ptr<ConnectedClient> &ptr, const std::string &reasonMsg) {
-    if(reason != ViewReasonId::VREASON_SERVER_LEFT && reason != ViewReasonId::VREASON_SERVER_SHUTDOWN)
-        this->properties()[property::CLIENT_LAST_CHANNEL] = channel ? channel->channelId() : 0;
-    else {
-        this->player_reset(false);
-    }
-    return ConnectedClient::joinChannel(channel, reason, notifySelf, ptr, reasonMsg);
+bool MusicClient::disconnect(const std::string &reason) {
+	this->player_reset(false);
+	if(this->currentChannel)
+		this->properties()[property::CLIENT_LAST_CHANNEL] = this->currentChannel->channelId();
+	return true;
 }
- FIXME: Last channel!
- */
+
+bool server::MusicClient::notifyClientMoved(
+		const std::shared_ptr<ConnectedClient> &client,
+		const std::shared_ptr<BasicChannel> &target_channel,
+		ViewReasonId reason,
+		std::string msg,
+		std::shared_ptr<ConnectedClient> invoker,
+        bool lock_channel_tree) {
+
+	if(&*client == this) {
+		this->properties()[property::CLIENT_LAST_CHANNEL] = target_channel ? target_channel->channelId() : 0;
+	}
+	return true;
+}
 
 void MusicClient::initialize_bot() {
 	this->_player_state = this->properties()[property::CLIENT_PLAYER_STATE];
@@ -163,10 +172,6 @@ void MusicClient::apply_volume(const std::shared_ptr<::music::SampleSegment> &se
             seg->segments[sample * seg->channels + channel] = (int16_t) lane;
         }
     }
-}
-
-bool MusicClient::disconnect(const std::string &reason) {
-    return false;
 }
 
 void MusicClient::add_subscriber(const std::shared_ptr<ts::server::ConnectedClient> &client) {

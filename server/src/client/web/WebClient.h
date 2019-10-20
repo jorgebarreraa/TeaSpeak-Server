@@ -59,7 +59,7 @@ namespace ts {
                 	std::chrono::system_clock::time_point last_request;
 	                std::chrono::system_clock::time_point last_response;
 
-	                std::chrono::nanoseconds value;
+	                std::chrono::nanoseconds value{};
 	                std::chrono::nanoseconds timeout{2000};
                 } ping;
 
@@ -68,7 +68,7 @@ namespace ts {
 			        std::chrono::system_clock::time_point last_request;
 			        std::chrono::system_clock::time_point last_response;
 
-			        std::chrono::nanoseconds value;
+			        std::chrono::nanoseconds value{};
 			        std::chrono::nanoseconds timeout{2000};
 		        } js_ping;
 
