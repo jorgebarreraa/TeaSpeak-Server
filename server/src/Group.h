@@ -190,7 +190,7 @@ namespace ts {
             void setChannelGroup(ClientDbId cldbId, std::shared_ptr<Group>, std::shared_ptr<BasicChannel> , std::chrono::time_point<std::chrono::system_clock> until = std::chrono::time_point<std::chrono::system_clock>());
 
             std::shared_ptr<Group> createGroup(GroupTarget target, GroupType type, std::string name);
-            bool copyGroup(std::shared_ptr<Group> group, GroupType type, std::string name, ServerId targetServerId);
+            GroupId copyGroup(std::shared_ptr<Group> group, GroupType type, std::string name, ServerId targetServerId);
             bool copyGroupPermissions(const std::shared_ptr<Group>& source, const std::shared_ptr<Group>& target);
 
             bool reloadGroupPermissions(std::shared_ptr<Group>);
