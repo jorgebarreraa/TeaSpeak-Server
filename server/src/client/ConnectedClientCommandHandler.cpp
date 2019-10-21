@@ -2519,43 +2519,90 @@ CommandResult ConnectedClient::handleCommandServerGroupCopy(Command &cmd) {
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
+    auto ref_server = this->server;
 	CACHED_PERM_CHECK(permission::b_virtualserver_servergroup_create, 1, true);
 
     auto group_manager = this->server ? this->server->groups : serverInstance->getGroupManager().get();
 
-    bool global = false;
-    auto src = group_manager->findGroup(cmd["ssgid"].as<GroupId>());
-    if (!src || src->target() != GROUPTARGET_SERVER) return {findError("parameter_invalid"), "invalid server group id"};
-	if(cmd[0].has("tsgid") && cmd["tsgid"].as<GroupId>() != 0) {
-		auto target = group_manager->findGroup(cmd["tsgid"].as<GroupId>());
-		if (!target || target->target() != GROUPTARGET_SERVER) return {findError("parameter_invalid"), "invalid target server group id"};
-		auto result = group_manager->copyGroupPermissions(src, target);
-		if(!result) return {findError("vs_critical"), "could not copy group!"};
-		global = !this->server || group_manager->isLocalGroup(target);
-	} else {
-	    //GroupType
-        auto type = cmd["type"].as<GroupType>();
-        if(type == GroupType::GROUP_TYPE_NORMAL && !this->server) return {findError("parameter_invalid"), "You cant create normal groups on the template server!"};
-		if(type == GroupType::GROUP_TYPE_QUERY) {
-			if(!this->permission_granted(this->cached_permission_value(permission::b_serverinstance_modify_querygroup), 1, true))
-				return CommandResultPermissionError{permission::b_serverinstance_modify_querygroup};
-		} else if(type == GroupType::GROUP_TYPE_TEMPLATE) {
-			if(!this->permission_granted(this->cached_permission_value(permission::b_serverinstance_modify_templates), 1, true))
-				return CommandResultPermissionError{permission::b_serverinstance_modify_templates};
-		}
+    auto source_group_id = cmd["ssgid"].as<GroupId>();
+    auto source_group = group_manager->findGroup(source_group_id);
 
-		auto result = group_manager->copyGroup(src, type, cmd["name"], type != GroupType::GROUP_TYPE_NORMAL ? 0 : this->getServerId()); //TODO maybe check by name? No duplicated groups?
-		if (!result) return {findError("vs_critical"), "could not copy group!"};
-		global = !this->server || type != GroupType::GROUP_TYPE_NORMAL;
+    if(!source_group || source_group->target() != GROUPTARGET_SERVER)
+	    return {findError("group_invalid_id"), "invalid source group"};
 
-        if(this->getType() == ClientType::CLIENT_QUERY) {
-            Command notify("");
-            notify["sgid"] = group_manager->availableServerGroups(false).back()->groupId();
-            this->sendCommand(notify);
-        }
+    const auto group_type_modificable = [&](GroupType type) {
+	    switch(type) {
+		    case GroupType::GROUP_TYPE_TEMPLATE:
+			    if(!this->permission_granted(this->permissionValue(permission::b_serverinstance_modify_templates, 0), 1, true))
+				    return permission::b_serverinstance_modify_templates;
+			    break;
+		    case GroupType::GROUP_TYPE_QUERY:
+			    if(!this->permission_granted(this->permissionValue(permission::b_serverinstance_modify_querygroup, 0), 1, true))
+				    return permission::b_serverinstance_modify_querygroup;
+			    break;
+
+		    default:
+			    break;
+	    }
+	    return permission::undefined;
+    };
+
+	{
+		auto result = group_type_modificable(source_group->type());
+		if(result != permission::undefined)
+			return CommandResultPermissionError{result};
 	}
 
-	for(const auto& server : (global ? serverInstance->getVoiceServerManager()->serverInstances() : deque<shared_ptr<TSServer>>{this->server}))
+	auto global_update = false;
+    if(cmd[0].has("tsgid") && cmd["tsgid"].as<GroupId>() != 0) {
+    	//Copy an existing group
+    	auto target_group = group_manager->findGroup(cmd["tsgid"]);
+	    if(!target_group || target_group->target() != GROUPTARGET_SERVER)
+		    return {findError("group_invalid_id"), "invalid target group"};
+
+    	{
+		    auto result = group_type_modificable(target_group->type());
+		    if(result != permission::undefined)
+			    return CommandResultPermissionError{result};
+	    }
+
+	    if(!target_group->permission_granted(permission::i_server_group_needed_modify_power, this->calculate_permission_value(permission::i_server_group_modify_power, 0), true))
+	    	return CommandResultPermissionError{permission::i_server_group_modify_power};
+
+	    if(!group_manager->copyGroupPermissions(source_group, target_group))
+		    return {findError("vs_critical"), "failed to copy group permissions"};
+
+	    global_update = !this->server || !group_manager->isLocalGroup(target_group);
+    } else {
+	    //Copy a new group
+	    auto target_type = cmd["type"].as<GroupType>();
+
+	    {
+		    auto result = group_type_modificable(target_type);
+		    if(result != permission::undefined)
+			    return CommandResultPermissionError{result};
+	    }
+
+	    if(!ref_server && target_type == GroupType::GROUP_TYPE_NORMAL)
+		    return {findError("parameter_invalid"), "You cant create normal groups on the template server!"};
+
+	    if(!group_manager->findGroup(GroupTarget::GROUPTARGET_SERVER, cmd["name"].string()).empty())
+		    return {findError("group_name_used"), "You cant create normal groups on the template server!"};
+
+	    auto target_group_id = group_manager->copyGroup(source_group, target_type, cmd["name"], target_type != GroupType::GROUP_TYPE_NORMAL ? 0 : this->getServerId());
+	    if(target_group_id == 0)
+	        return {findError("vs_critical"), "failed to copy group"};
+
+	    if(this->getType() == ClientType::CLIENT_QUERY) {
+		    Command notify("");
+		    notify["sgid"] = target_group_id;
+		    this->sendCommand(notify);
+	    }
+
+	    global_update = !this->server || !group_manager->isLocalGroup(group_manager->findGroup(target_group_id));
+    }
+
+	for(const auto& server : (global_update ? serverInstance->getVoiceServerManager()->serverInstances() : deque<shared_ptr<TSServer>>{this->server}))
 		if(server)
 			server->forEachClient([](shared_ptr<ConnectedClient> cl) {
 				cl->notifyServerGroupList();
