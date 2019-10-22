@@ -482,7 +482,7 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
 			auto client_ptr = &*client;
 
 			TIMING_STEP(timings, "client get");
-			more_to_prepare = connection->prepare_write_packets();
+			more_to_prepare = connection->preprocess_write_packets();
 			TIMING_STEP(timings, "client prepare");
 
 			while(system_clock::now() <= write_timeout) {
