@@ -55,7 +55,7 @@ namespace ts {
 			     * Split packets waiting in write_process_queue and moves the final buffers to writeQueue.
 			     * @returns true when there are more packets to prepare
 			     */
-                bool prepare_write_packets();
+                bool preprocess_write_packets();
                 /* return 2 => Nothing | 1 => More and buffer is set | 0 => Buffer is set, nothing more */
                 int pop_write_buffer(pipes::buffer& /* buffer */);
 
@@ -84,22 +84,64 @@ namespace ts {
 			    std::unique_ptr<protocol::ClientPacket> next_reassembled_packet(std::unique_lock<std::recursive_timed_mutex>& /* packet channel execute lock */, bool& /* have more */);
 
 
-#ifdef VC_USE_READ_QUEUE
-                std::deque<pipes::buffer> readQueue;
-#endif
-
+			    /* ---------- Write declarations ---------- */
                 spin_lock write_queue_lock; /* queue access isn't for long in general */
 			    std::deque<pipes::buffer> write_queue;
 
-			    spin_lock write_prepare_queue_lock; /* preprocess queue access isn't for long in general */
-                std::deque<std::shared_ptr<protocol::ServerPacket>> write_prepare_queue;
+			    struct WritePreprocessCategory {
+			    	enum value {
+			    		PING_PONG = 0, //Ping/Pongs
+					    ACK = 2,
+			    		VOICE_WHISPER = 1, //Voice/Whisper
+			    		COMMAND = 3,
+			    		INIT = 4,
 
-			    spin_lock packet_id_manager_lock;  /* packet id's must be generated in order; Calculating the ID should also not be take too much time */
+					    MAX = INIT
+			    	};
+
+			    	inline static value from_type(protocol::PacketType type) {
+			    		switch(type) {
+			    			case protocol::PING:
+						    case protocol::PONG:
+								return value::PING_PONG;
+
+						    case protocol::VOICE:
+						    case protocol::VOICE_WHISPER:
+							    return value::VOICE_WHISPER;
+
+						    case protocol::ACK:
+						    case protocol::ACK_LOW:
+							    return value::ACK;
+
+						    case protocol::COMMAND:
+						    case protocol::COMMAND_LOW:
+							    return value::COMMAND;
+
+						    default:
+							    return value::INIT;
+			    		}
+			    	}
+			    };
+
+			    struct WritePreprocessQueue {
+				    int _zero1{0};
+			    	bool has_work{false};
+			    	std::mutex work_lock{};
+
+			    	spin_lock queue_lock{};
+				    std::deque<std::shared_ptr<protocol::ServerPacket>> queue{};
+
+				    int _zero{0};
+			    };
+                std::array<WritePreprocessQueue, WritePreprocessCategory::MAX> write_preprocess_queues{};
+
+                /* ---------- Processing ---------- */
+                /* automatically locked because packets of the same kind should be lock their "work_lock" from their WritePreprocessQueue object */
 			    protocol::PacketIdManager packet_id_manager;
 
                 /* this function is thread save :) */
                 std::atomic<uint8_t> prepare_process_count{0}; /* current thread count preparing a packet */
-                bool prepare_packet_for_write(std::vector<pipes::buffer> &/* buffers which need to be transferred */, const std::shared_ptr<protocol::ServerPacket> &/* the packet */);
+                bool prepare_packet_for_write(std::vector<pipes::buffer> &/* buffers which need to be transferred */, const std::shared_ptr<protocol::ServerPacket> &/* the packet */, std::unique_lock<std::mutex>& /* work lock */);
 
 		        std::recursive_mutex packet_buffer_lock;
 		        packet_buffers_t _packet_buffers;
