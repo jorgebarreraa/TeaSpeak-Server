@@ -1152,7 +1152,7 @@ bool TSServer::resetPermissions(std::string& token) {
             client->notifyServerGroupList();
             client->notifyChannelGroupList();
 	    }
-		if(this->notifyClientPropertyUpdates(client, this->getGroupManager()->update_server_group_property(client, true))) {
+		if(this->notifyClientPropertyUpdates(client, this->getGroupManager()->update_server_group_property(client, true, client->getChannel()))) {
 			if(client->update_cached_permissions()) /* update cached calculated permissions */
 				client->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
 		}

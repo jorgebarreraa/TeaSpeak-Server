@@ -128,7 +128,11 @@ void WebListManager::tick() {
 				_entry->current_request.reset();
 			};
 
-			entry->current_request->report();
+			{
+				/* could be blocking due to gethostbyname. We dont want to have the request deallocated */
+				auto ref_request = entry->current_request;
+				ref_request->report();
+			}
 		}
 	}
 }

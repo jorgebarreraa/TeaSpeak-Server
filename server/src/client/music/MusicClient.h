@@ -96,6 +96,7 @@ namespace ts {
 		        		bool lock_channel_tree
                 ) override;
 
+
 	        protected:
 
 		        void broadcast_text_message(const std::string &message);

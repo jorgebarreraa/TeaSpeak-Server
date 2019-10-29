@@ -209,7 +209,7 @@ namespace ts {
 
             std::shared_ptr<Group> defaultGroup(GroupTarget type, bool enforce_property = false);
 
-            std::deque<property::ClientProperties> update_server_group_property(const std::shared_ptr<server::ConnectedClient> &client, bool channel_lock);
+            std::deque<property::ClientProperties> update_server_group_property(const std::shared_ptr<server::ConnectedClient> &client, bool channel_lock, const std::shared_ptr<BasicChannel>& channel);
             void enableCache(const ClientDbId& /* client database id */); /* if this called disableCache(...) MUST be called to decrease the reference count */
             void disableCache(const ClientDbId& /* client database id */);
             bool isClientCached(const ClientDbId& /* client database id */);

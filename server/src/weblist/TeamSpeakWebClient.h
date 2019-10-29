@@ -40,7 +40,7 @@ namespace ts {
 				sockaddr_in remote_address{};
 				std::mutex write_lock;
 				std::deque<pipes::buffer> write_buffer{};
-				int file_descriptor;
+				int file_descriptor{0};
 
 				struct event* event_read = nullptr;
 				struct event* event_write = nullptr;
