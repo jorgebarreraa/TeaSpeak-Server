@@ -231,7 +231,7 @@ void MusicClient::forwardSong() {
 
 void MusicClient::rewindSong() {
 	this->player_reset(true);
-	logError(this->getServerId(), "MusicClient::rewindSong hasnt been implemented yet!");
+	logError(this->getServerId(), "MusicClient::rewindSong hasn't been implemented yet!");
 }
 
 void MusicClient::musicEventHandler(const std::weak_ptr<ts::music::PlayableSong>& weak_player, ::music::MusicEvent event) {
