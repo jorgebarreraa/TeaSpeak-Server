@@ -309,7 +309,7 @@ std::shared_ptr<v2::PermissionManager> DatabaseHelper::loadClientPermissionManag
 	{
 		lock_guard<threads::Mutex> lock(permManagerLock);
 		for(auto permMgr : this->cachedPermissionManagers)
-			if(permMgr->cldbid == cldbid && permMgr->sid == (server ? server->getServerId() : 0)){
+			if(permMgr->cldbid == cldbid && permMgr->sid == (server ? server->getServerId() : 0)) {
 				auto ptr = permMgr->manager.lock();
 				if(!ptr){
 					this->cachedPermissionManagers.erase(std::find(this->cachedPermissionManagers.begin(), this->cachedPermissionManagers.end(), permMgr));
@@ -323,7 +323,7 @@ std::shared_ptr<v2::PermissionManager> DatabaseHelper::loadClientPermissionManag
 #endif
 
 	logTrace(server_id, "[Permission] Loading client permission manager for client {}", cldbid);
-	auto pMgr = std::make_shared<v2::PermissionManager>();
+	auto permission_manager = std::make_shared<v2::PermissionManager>();
 	bool loaded = false;
 	if(this->use_startup_cache && server) {
 		shared_ptr<StartupCacheEntry> entry;
@@ -342,20 +342,21 @@ std::shared_ptr<v2::PermissionManager> DatabaseHelper::loadClientPermissionManag
 					auto channel = perm->channelId > 0 ? server->getChannelTree()->findChannel(perm->channelId) : nullptr;
 
 					if(channel)
-						pMgr->load_permission(perm->permission->type, {perm->value, perm->grant}, channel->channelId(), perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
+						permission_manager->load_permission(perm->permission->type, {perm->value, perm->grant}, channel->channelId(), perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
 					else
-						pMgr->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
+						permission_manager->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
 				}
 			}
 			loaded = true;
 		}
 	}
+
 	if(!loaded) {
 		auto command = sql::command(this->sql, "SELECT `permId`, `value`, `channelId`, `grant`, `flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
 									variable{":serverId", server ? server->getServerId() : 0},
 									variable{":type", permission::SQL_PERM_USER},
 									variable{":id", cldbid});
-		LOG_SQL_CMD(load_permissions_v2(server, pMgr.get(), command, true));
+		LOG_SQL_CMD(load_permissions_v2(server, permission_manager.get(), command, true));
 	}
 
 
@@ -363,14 +364,14 @@ std::shared_ptr<v2::PermissionManager> DatabaseHelper::loadClientPermissionManag
 	this->permManagerLock.lock();
 	auto entry = new CachedPermissionManager();
 	entry->sid = server_id;
-	entry->manager = pMgr;
-	entry->ownLock = pMgr;
+	entry->manager = permission_manager;
+	entry->ownLock = permission_manager;
 	entry->cldbid = cldbid;
 	entry->lastAccess = system_clock::now();
 	this->cachedPermissionManagers.push_back(entry);
 	this->permManagerLock.unlock();
 #endif
-	return pMgr;
+	return permission_manager;
 }
 
 

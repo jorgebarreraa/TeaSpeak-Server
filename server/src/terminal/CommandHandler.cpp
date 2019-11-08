@@ -474,7 +474,7 @@ namespace terminal {
 		        for(auto& fd : fd_leaks)
 		        	close(fd);
 		        fd_leaks.clear();
-		        return;
+		        return true;
         	} else {
 		        value = cmd.arguments[0].as<size_t>();
         	}

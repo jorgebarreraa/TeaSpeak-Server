@@ -12,7 +12,7 @@ namespace ts {
 			std::chrono::system_clock::time_point time_point;
 			bool active;
 
-			threads::Thread* shutdownThread = nullptr;
+			std::thread shutdown_thread{};
 			std::mutex shutdownMutex;
 			std::condition_variable shutdownNotify;
 		};

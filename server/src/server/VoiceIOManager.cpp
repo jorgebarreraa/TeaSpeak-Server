@@ -18,59 +18,68 @@ VoiceIOManager::VoiceIOManager(){ }
 VoiceIOManager::~VoiceIOManager() { }
 
 std::shared_ptr<IOServerHandler> VoiceIOManager::enableIo(server::TSServer *server) {
-    shared_ptr<IOServerHandler> io = std::make_shared<IOServerHandler>(server);
+    auto server_io = std::make_shared<IOServerHandler>(server);
 
     this->adjustExecutors(this->servers.size() + 1);
-    std::deque<shared_ptr<IOEventLoop>> blacklist;
-    for(int i = 0; i < config::threads::voice::events_per_server; i++){
-        lock_guard<mutex> l(this->executorLock);
-        auto loop = this->lowestIoLoop(blacklist);
+
+    std::vector<shared_ptr<IOEventLoop>> use_list;
+	use_list.reserve(config::threads::voice::events_per_server);
+
+	lock_guard<mutex> executor_lock(this->executorLock);
+    for(size_t i = 0; i < config::threads::voice::events_per_server; i++){
+        auto loop = this->less_used_io_loop(use_list);
         if(!loop) break; //No more loops open
-        io->create_event_loop_events(loop)->activate();
-        blacklist.push_back(loop);
+
+        server_io->create_event_loop_events(loop)->activate();
+        use_list.push_back(loop);
     }
 
     {
         threads::MutexLock l(this->serverLock);
-        this->servers.push_back(io);
+        this->servers.push_back(server_io);
     }
     this->ioExecutorNotify.notify_all();
 
-    return io;
+    return server_io;
 }
 
 void VoiceIOManager::disableIo(server::TSServer* server) {
-    std::shared_ptr<IOServerHandler> io;
+    std::shared_ptr<IOServerHandler> server_io;
     {
         threads::MutexLock l(this->serverLock);
-        for(const auto& elm : this->servers)
-            if(elm->server == server) {
-                io = elm;
-                break;
-            }
-        if(!io) return;
-        this->servers.erase(std::find(this->servers.begin(), this->servers.end(), io));
+        for(const auto& sio : this->servers) {
+	        if(sio->server == server) {
+		        server_io = sio;
+		        break;
+	        }
+        }
+        if(!server_io) return;
+        this->servers.erase(std::find(this->servers.begin(), this->servers.end(), server_io),this->servers.end());
     }
 
-    for(const auto& entry : io->event_loop_events) {
+    for(const auto& entry : server_io->event_loop_events) {
         entry->disable();
         entry->despawn();
     }
-    io->event_loop_events.clear();
+
+	server_io->event_loop_events.clear();
     this->adjustExecutors(this->servers.size());
 }
 
 void VoiceIOManager::shutdownGlobally() {
-    {
-        threads::MutexLock l(this->serverLock);
-        for(const auto& elm : this->servers)
-            for(const auto& e : elm->event_loop_events){
-                e->disable();
-                e->despawn();
+    /* Unregister all servers */
+	{
+        lock_guard server_lock(this->serverLock);
+        for(const auto& server : this->servers)
+            for(const auto& loop : server->event_loop_events){
+	            loop->disable();
+	            loop->despawn();
             }
     }
+
+    /* shutting down event loops */
     {
-        lock_guard<mutex> l(this->executorLock);
+        lock_guard<mutex> executor_lock(this->executorLock);
         for(const auto& loop : this->event_loops) {
             loop->shutdown = true;
             event_base_loopexit(loop->base, nullptr);
@@ -78,18 +87,27 @@ void VoiceIOManager::shutdownGlobally() {
         this->ioExecutorNotify.notify_all();
     }
 
-    auto beg = system_clock::now();
+    /* keep a ref to all event loops so they dont despawn in their event thread */
+	unique_lock executor_lock{this->executorLock};
+    auto event_loops = this->event_loops;
+    auto wait_end = system_clock::now() + chrono::seconds{5};
+
     while(true) {
-        {
-            lock_guard<mutex> l(this->executorLock);
-            if(this->event_loops.empty()) break;
-        }
-        if(system_clock::now() - beg > seconds(2)) {
-            logCritical("Could not shutdown io loop!");
+        if(this->event_loops.empty())
+            break;
+
+        auto status = this->ioExecutorNotify.wait_until(executor_lock, wait_end);
+        if(status == std::cv_status::timeout) {
+            logCritical(LOG_GENERAL,
+            		"Failed to shutdown all event loops successfully. After timeout {} loops are left.",
+            		this->event_loops.size()
+            );
             break;
         }
-        threads::self::sleep_for(milliseconds(10));
     }
+
+    /* now delete all loops */
+	event_loops.clear();
 }
 
 //TODO also reduce thread pool!
@@ -107,15 +125,7 @@ void VoiceIOManager::adjustExecutors(size_t size) {
 }
 
 IOEventLoop::~IOEventLoop() {
-	if(this->executor.joinable()) {
-		auto handle = this->executor.native_handle();
-		timespec timeout{};
-		clock_gettime(CLOCK_REALTIME, &timeout);
-		timeout.tv_sec += 5;
-		auto join_result = pthread_timedjoin_np(handle, nullptr, &timeout);
-		if(join_result == EBUSY)
-			logError(LOG_INSTANCE, "Failed to shutdown IO event loop. Error: {}", join_result);
-	}
+	assert(this_thread::get_id() != this->executor.get_id());
 	assert(!this->executor.joinable());
 }
 
@@ -129,8 +139,10 @@ std::shared_ptr<IOEventLoop> VoiceIOManager::spawnEventLoop() {
     loop->bound_thread = -1;
 
     {
+#ifndef WIN32
         const auto name = "IO exec #" + to_string(this->event_loops.size());
         pthread_setname_np(loop->executor.native_handle(), name.c_str());
+#endif
 
         const auto num_threads = std::thread::hardware_concurrency();
         if(num_threads != 0 && config::threads::voice::bind_io_thread_to_kernel_thread) {
@@ -169,7 +181,7 @@ std::shared_ptr<IOEventLoop> VoiceIOManager::spawnEventLoop() {
     return loop;
 }
 
-std::shared_ptr<IOEventLoop> VoiceIOManager::lowestIoLoop(std::deque<std::shared_ptr<IOEventLoop>> blacklist) {
+std::shared_ptr<IOEventLoop> VoiceIOManager::less_used_io_loop(vector<shared_ptr<IOEventLoop>> &blacklist) {
     std::shared_ptr<IOEventLoop> current;
     for(const auto& loop : this->event_loops)
         if(!current || loop->assigned_events.size() < current->assigned_events.size()) {
@@ -278,7 +290,6 @@ void IOEventLoopEvents::despawn() {
 
             assert(std::find(event_loop_events.begin(), event_loop_events.end(), event) != event_loop_events.end());
             event_loop_events.erase(std::find(event_loop_events.begin(), event_loop_events.end(), event));
-
         }
     }
 
@@ -286,33 +297,37 @@ void IOEventLoopEvents::despawn() {
 }
 
 void VoiceIOManager::dispatchBase(shared_ptr<IOEventLoop> self) {
-    debugMessage(lstream << "Dispatching io base " << self->base);
-    while(!event_base_got_exit(self->base)) {
+	debugMessage(LOG_INSTANCE, "Dispatching io base {}", (void*) self->base);
+    while(true) {
+    	if(event_base_got_exit(self->base) || self->shutdown)
+    		break;
+
         event_base_loop(self->base, 0);
         {
-            unique_lock<mutex> l(this->executorLock);
-            this->ioExecutorNotify.wait(l, [&](){
-            	if(event_base_got_exit(self->base) || self->shutdown) return true;
-            	return !this->servers.empty();
-            });
+        	/* wait until reschedule */
+            unique_lock<mutex> execute_lock(this->executorLock);
+            this->ioExecutorNotify.wait(execute_lock);
         }
-        if(event_base_get_num_events(self->base, EVENT_BASE_COUNT_ACTIVE) == 0) threads::self::sleep_for(seconds(1));
     }
-    debugMessage(lstream << "Dispatching io base " << self->base << " finished!");
+    debugMessage(LOG_INSTANCE, "Dispatching io base {} finished", (void*) self->base);
 
     {
-        unique_lock<mutex> l(this->executorLock);
+        lock_guard executor_lock(this->executorLock);
         auto found = std::find(this->event_loops.begin(), this->event_loops.end(), self);
-        if(found != this->event_loops.end())
-            this->event_loops.erase(found);
-        else
-            logCritical("Could not find executor in executor registry!");
+        if(found != this->event_loops.end()) {
+	        this->event_loops.erase(found);
+        } else {
+	        logCritical(LOG_INSTANCE, "Could not find executor in executor registry ({})!", (void*) self->base);
+        }
 
         if(!self->assigned_events.empty()) {
-            logError("Event loop exited, but sill containing some events!");
+            logError(LOG_INSTANCE, "Event loop exited, but sill containing some events ({})!", self->assigned_events.size());
         }
+
         event_base_free(self->base);
         self->base = nullptr;
+
+        this->ioExecutorNotify.notify_all(); /* let everybody know we're done */
     }
 }
 

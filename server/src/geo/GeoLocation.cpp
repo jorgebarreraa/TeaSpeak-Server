@@ -17,7 +17,7 @@ std::shared_ptr<void> RangedIPProviderBase::_resolveInfo(IpAddress_t address, bo
     int16_t index = this->index(beAddr);
 
     while(index >= 0) {
-        const auto &list = mapping[index];
+        auto &list = mapping[index];
         RangeEntryMapping<void>* closest = nullptr;
         for(auto& entry : list) {
             if(entry.startAddress > beAddr)

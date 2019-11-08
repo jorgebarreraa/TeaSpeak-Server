@@ -857,11 +857,4 @@ namespace license::v2 {
 			return BodyInterpreter::_create<Ephemeral>(pub_key, begin, end, 0, buffer);
 		}
 	}
-
-	static int test() {
-		uint8_t errc;
-		auto license = License::read(nullptr, 0, errc);
-		license->push_entry<hierarchy::Intermediate>(system_clock::now(), system_clock::now(), "test!");
-		return 0;
-	}
 }

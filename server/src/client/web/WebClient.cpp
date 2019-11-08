@@ -460,7 +460,12 @@ void WebClient::handleMessage(const std::string &message) {
 	            };
 
 	            this->voice_bridge->callback_failed = [&] {
-	            	this->voice_bridge.reset();
+	            	auto vb_ptr = &*this->voice_bridge; /* read only no lock needed */
+	            	std::thread([&, vb_ptr, lock = this->ref()]{
+	            		unique_lock vbl{this->voice_bridge_lock};
+	            		if(&*this->voice_bridge == vb_ptr)
+				            this->voice_bridge.release();
+	            	}).detach();
 
 		            Json::Value response;
 		            response["type"] = "WebRTC";

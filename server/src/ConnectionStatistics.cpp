@@ -108,6 +108,7 @@ void ConnectionStatistics::_log_incoming_packet(ts::stats::StatisticEntry *info_
 	if(this->_measure_bandwidths) {
 		auto lock_count = info_entry->use_count++;
 		assert(lock_count >= 0);
+		(void) lock_count;
 
 		lock_guard lock(this->history_lock_incoming);
 		this->history_incoming.push_back(info_entry);
@@ -136,6 +137,7 @@ void ConnectionStatistics::_log_outgoing_packet(ts::stats::StatisticEntry *info_
 	if(this->_measure_bandwidths) {
 		auto lock_count = info_entry->use_count++;
 		assert(lock_count >= 0);
+		(void) lock_count;
 
 		lock_guard lock(this->history_lock_outgoing);
 		this->history_outgoing.push_back(info_entry);
@@ -159,6 +161,7 @@ void ConnectionStatistics::_log_incoming_file_packet(ts::stats::StatisticEntry *
 	if(this->_measure_bandwidths) {
 		auto lock_count = info_entry->use_count++;
 		assert(lock_count >= 0);
+		(void) lock_count;
 
 		lock_guard lock(this->history_lock_incoming);
 		this->history_file_incoming.push_back(info_entry);
@@ -182,6 +185,7 @@ void ConnectionStatistics::_log_outgoing_file_packet(ts::stats::StatisticEntry *
 	if(this->_measure_bandwidths) {
 		auto lock_count = info_entry->use_count++;
 		assert(lock_count >= 0);
+		(void) lock_count;
 
 		lock_guard lock(this->history_lock_outgoing);
 		this->history_file_outgoing.push_back(info_entry);

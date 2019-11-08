@@ -211,12 +211,13 @@ namespace ts {
 
                 void shutdownGlobally();
             private:
-                std::shared_ptr<IOEventLoop> lowestIoLoop(std::deque<std::shared_ptr<IOEventLoop>>);
+                std::shared_ptr<IOEventLoop> less_used_io_loop(std::vector<std::shared_ptr<IOEventLoop>>&);
 
                 threads::Mutex serverLock;
                 std::deque<std::shared_ptr<IOServerHandler>> servers;
 
                 std::mutex executorLock;
+		        /* will be called as soon servers have been added or an event loop has been finished */
                 std::condition_variable ioExecutorNotify;
                 std::deque<std::shared_ptr<IOEventLoop>> event_loops;
 

@@ -566,8 +566,9 @@ void GroupManager::enableCache(const ClientDbId& client_database_id) {
 
 //FIXME: This method till get far more often then it should be. We should add a flag if the group cache is loaded for each std::shared_ptr<ConnectedClient> instance
 void GroupManager::disableCache(const ClientDbId& client_database_id) {
-    if(this->root)
-    	this->root->disableCache(client_database_id);
+    if(this->root) {
+	    this->root->disableCache(client_database_id);
+    }
 
 	lock_guard cache_lock(this->cacheLock);
 	this->cachedClients.erase(std::remove_if(this->cachedClients.begin(), this->cachedClients.end(), [&](const std::shared_ptr<CachedClient>& client) {
@@ -720,8 +721,7 @@ std::vector<std::shared_ptr<GroupAssignment>> GroupManager::getAssignedServerGro
 		return result;
 	}
 
-	debugMessage("DB query groups! for -> " + to_string(cldbid) + " - server " + to_string(this->getServerId()));
-
+	debugMessage(this->getServerId(), "Query client groups for client {} on server {}.", cldbid, this->getServerId());
 	res = sql::command(this->sql, "SELECT `groupId`, `until` FROM `assignedGroups` WHERE `serverId` = :sid AND `cldbid` = :cldbid AND `channelId` = 0", variable{":sid", this->getServerId()}, variable{":cldbid", cldbid}).query([&](int length, char** value, char** column){
 		shared_ptr<Group> group = nullptr;
 		time_point<system_clock> until;

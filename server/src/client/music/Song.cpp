@@ -1,4 +1,5 @@
 #include <chrono>
+#include <thread>
 
 #include "Song.h"
 
@@ -22,7 +23,7 @@ shared_ptr<PlayableSong::song_future_t> PlayableSong::get_loader(const std::shar
 	if(function && ref) {
 		weak_ptr weak_server = server;
 		/* async loading */
-		thread([weak_server, ref, future, function]{
+		std::thread([weak_server, ref, future, function]{
 			auto server = weak_server.lock();
 			if(!server) {
 				future->executionFailed("broken server reference");

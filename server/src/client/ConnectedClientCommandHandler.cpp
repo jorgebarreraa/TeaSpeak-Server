@@ -5234,10 +5234,12 @@ CommandResult ConnectedClient::handleCommandClientAddPerm(Command &cmd) {
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    if(!serverInstance->databaseHelper()->validClientDatabaseId(this->server, cmd["cldbid"])) return {findError("client_invalid_id"), "invalid client id"};
-    auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->server, cmd["cldbid"]);
+    auto cldbid = cmd["cldbid"].as<ClientDbId>();
+    if(!serverInstance->databaseHelper()->validClientDatabaseId(this->server, cldbid))
+    	return {findError("client_invalid_id"), "invalid client id"};
+    auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->server, cldbid);
 
-    PERM_CHECKR(permission::i_client_permission_modify_power, this->server->calculatePermission(permission::PERMTEST_ORDERED, cmd["cldbid"], permission::i_client_needed_permission_modify_power, ClientType::CLIENT_TEAMSPEAK, nullptr), true);
+    PERM_CHECKR(permission::i_client_permission_modify_power, this->server->calculatePermission(permission::PERMTEST_ORDERED, cldbid, permission::i_client_needed_permission_modify_power, ClientType::CLIENT_TEAMSPEAK, nullptr), true);
 
 	auto maxValue = this->getPermissionGrantValue(permission::PERMTEST_ORDERED, permission::i_permission_modify_power, this->currentChannel);
 	bool ignoreGrant = this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_permission_modify_power_ignore, 1, this->currentChannel);
@@ -5260,7 +5262,8 @@ CommandResult ConnectedClient::handleCommandClientAddPerm(Command &cmd) {
 	        update_channels |= permission_is_client_property(permType);
         }
     }
-	auto onlineClients = this->server->findClientsByCldbId(cmd["cldbid"]);
+	serverInstance->databaseHelper()->saveClientPermissions(this->server, cldbid, mgr);
+	auto onlineClients = this->server->findClientsByCldbId(cldbid);
     if (!onlineClients.empty())
         for (const auto &elm : onlineClients) {
 	        if(elm->update_cached_permissions()) /* update cached calculated permissions */
@@ -5278,9 +5281,11 @@ CommandResult ConnectedClient::handleCommandClientDelPerm(Command &cmd) {
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    if(!serverInstance->databaseHelper()->validClientDatabaseId(this->server, cmd["cldbid"])) return {findError("client_invalid_id"), "invalid client id"};
-    auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->server, cmd["cldbid"]);
-    PERM_CHECKR(permission::i_client_permission_modify_power, this->server->calculatePermission(permission::PERMTEST_ORDERED, cmd["cldbid"], permission::i_client_needed_permission_modify_power, ClientType::CLIENT_TEAMSPEAK, nullptr), true);
+    auto cldbid = cmd["cldbid"].as<ClientDbId>();
+    if(!serverInstance->databaseHelper()->validClientDatabaseId(this->server, cldbid))
+    	return {findError("client_invalid_id"), "invalid client id"};
+    auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->server, cldbid);
+    PERM_CHECKR(permission::i_client_permission_modify_power, this->server->calculatePermission(permission::PERMTEST_ORDERED, cldbid, permission::i_client_needed_permission_modify_power, ClientType::CLIENT_TEAMSPEAK, nullptr), true);
 
 	bool ignoreGrant = this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_permission_modify_power_ignore, 1, this->currentChannel);
 	bool conOnError = cmd[0].has("continueonerror");
@@ -5300,6 +5305,8 @@ CommandResult ConnectedClient::handleCommandClientDelPerm(Command &cmd) {
 		    update_channel |= permission_is_client_property(permType);
 	    }
     }
+
+	serverInstance->databaseHelper()->saveClientPermissions(this->server, cldbid, mgr);
 	if (!onlineClients.empty())
 		for (const auto &elm : onlineClients) {
 			if(elm->update_cached_permissions()) /* update cached calculated permissions */
@@ -5384,9 +5391,12 @@ CommandResult ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) {
 	CMD_REF_SERVER(server_ref);
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
-    if (!serverInstance->databaseHelper()->validClientDatabaseId(this->server, cmd["cldbid"])) return {findError("parameter_invalid"), "Invalid manager db id"};
 
-	auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->server, cmd["cldbid"]);
+    auto cldbid = cmd["cldbid"].as<ClientDbId>();
+    if (!serverInstance->databaseHelper()->validClientDatabaseId(this->server, cldbid))
+    	return {findError("parameter_invalid"), "Invalid manager db id"};
+
+	auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->server, cldbid);
 	PERM_CHECKR(permission::i_client_permission_modify_power, this->server->calculatePermission(permission::PERMTEST_ORDERED, cmd["cldbid"], permission::i_client_needed_permission_modify_power, ClientType::CLIENT_TEAMSPEAK, nullptr), true);
 
     RESOLVE_CHANNEL_R(cmd["cid"], true);
@@ -5395,7 +5405,7 @@ CommandResult ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) {
 
 	bool ignoreGrant = this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_permission_modify_power_ignore, 1, this->currentChannel);
 	bool conOnError = cmd[0].has("continueonerror"), update_view = false;
-    auto cll = this->server->findClientsByCldbId(cmd["cldbid"]);
+    auto cll = this->server->findClientsByCldbId(cldbid);
     for (int index = 0; index < cmd.bulkCount(); index++) {
 	    PARSE_PERMISSION(cmd);
 
@@ -5410,6 +5420,7 @@ CommandResult ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) {
 	    }
     }
 
+	serverInstance->databaseHelper()->saveClientPermissions(this->server, cldbid, mgr);
     if (!cll.empty()) {
 	    for (const auto &elm : cll) {
 		    if(elm->update_cached_permissions()) /* update cached calculated permissions */
@@ -5444,20 +5455,23 @@ CommandResult ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) {
     CMD_REF_SERVER(server_ref);
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
-    if (!serverInstance->databaseHelper()->validClientDatabaseId(this->server, cmd["cldbid"])) return {findError("parameter_invalid"), "Invalid manager db id"};
+
+	auto cldbid = cmd["cldbid"].as<ClientDbId>();
+    if (!serverInstance->databaseHelper()->validClientDatabaseId(this->server, cldbid))
+    	return {findError("parameter_invalid"), "Invalid client db id"};
 
 	RESOLVE_CHANNEL_R(cmd["cid"], true);
 	auto channel = dynamic_pointer_cast<ServerChannel>(l_channel->entry);
 	if(!channel) return {ErrorType::VSError};
 
-    auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->server, cmd["cldbid"]);
+    auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->server, cldbid);
 	PERM_CHECK_CHANNELR(permission::i_client_permission_modify_power, this->server->calculatePermission(permission::PERMTEST_ORDERED, cmd["cldbid"], permission::i_client_needed_permission_modify_power, ClientType::CLIENT_TEAMSPEAK, channel), channel, true);
 
 
 	auto maxValue = this->getPermissionGrantValue(permission::PERMTEST_ORDERED, permission::i_permission_modify_power, this->currentChannel);
 	bool ignoreGrant = this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_permission_modify_power_ignore, 1, this->currentChannel);
 	bool conOnError = cmd[0].has("continueonerror");
-    auto onlineClientInstances = this->server->findClientsByCldbId(cmd["cldbid"]);
+    auto onlineClientInstances = this->server->findClientsByCldbId(cldbid);
     bool update_view = false;
     for (int index = 0; index < cmd.bulkCount(); index++) {
 	    PARSE_PERMISSION(cmd);
@@ -5477,6 +5491,8 @@ CommandResult ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) {
 		    update_view = permType == permission::b_channel_ignore_view_power || permType == permission::i_channel_view_power;
 	    }
     }
+
+	serverInstance->databaseHelper()->saveClientPermissions(this->server, cldbid, mgr);
     if (!onlineClientInstances.empty())
         for (const auto &elm : onlineClientInstances) {
 	        if (elm->update_cached_permissions()) /* update cached calculated permissions */
