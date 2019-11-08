@@ -27,8 +27,7 @@ void ServerConnection::handleMessage(const std::string& message) {
             packet->data += message;
         } else {
             packet->data += message.substr(0, left);
-	        if(this->verbose)
-                cerr << "Dropping overhead! FIXME!" << endl;
+            this->network.overhead = message.substr(left);
         }
     } else {
         if(message.length() < sizeof(protocol::packet::header)) {
@@ -41,7 +40,8 @@ void ServerConnection::handleMessage(const std::string& message) {
         memcpy(packet.get(), message.data(), sizeof(protocol::packet::header));
         packet->data = message.substr(sizeof(protocol::packet::header));
     }
-    if(packet->data.length() < packet->header.length) return;
+    if(packet->data.length() < packet->header.length)
+    	return;
 
 	if(!this->protocol.crypt_key.empty())
 		xorBuffer((char*) packet->data.data(), packet->data.length(), this->protocol.crypt_key.data(), this->protocol.crypt_key.length());
@@ -70,6 +70,11 @@ void ServerConnection::handleMessage(const std::string& message) {
 				cout << "Invalid packet type: " << packet->header.packetId << endl;
 	}
     packet.reset();
+	if(!this->network.overhead.empty()) {
+		auto oh = this->network.overhead;
+		this->network.overhead = "";
+		this->handleMessage(oh);
+	}
 }
 
 void ServerConnection::handlePacketDisconnect(const std::string& message) {

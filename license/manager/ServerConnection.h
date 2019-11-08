@@ -4,6 +4,8 @@
 #include <event.h>
 #include <ThreadPool/Future.h>
 #include <deque>
+#include <thread>
+#include <ThreadPool/Thread.h>
 #include "shared/License.h"
 
 #define FLSUCCESS(listener, object)      \
@@ -65,7 +67,7 @@ namespace license {
 					event* event_read = nullptr;
 					event* event_write = nullptr;
 					struct event_base* event_base = nullptr;
-					threads::Thread* event_base_dispatch = nullptr;
+					std::thread event_base_dispatch;
 
 					threads::Thread* flush_thread = nullptr;
 
@@ -73,6 +75,9 @@ namespace license {
 					std::deque<std::string> queue_write;
 
                     std::unique_ptr<protocol::packet> current_packet;
+
+
+					std::string overhead;
 				} network;
 
 

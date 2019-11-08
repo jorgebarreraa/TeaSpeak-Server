@@ -7,6 +7,7 @@
 #include <shared/License.h>
 #include <memory>
 #include <misc/std_unique_ptr.h>
+#include <ThreadPool/ThreadHelper.h>
 #include "ServerConnection.h"
 
 using namespace std;
@@ -57,11 +58,11 @@ threads::Future<bool> ServerConnection::connect(const std::string &host, uint16_
 		this->network.event_write = event_new(this->network.event_base, this->network.file_descriptor, EV_WRITE, ServerConnection::handleEventWrite, this);
 		event_add(this->network.event_read, nullptr);
 
-		this->network.event_base_dispatch = new threads::Thread(THREAD_SAVE_OPERATIONS, [&](){
+		this->network.event_base_dispatch = std::thread{[&]{
 			event_base_dispatch(this->network.event_base);
 			if(this->verbose)
 				cout << "ev ended!" << endl;
-		});
+		}};
 		this->network.state = ConnectionState::CONNECTED;
 		this->protocol.state = protocol::HANDSCAKE;
 		this->protocol.ping_thread = thread([&]{
@@ -104,7 +105,7 @@ void ServerConnection::closeConnection() {
 	if(this->network.state == ConnectionState::UNCONNECTED) return;
 	this->network.state = ConnectionState::DISCONNECTING;
 
-	if(this->network.event_base_dispatch && *this->network.event_base_dispatch == threads::self::id()) {
+	if(this->network.event_base_dispatch.get_id() == this_thread::get_id()) {
 		this->network.flush_thread = new threads::Thread(THREAD_SAVE_OPERATIONS, [&](){ this->closeConnection(); });
 		return;
 	}
@@ -126,11 +127,7 @@ void ServerConnection::closeConnection() {
 				cerr << "could not stop event loop!" << endl;
 		}
 	}
-	if(this->network.event_base_dispatch) {
-		this->network.event_base_dispatch->join();
-		delete this->network.event_base_dispatch;
-		this->network.event_base_dispatch = nullptr;
-	}
+	threads::save_join(this->network.event_base_dispatch);
 	if(this->network.event_base) {
 		event_base_free(this->network.event_base);
 		this->network.event_base = nullptr;

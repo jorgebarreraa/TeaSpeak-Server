@@ -43,7 +43,7 @@ int main(int ac, char** av){
     auto license = license::readLocalLicence(data, error);
     cout << "Key: " << base64::encode(license->key()) << endl;
     cout << "Key: " << string_to_hex(license->key()) << endl;
-    return false;
+    //return false;
 
 	connection = new ServerConnection();
     if(!connection->connect("mcgalaxy.de", 27786).waitAndGet(false)) {

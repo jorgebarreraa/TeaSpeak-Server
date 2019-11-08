@@ -86,13 +86,13 @@ target_link_libraries(TeaLicenseClient
 		${LIBRARY_TOM_CRYPT}
 		stdc++fs.a
 		${LIBRARY_PATH_TERMINAL}
-		${LIBRARY_PATH_ED255}
 
 		${LIBRARY_PATH_BORINGSSL_SSL}
 		${LIBRARY_PATH_BORINGSSL_CRYPTO}
 		${LIBRARY_PATH_BREAKPAD}
 		${TOM_LIBRARIES}
 		${LIBRARY_PATH_JDBC}
+		${LIBRARY_PATH_ED255}
 		TeaSpeak            #Static
 		jsoncpp.a
 )
@@ -136,6 +136,7 @@ if(NOT DISABLE_QT)
 
 		${LIBRARY_TOM_MATH}
 		${LIBRARY_TOM_CRYPT}
+		${LIBRARY_PATH_ED255}
 		stdc++fs
 		jsoncpp.a
 		${LIBRARY_PATH_DATA_PIPES}

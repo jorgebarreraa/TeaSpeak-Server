@@ -158,7 +158,7 @@ void Overview::btn_refresh_clicked() {
             this->ui.licenses->removeRow(0);
         this->entries.clear();
 
-        auto fut = connection->list(0, 0);
+        auto fut = connection->list(0, 100);
         fut.waitAndGetLater([&, fut](std::map<std::string, std::shared_ptr<license::LicenseInfo>> response) {
             if(!fut.succeeded()) {
                 runOnThread(this->thread(), [&, fut](){

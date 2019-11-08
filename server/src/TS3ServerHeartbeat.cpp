@@ -44,10 +44,13 @@ void TSServer::executeServerTick() {
 			auto delay = system_clock::now() - lastTick;
 			auto delay_ms = duration_cast<milliseconds>(delay).count();
 			if(delay_ms > 510) {
-				if(delay_ms < 750)
-					logWarning(this->getServerId(), "Found varianzes within the server tick! (Supposed: 500ms Hold: {}ms)", delay_ms);
-				else
-					logError(this->getServerId(), "Found varianzes within the server tick! This long delay could be an issue. (Supposed: 500ms Hold: {}ms)", delay_ms);
+				if(delay_ms < 750) {
+					logWarning(this->getServerId(),
+							"Found varianzes within the server tick! (Supposed: 500ms Hold: {}ms)", delay_ms);
+				} else {
+					logError(this->getServerId(),
+							"Found varianzes within the server tick! This long delay could be an issue. (Supposed: 500ms Hold: {}ms)", delay_ms);
+				}
 			}
 		}
 		lastTick = system_clock::now();
