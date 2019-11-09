@@ -308,7 +308,7 @@ int main(int argc, char** argv) {
 	logMessage(LOG_GENERAL, "Starting music providers");
 
 	terminal::instance()->setPrompt("§aStarting server. §7[§aloading music§7]");
-	if(ts::config::music::enabled && !arguments.cmdOptionExists("--valgrind")) {
+	if(ts::config::music::enabled && !arguments.cmdOptionExists("--no-providers")) {
 		::music::manager::loadProviders("providers");
 		::music::manager::register_provider(::music::provider::ChannelProvider::create_provider());
 	}

@@ -546,8 +546,14 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
 				TIMING_STEP(timings, "retrigger client");
 			}
 
-			if(!more_clients)
-				break;
+			if(more_clients) {
+				/* allow other clients to write as well */
+				if(more_to_write)
+					event_handle->push_voice_write_queue(client);
+				client.reset();
+				continue;
+			}
+
 			if(!more_to_prepare) {
 				/* we're done with this client. Nothing more to prepare */
 				client.reset();

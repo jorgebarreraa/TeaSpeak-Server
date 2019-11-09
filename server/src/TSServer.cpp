@@ -1016,6 +1016,12 @@ deque<pair<ts::permission::PermissionType, ts::permission::PermissionValue>> TSS
 	return result;
 }
 
+permission::v2::PermissionFlaggedValue TSServer::calculatePermission2(ts::permission::PermissionType permission, ts::ClientDbId cldbid, ts::server::ClientType type, ts::ChannelId channel, std::shared_ptr<CalculateCache> cache) {
+	auto result = this->calculatePermissions2(cldbid, {permission}, type, channel, false, cache);
+	if(result.empty()) return {permNotGranted, false};
+	return result.front().second;
+}
+
 ts::permission::PermissionValue TSServer::calculatePermission(permission::PermissionTestType test, ClientDbId cldbid, permission::PermissionType permission, ClientType client_type, const std::shared_ptr<BasicChannel>& channel, std::shared_ptr<CalculateCache> cache) {
     auto result = this->calculatePermissions(test, cldbid, {permission}, client_type, channel, cache);
     if(result.empty()) return permNotGranted;
