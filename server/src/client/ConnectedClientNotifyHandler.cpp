@@ -452,6 +452,8 @@ bool ConnectedClient::notifyChannelCreate(const std::shared_ptr<BasicChannel> &c
     for (auto &prop : channel->properties().list_properties(property::FLAG_CHANNEL_VARIABLE | property::FLAG_CHANNEL_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
         if(prop.type() == property::CHANNEL_ORDER)
             notify[prop.type().name] = orderId;
+        else if(prop.type() == property::CHANNEL_DESCRIPTION)
+        	continue;
         else
             notify[prop.type().name] = prop.value();
     }
@@ -513,8 +515,11 @@ bool ConnectedClient::notifyChannelShow(const std::shared_ptr<ts::BasicChannel> 
     } else {
         Command notify("notifychannelshow");
         for (auto &prop : channel->properties().list_properties(property::FLAG_CHANNEL_VARIABLE | property::FLAG_CHANNEL_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
-            if(prop.type() == property::CHANNEL_ORDER)
-                notify[prop.type().name] = orderId;
+            if(prop.type() == property::CHANNEL_ORDER) {
+	            notify[prop.type().name] = orderId;
+            } else if(prop.type() == property::CHANNEL_DESCRIPTION) {
+				continue;
+            }
             else
                 notify[prop.type().name] = prop.value();
         }
@@ -640,34 +645,42 @@ bool ConnectedClient::notifyClientEnterView(const std::deque<std::shared_ptr<Con
 	return true;
 }
 
-bool ConnectedClient::notifyChannelEdited(std::shared_ptr<BasicChannel> channel, std::vector<std::string> keys, ConnectedClient *invoker) {
+bool ConnectedClient::notifyChannelEdited(
+		const std::shared_ptr<BasicChannel> &channel,
+		const std::vector<property::ChannelProperties> &properties,
+		const std::shared_ptr<ConnectedClient> &invoker,
+		bool send_description) {
 	auto v_channel = this->channels->find_channel(channel->channelId());
 	if(!v_channel) return false; //Not visible? Important do not remove!
 
+	bool send_description_change{false};
+
 	Command notify("notifychanneledited");
+	for(auto prop : properties) {
+		auto prop_info = property::impl::info(prop);
 
-	auto counter = 0;
-    for (const auto& key : keys) {
-	    auto info = property::impl::info<property::ChannelProperties>(key);
-	    if(*info == property::CHANNEL_UNDEFINED) {
-		    logError(this->getServerId(), "Tried to edit a non existing channel property: " + key);
-		    continue;
-	    }
-	    counter++;
-	    if(*info == property::CHANNEL_ORDER) {
-		    notify[key] = v_channel->previous_channel;
-	    } else {
-		    notify[key] = channel->properties()[info].as<std::string>();
-	    }
-    }
-    if(counter == 0) return true;
+		if(prop == property::CHANNEL_ORDER)
+			notify[prop_info->name] = v_channel->previous_channel;
+		else if(prop == property::CHANNEL_DESCRIPTION && !send_description) {
+			send_description_change = true;
+		} else {
+			notify[prop_info->name] = channel->properties()[prop].as<string>();
+		}
+	}
 
-    notify["cid"] = channel->channelId();
-    INVOKER(notify, invoker);
-    notify["reasonid"] = ViewReasonId::VREASON_EDITED;
+	notify["cid"] = channel->channelId();
+	notify["reasonid"] = ViewReasonId::VREASON_EDITED;
 
-    this->sendCommand(notify);
-    return true;
+	INVOKER(notify, invoker);
+	this->sendCommand(notify);
+
+	if(send_description_change) {
+		Command notify_dchange{"notifychanneldescriptionchanged"};
+		notify_dchange["cid"] = channel->channelId();
+		this->sendCommand(notify_dchange);
+	}
+
+	return true;
 }
 
 bool ConnectedClient::notifyChannelDeleted(const deque<ChannelId>& channel_ids, const std::shared_ptr<ConnectedClient>& invoker) {

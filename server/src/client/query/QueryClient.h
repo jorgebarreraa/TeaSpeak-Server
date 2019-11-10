@@ -114,7 +114,8 @@ namespace ts {
                                                          const std::shared_ptr<ConnectedClient> &invoker) override;
                 bool notifyChannelDescriptionChanged(std::shared_ptr<BasicChannel> channel) override;
                 bool notifyChannelPasswordChanged(std::shared_ptr<BasicChannel> ) override;
-                bool notifyChannelEdited(std::shared_ptr<BasicChannel> channel, std::vector<std::string> keys, ConnectedClient *invoker) override;
+
+		        bool notifyChannelEdited(const std::shared_ptr<BasicChannel> &ptr, const std::vector<property::ChannelProperties> &vector, const std::shared_ptr<ConnectedClient> &sharedPtr, bool b) override;
 
 		        bool notifyChannelDeleted(const std::deque<ChannelId> &deque, const std::shared_ptr<ConnectedClient> &ptr) override;
 

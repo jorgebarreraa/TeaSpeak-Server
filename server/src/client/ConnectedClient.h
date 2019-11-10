@@ -198,7 +198,12 @@ namespace ts {
                 virtual bool notifyChannelMoved(const std::shared_ptr<BasicChannel> &channel, ChannelId order, const std::shared_ptr<ConnectedClient> &invoker);
                 virtual bool notifyChannelDescriptionChanged(std::shared_ptr<BasicChannel> channel);
                 virtual bool notifyChannelPasswordChanged(std::shared_ptr<BasicChannel>);
-                virtual bool notifyChannelEdited(std::shared_ptr<BasicChannel>, std::vector<std::string> keys, ConnectedClient* invoker); /* clients channel tree must be at least read locked */
+                virtual bool notifyChannelEdited(
+                		const std::shared_ptr<BasicChannel>& /* channel */,
+                        const std::vector<property::ChannelProperties>& /* properties */,
+                        const std::shared_ptr<ConnectedClient>& /* invoker */,
+                        bool /* send channel description */
+                ); /* clients channel tree must be at least read locked */
 
                 virtual bool notifyChannelHide(const std::deque<ChannelId> &channels, bool lock_channel_tree);
                 virtual bool notifyChannelShow(const std::shared_ptr<BasicChannel> &channel, ChannelId orderId); /* client channel tree must be unique locked and server channel tree shared locked */

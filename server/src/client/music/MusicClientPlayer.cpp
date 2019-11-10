@@ -453,3 +453,4 @@ void MusicClient::execute_music_tick(const shared_ptr<ts::music::PlayableSong>& 
 		);
 	}
 }
+

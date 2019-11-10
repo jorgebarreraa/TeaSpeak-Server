@@ -1000,5 +1000,4 @@ CommandResult QueryClient::handleCommandServerNotifyUnregister(Command &cmd) {
         this->toggleEvent(ev.first, ev.second, false);
     return CommandResult::Success;
 }
-
 #undef XMACRO_LAGACY_EV
