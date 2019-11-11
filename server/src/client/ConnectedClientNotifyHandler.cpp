@@ -649,7 +649,7 @@ bool ConnectedClient::notifyChannelEdited(
 		const std::shared_ptr<BasicChannel> &channel,
 		const std::vector<property::ChannelProperties> &properties,
 		const std::shared_ptr<ConnectedClient> &invoker,
-		bool send_description) {
+		bool) {
 	auto v_channel = this->channels->find_channel(channel->channelId());
 	if(!v_channel) return false; //Not visible? Important do not remove!
 
@@ -657,11 +657,11 @@ bool ConnectedClient::notifyChannelEdited(
 
 	Command notify("notifychanneledited");
 	for(auto prop : properties) {
-		auto prop_info = property::impl::info(prop);
+		const auto& prop_info = property::impl::info(prop);
 
 		if(prop == property::CHANNEL_ORDER)
 			notify[prop_info->name] = v_channel->previous_channel;
-		else if(prop == property::CHANNEL_DESCRIPTION && !send_description) {
+		else if(prop == property::CHANNEL_DESCRIPTION) {
 			send_description_change = true;
 		} else {
 			notify[prop_info->name] = channel->properties()[prop].as<string>();

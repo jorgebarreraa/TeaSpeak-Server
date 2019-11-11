@@ -229,7 +229,7 @@ target_link_libraries(PermMapHelper
 
 SET(CPACK_PACKAGE_VERSION_MAJOR "1")
 SET(CPACK_PACKAGE_VERSION_MINOR "4")
-SET(CPACK_PACKAGE_VERSION_PATCH "2")
+SET(CPACK_PACKAGE_VERSION_PATCH "3")
 if(BUILD_TYPE_NAME EQUAL OFF)
 	SET(CPACK_PACKAGE_VERSION_DATA  "beta")
 elseif(BUILD_TYPE_NAME STREQUAL "")
@@ -268,6 +268,7 @@ target_link_libraries(TeaSpeakServer
 
 		${LIBRARY_PATH_BREAKPAD}
 		${LIBRARY_PATH_PROTOBUF}
+		${LIBRARY_PATH_NICE}
 
 		#${LIBWEBRTC_LIBRARIES} #ATTENTIAN! WebRTC does not work with crypto! (Already contains a crypto version)
 		${LIBRARY_TOM_CRYPT}
@@ -280,10 +281,8 @@ target_link_libraries(TeaSpeakServer
 )
 
 if(${COMPILE_WEB_CLIENT})
-	find_package(LibNice REQUIRED)
 	find_package(UsrSCTP REQUIRED)
 	target_link_libraries(TeaSpeakServer
-		LibNice::LibNice
 		${LIBRARY_PATH_DATA_PIPES}
 	)
 endif()

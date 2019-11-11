@@ -483,7 +483,7 @@ CommandResult SpeakingClient::handleCommandClientInit(Command& cmd) {
 	size_t clones_hwid = 0;
 
 	auto _own_hwid = this->getHardwareId();
-	this->server->forEachClient([&](shared_ptr<ConnectedClient> client) {
+	this->server->forEachClient([&](const shared_ptr<ConnectedClient>& client) {
 		if(client->getExternalType() != CLIENT_TEAMSPEAK) return;
 		if(client->getUid() == this->getUid())
 			clones_uid++;
@@ -566,7 +566,7 @@ CommandResult SpeakingClient::handleCommandClientInit(Command& cmd) {
 	size_t count = 0;
 	{
 		for(const auto &cl : this->server->getClients())
-			if((cl->getType() == CLIENT_TEAMSPEAK || cl->getType() == CLIENT_WEB || cl->getType() == CLIENT_TEASPEAK))
+			if((cl->getType() == CLIENT_TEAMSPEAK || cl->getType() == CLIENT_WEB || cl->getType() == CLIENT_TEASPEAK || cl->getType() == CLIENT_MUSIC))
 				if(cl->connectionState() <= ConnectionState::CONNECTED && cl->connectionState() >= ConnectionState::INIT_HIGH)
 					count++;
 	}
