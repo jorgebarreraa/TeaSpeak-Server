@@ -38,6 +38,9 @@ set(COMPILE_WEB_CLIENT "ON")
 set(CMAKE_VERBOSE_MAKEFILE ON)
 set(SERVER_SOURCE_FILES
 		main.cpp
+		tomcryptTest.cpp
+		MySQLLibSSLFix.c
+
 		src/client/ConnectedClient.cpp
 		src/client/voice/PrecomputedPuzzles.cpp
 		src/client/voice/VoiceClient.cpp
@@ -86,8 +89,6 @@ set(SERVER_SOURCE_FILES
 
 		src/manager/LetterManager.cpp
 		src/manager/PermissionNameManager.cpp
-
-		tomcryptTest.cpp
 
 		src/pinteraction/ApplicationInteraction.cpp
 		src/ServerManagerSnapshot.cpp
@@ -282,9 +283,11 @@ if(${COMPILE_WEB_CLIENT})
 	find_package(UsrSCTP REQUIRED)
 	target_link_libraries(TeaSpeakServer
 		${LIBRARY_PATH_DATA_PIPES}
+		${LIBRARY_PATH_NICE}
+		${LIBRARY_PATH_GLIBC}
 	)
 
-	target_link_options(TeaSpeakServer PUBLIC "-Wl,--no-as-needed" "${LIBRARY_PATH_DATA_PIPES}" "${LIBRARY_PATH_NICE}" "-Wl,--as-needed")
+	#target_link_options(TeaSpeakServer PUBLIC "-Wl,--no-as-needed" "${LIBRARY_PATH_DATA_PIPES}" "${LIBRARY_PATH_NICE}" "-Wl,--as-needed")
 endif()
 include_directories(${LIBRARY_PATH}/boringssl/include/)
 target_link_libraries(TeaSpeakServer
@@ -297,7 +300,7 @@ target_link_libraries(TeaSpeakServer
 set(DISABLE_JEMALLOC ON)
 if(NOT DISABLE_JEMALLOC)
 	target_link_libraries(TeaSpeakServer
-			jemalloc
+		jemalloc
 	)
 	add_definitions(-DHAVE_JEMALLOC)
 endif()
