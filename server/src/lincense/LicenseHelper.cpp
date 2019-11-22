@@ -3,7 +3,6 @@
 #include <misc/hex.h>
 #include <src/Configuration.h>
 #include <arpa/inet.h>
-#include <src/SignalHandler.h>
 #include <src/ShutdownHelper.h>
 #include "src/InstanceHandler.h"
 #include "LicenseHelper.h"
@@ -13,8 +12,6 @@ using namespace std;
 using namespace std::chrono;
 using namespace ts;
 using namespace ts::server;
-
-#define DO_LOCAL_REQUEST
 
 LicenseHelper::LicenseHelper() {
     this->scheduled_request = system_clock::now() + seconds(rand() % 30); //Check in one minute
