@@ -40,7 +40,7 @@ cp "../../../../libraries/libnice/${build_os_type}_${build_os_arch}/lib/libnice.
 strip -s -p -v TeaSpeakServer
 tar --dereference -czvf "../${BUILD_FILENAME}" *
 cd ..
-#rm -r finalenv
-#./make_symbol.sh
+rm -r finalenv
+./make_symbol.sh
 
 echo "Package created (${BUILD_FILENAME})"
