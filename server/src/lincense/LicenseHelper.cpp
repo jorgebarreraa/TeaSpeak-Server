@@ -1,5 +1,6 @@
 #include <log/LogUtils.h>
 #include <misc/strobf.h>
+#include <misc/hex.h>
 #include <src/Configuration.h>
 #include <arpa/inet.h>
 #include <src/SignalHandler.h>
@@ -12,6 +13,8 @@ using namespace std;
 using namespace std::chrono;
 using namespace ts;
 using namespace ts::server;
+
+#define DO_LOCAL_REQUEST
 
 LicenseHelper::LicenseHelper() {
     this->scheduled_request = system_clock::now() + seconds(rand() % 30); //Check in one minute
@@ -28,6 +31,7 @@ LicenseHelper::~LicenseHelper() {
             lock.unlock();
 
             request->abortRequest();
+	        request->callback_update_certificate = nullptr;
         }
     }
 }
@@ -165,6 +169,7 @@ void LicenseHelper::do_request(bool verbose) {
         auto license_data = serverInstance->generateLicenseData();
         auto request = make_shared<license::LicenceRequest>(license_data, server_addr);
         request->verbose = false;
+	    request->callback_update_certificate = [&](const auto& update) { this->callback_certificate_update(update); };
         {
             lock_guard lock(this->request.current_lock);
             this->request.current = request;
@@ -195,4 +200,8 @@ void LicenseHelper::handle_request_failed(bool verbose, const std::string& error
     this->scheduled_request = this->last_request + next_request;
     if(verbose)
         logMessage(LOG_INSTANCE, strobf("Scheduling next check at {}").c_str(), format_time(this->scheduled_request));
+}
+
+void LicenseHelper::callback_certificate_update(const license::WebCertificate &certificate) {
+	serverInstance->setWebCertRoot(certificate.key, certificate.certificate, certificate.revision);
 }

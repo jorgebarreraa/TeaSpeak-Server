@@ -21,6 +21,7 @@ namespace ts {
             public:
                 static threads::ThreadPool tick_music;
                 static threads::ThreadPool load_music;
+                static void shutdown();
 
                 static void adjustTickPool();
 

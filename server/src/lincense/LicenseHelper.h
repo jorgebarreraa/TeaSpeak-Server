@@ -35,5 +35,6 @@ namespace license {
 
             void do_request(bool /* verbose */);
             void handle_request_failed(bool /* verbose */, const std::string& /* error */);
+            void callback_certificate_update(const license::WebCertificate&);
     };
 }

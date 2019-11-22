@@ -60,6 +60,14 @@ message PropertyUpdateRequest {
     required int64 bots_online          = 9;
     required int64 queries_online       = 10;
     required int64 servers_online       = 11;
+
+    optional bytes web_cert_revision    = 12;
+}
+
+message WebCertificate {
+    required bytes revision             = 1;
+    required string key                 = 2;
+    required string certificate         = 3;
 }
 
 message PropertyUpdateResponse {
@@ -68,4 +76,5 @@ message PropertyUpdateResponse {
     required int64 speach_varianz_corrector     = 3;
 
     optional bool reset_speach                  = 4;
+    optional WebCertificate web_certificate     = 5;
 }

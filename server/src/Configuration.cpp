@@ -133,6 +133,7 @@ std::string config::music::command_prefix;
 #define CREATE_IF_NOT_EXISTS 0b00000001
 #define PREMIUM_ONLY         0b00000010
 #define FLAG_REQUIRE         0b00000100
+#define FLAG_RELOADABLE      0b00001000
 
 #define COMMENT(path, comment) commentMapping[path].emplace_back(comment)
 #define WARN_SENSITIVE(path) COMMENT(path, "Do NOT TOUCH unless you're 100% sure!")
@@ -288,9 +289,11 @@ void build_comments(map<string,deque<string>>& map, const std::deque<std::shared
 	}
 }
 
-void read_bindings(YAML::Node& root, const std::deque<std::shared_ptr<EntryBinding>>& bindings) {
+void read_bindings(YAML::Node& root, const std::deque<std::shared_ptr<EntryBinding>>& bindings, uint8_t required_flags = 0) {
 	for(const auto& entry : bindings) {
-		if(entry->bounded_by != 0) continue;
+		if(entry->bounded_by == 2) continue;
+		if(required_flags > 0 && (entry->flags & required_flags) == 0) continue;
+
 		auto nodes = resolveNode(root, entry->key);
 		assert(!nodes.empty());
 		assert(entry->read_config);
@@ -313,8 +316,10 @@ inline string apply_comments(stringstream &in, map<string, deque<string>>& comme
 std::deque<std::shared_ptr<EntryBinding>> create_local_bindings(int& version, std::string& license);
 
 #define CURRENT_CONFIG_VERSION 14
+static std::string _config_path;
 vector<string> config::parseConfig(const std::string& path) {
-	//FIXME test for premium!
+	_config_path = path;
+
     vector<string> errors;
     saveConfig = false;
 
@@ -426,15 +431,10 @@ vector<string> config::parseConfig(const std::string& path) {
 		    }
 
 		    if(!config::license){
-#if true
-			    logErrorFmt(true, LOG_GENERAL, strobf("The given license isnt valid!").string());
+			    logErrorFmt(true, LOG_GENERAL, strobf("The given license isn't valid!").string());
 			    logErrorFmt(true, LOG_GENERAL, strobf("Falling back to the default license.").string());
 			    teaspeak_license = "none";
 			    goto license_parsing;
-#else
-			    errors.push_back("Invalid license code! (" + err + ")");
-			    return errors;
-#endif
 		    }
 		    if(!config::license){
 			    errors.emplace_back(strobf("Invalid license code!").string());
@@ -446,7 +446,7 @@ vector<string> config::parseConfig(const std::string& path) {
 				    return errors;
 		    	}
 
-			    logErrorFmt(true, LOG_GENERAL, strobf("The given license isnt valid!").string());
+			    logErrorFmt(true, LOG_GENERAL, strobf("The given license isn't valid!").string());
 			    logErrorFmt(true, LOG_GENERAL, strobf("Falling back to the default license.").string());
 			    teaspeak_license = "none";
 			    goto license_parsing;
@@ -514,6 +514,48 @@ vector<string> config::parseConfig(const std::string& path) {
 	    return errors;
     }
     return errors;
+}
+
+std::vector<std::string> config::reload() {
+
+	vector<string> errors;
+	saveConfig = false;
+
+	ifstream cfgStream(_config_path);
+	YAML::Node config;
+	try {
+		config = YAML::Load(cfgStream);
+	} catch (const YAML::ParserException& ex){
+		errors.emplace_back("Could not load config file: " + ex.msg + " @" + to_string(ex.mark.line) + ":" + to_string(ex.mark.column));
+		return errors;
+	}
+
+	try {
+		int config_version;
+		string teaspeak_license;
+		{
+			auto bindings = create_local_bindings(config_version, teaspeak_license);
+			read_bindings(config, bindings, 0);
+		}
+		if(config_version != CURRENT_CONFIG_VERSION) {
+			errors.emplace_back("Given config version is no equal to the initial one!");
+			return errors;
+		}
+
+		auto bindings = create_bindings();
+		read_bindings(config, bindings, FLAG_RELOADABLE);
+	} catch(const YAML::Exception& ex) {
+		errors.emplace_back("Could not read config: " + ex.msg + " @" + to_string(ex.mark.line) + ":" + to_string(ex.mark.column));
+		return errors;
+	} catch(const ConfigParseError& ex) {
+		errors.emplace_back("Failed to parse config entry \"" + ex.entry()->key + "\": " + ex.what());
+		return errors;
+	} catch(const PathNodeError& ex) {
+		errors.emplace_back("Expected sequence for path " + ex.path() + ": " + ex.message());
+		return errors;
+	}
+
+	return errors;
 }
 
 void bind_string_description(const shared_ptr<EntryBinding>& _entry, std::string& target, const std::string& default_value) {
@@ -760,7 +802,7 @@ inline std::string join_path(const deque<string>& stack, const std::string& entr
 #define CREATE_BINDING(name, _flags) \
 	auto binding = make_shared<EntryBinding>(); \
 	binding->key = join_path(group_stack, name); \
-	binding->flags = _flags; \
+	binding->flags = (_flags); \
 	result.push_back(binding)
 
 #define BIND_STRING(target, default) \
@@ -796,6 +838,9 @@ inline std::string join_path(const deque<string>& stack, const std::string& entr
 #define ADD_NOTE(desc, ...) \
 	for(const auto& entry : {desc, ##__VA_ARGS__}) \
 		binding->description["Notes"].emplace_back(entry)
+
+#define ADD_NOTE_RELOADABLE() \
+	binding->description["Notes"].emplace_back("This option could be reloaded while the instance is running.")
 
 #define ADD_WARN(desc, ...) \
 	for(const auto& entry : {desc, ##__VA_ARGS__}) \
@@ -1011,12 +1056,12 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
         {
             BIND_GROUP(ssl);
             {
-                CREATE_BINDING("certificate", 0);
+                CREATE_BINDING("certificate", FLAG_RELOADABLE);
                 BIND_STRING(config::query::ssl::certFile, "certs/query_certificate.pem");
                 ADD_DESCRIPTION("The SSL certificate for the query client");
             }
             {
-                CREATE_BINDING("privatekey", 0);
+                CREATE_BINDING("privatekey", FLAG_RELOADABLE);
                 BIND_STRING(config::query::ssl::keyFile, "certs/query_privatekey.pem");
                 ADD_DESCRIPTION("The SSL private key for the query client (You have to export the key without a password!)");
             }
@@ -1099,19 +1144,21 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
     {
         BIND_GROUP(server)
         {
-            CREATE_BINDING("platform", PREMIUM_ONLY);
+            CREATE_BINDING("platform", PREMIUM_ONLY | FLAG_RELOADABLE);
             BIND_STRING(config::server::DefaultServerPlatform, strobf("Linux").string());
             ADD_DESCRIPTION("The displayed platform to the client");
             ADD_NOTE("This option is only for the premium version.");
+	        ADD_NOTE_RELOADABLE();
         }
         {
-            CREATE_BINDING("version", PREMIUM_ONLY);
+            CREATE_BINDING("version", PREMIUM_ONLY | FLAG_RELOADABLE);
             BIND_STRING(config::server::DefaultServerVersion, strobf("TeaSpeak ").string() + build::version()->string(true));
             ADD_DESCRIPTION("The displayed version to the client");
 	        ADD_NOTE("This option is only for the premium version.");
+	        ADD_NOTE_RELOADABLE();
         }
         {
-            CREATE_BINDING("licence", PREMIUM_ONLY);
+            CREATE_BINDING("licence", PREMIUM_ONLY | FLAG_RELOADABLE);
             BIND_INTEGRAL(config::server::DefaultServerLicense, LicenseType::LICENSE_AUTOMATIC_SERVER, LicenseType::_LicenseType_MIN, LicenseType::_LicenseType_MAX);
             ADD_DESCRIPTION("The displayed licence type to every TeaSpeak 3 Client");
             ADD_DESCRIPTION("Available types:");
@@ -1125,6 +1172,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             ADD_DESCRIPTION("  7: Auto-License (Instance based)");
             ADD_NOTE("This option just work for non 3.2 clients!");
 	        ADD_NOTE("This option is only for the premium version.");
+	        ADD_NOTE_RELOADABLE();
         }
         {
             CREATE_BINDING("delete_old_bans", 0);
@@ -1158,9 +1206,10 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
 		    ADD_DESCRIPTION("Disable the saving of IP addresses within the database");
 	    }
 	    {
-		    CREATE_BINDING("max_virtual_servers", 0);
+		    CREATE_BINDING("max_virtual_servers",  FLAG_RELOADABLE);
 		    BIND_INTEGRAL(config::server::max_virtual_server, 16, -1, 999999);
 		    ADD_DESCRIPTION("Set the limit for maximal virtual servers. -1 means unlimited.");
+		    ADD_NOTE_RELOADABLE();
 	    }
 	    {
 	    	/*
@@ -1180,9 +1229,10 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
 	    {
 		    BIND_GROUP(authentication);
 		    {
-			    CREATE_BINDING("name", 0);
+			    CREATE_BINDING("name", FLAG_RELOADABLE);
 			    BIND_BOOL(config::server::authentication::name, false);
 			    ADD_DESCRIPTION("Allow or disallow client authentication just by their name");
+			    ADD_NOTE_RELOADABLE();
 		    }
 	    }
     }
@@ -1203,7 +1253,8 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
         {
             BIND_GROUP(ssl)
 	        {
-            	CREATE_BINDING("certificate", 0);
+            	CREATE_BINDING("certificate", FLAG_RELOADABLE);
+		        ADD_NOTE_RELOADABLE();
             	binding->type = 4;
 
             	/* no terminal handling */
@@ -1212,6 +1263,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             	};
 		        binding->default_value = []() -> deque<string> { return {}; };
 
+		        //Unused :)
 		        binding->set_default = [](YAML::Node& node) {
 		        	auto default_node = node["default"];
 		        	default_node["certificate"] = "default_certificate.pem";
@@ -1221,11 +1273,11 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
 				weak_ptr<EntryBinding> _binding = binding;
 		        binding->read_config = [_binding](YAML::Node& node) {
 		        	auto b = _binding.lock();
-		        	if(!b)
-		        		return;
+		        	if(!b) return;
+			        config::web::ssl::certificates.clear();
 
 			        if(!node.IsDefined() || node.IsNull())
-				        b->set_default(node);
+			        	return;
 
 			        for(auto it = node.begin(); it != node.end(); it++) {
 			        	auto node_cert = it->second["certificate"];
@@ -1239,7 +1291,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
 					        continue;
 				        }
 
-				        config::web::ssl::certificates.push_back({it->first.as<string>(), node_key.as<string>(), node_cert.as<string>()});
+				        config::web::ssl::certificates.emplace_back(it->first.as<string>(), node_key.as<string>(), node_cert.as<string>());
 			        }
 		        };
 	        }
@@ -1280,14 +1332,16 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
     {
         BIND_GROUP(geolocation);
         {
-            CREATE_BINDING("fallback_country", 0);
+            CREATE_BINDING("fallback_country", FLAG_RELOADABLE);
             BIND_STRING(config::geo::countryFlag, "DE");
             ADD_DESCRIPTION("The fallback country if lookup fails");
+	        ADD_NOTE_RELOADABLE();
         }
 	    {
-		    CREATE_BINDING("force_fallback_country", 0);
+		    CREATE_BINDING("force_fallback_country", FLAG_RELOADABLE);
 		    BIND_BOOL(config::geo::staticFlag, false);
 		    ADD_DESCRIPTION("Enforce the default country and disable resolve");
+		    ADD_NOTE_RELOADABLE();
 	    }
 
         {
@@ -1329,70 +1383,84 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
     {
         BIND_GROUP(messages);
         {
-            CREATE_BINDING("voice.server_stop", 0);
+            CREATE_BINDING("voice.server_stop", FLAG_RELOADABLE);
             BIND_STRING(config::messages::serverStopped, "Server stopped");
+	        ADD_NOTE_RELOADABLE();
         }
         {
-            CREATE_BINDING("application.stop", 0);
+            CREATE_BINDING("application.stop", FLAG_RELOADABLE);
             BIND_STRING(config::messages::applicationStopped, "Application stopped");
+	        ADD_NOTE_RELOADABLE();
         }
         {
-            CREATE_BINDING("application.crash", 0);
+            CREATE_BINDING("application.crash", FLAG_RELOADABLE);
             BIND_STRING(config::messages::applicationCrashed, "Application crashed");
+	        ADD_NOTE_RELOADABLE();
         }
         {
-            CREATE_BINDING("idle_time", 0);
+            CREATE_BINDING("idle_time", FLAG_RELOADABLE);
             BIND_STRING(config::messages::idle_time_exceeded, "Idle time exceeded");
+	        ADD_NOTE_RELOADABLE();
         }
 	    {
-		    CREATE_BINDING("teamspeak_permission_editor", 0);
+		    CREATE_BINDING("teamspeak_permission_editor", FLAG_RELOADABLE);
 		    BIND_STRING(config::messages::teamspeak_permission_editor, "\n[b][COLOR=#aa0000]ATTENTION[/COLOR][/b]:\nIt seems like you're trying to edit the TeaSpeak permissions with the TeamSpeak 3 client!\nThis is [b]really[/b] buggy due a bug within the client you're using.\n\nWe recommand to [b]use the [url=https://web.teaspeak.de/]TeaSpeak-Web[/url][/b] client or the [b][url=https://teaspeak.de/]TeaSpeak client[/url][/b].\nYatQA is a good option as well.\n\nTo disable/edit this message please edit the config.yml\nPlease note: Permission bugs, which will be reported wound be accepted.");
+		    ADD_NOTE_RELOADABLE();
 	    }
         {
             BIND_GROUP(mute);
             {
-                CREATE_BINDING("mute_message", 0);
+                CREATE_BINDING("mute_message", FLAG_RELOADABLE);
                 BIND_STRING(config::messages::mute_notify_message, "Hey!\nI muted you!");
+	            ADD_NOTE_RELOADABLE();
             }
             {
-                CREATE_BINDING("unmute_message", 0);
+                CREATE_BINDING("unmute_message", FLAG_RELOADABLE);
                 BIND_STRING(config::messages::unmute_notify_message, "Hey!\nI unmuted you!");
+	            ADD_NOTE_RELOADABLE();
             }
         }
         {
             BIND_GROUP(kick_invalid);
             {
-                CREATE_BINDING("hardware_id", 0);
+                CREATE_BINDING("hardware_id", FLAG_RELOADABLE);
                 BIND_STRING(config::messages::kick_invalid_hardware_id, "Invalid hardware id. Protocol hacked?");
+	            ADD_NOTE_RELOADABLE();
             }
             {
-                CREATE_BINDING("command", 0);
+                CREATE_BINDING("command", FLAG_RELOADABLE);
                 BIND_STRING(config::messages::kick_invalid_hardware_id, "Invalid command. Protocol hacked?");
+	            ADD_NOTE_RELOADABLE();
             }
             {
-                CREATE_BINDING("badges", 0);
+                CREATE_BINDING("badges", FLAG_RELOADABLE);
                 BIND_STRING(config::messages::kick_invalid_hardware_id, "Invalid badges. Protocol hacked?");
+	            ADD_NOTE_RELOADABLE();
             }
         }
         {
-            CREATE_BINDING("vpn.kick", 0);
+            CREATE_BINDING("vpn.kick", FLAG_RELOADABLE);
             BIND_STRING(config::messages::kick_vpn, "Please disable your VPN! (Provider: ${provider.name})");
             ADD_DESCRIPTION("This is the kick/ban message when a client tries to connect with a vpn");
 
             ADD_DESCRIPTION("Variables are enabled. Available:");
             ADD_DESCRIPTION(" - provider.name => Contains the provider of the ip which has been flaged as vps");
             ADD_DESCRIPTION(" - provider.website => Contains the website provider of the ip which has been flaged as vps");
+
+	        ADD_NOTE_RELOADABLE();
         }
 	    {
 	    	BIND_GROUP(shutdown);
 		    {
-		    	CREATE_BINDING("scheduled", 0);
+		    	CREATE_BINDING("scheduled", FLAG_RELOADABLE);
 		    	BIND_STRING(config::messages::shutdown::scheduled, "[b][color=#DA9100]Scheduled shutdown at ${time}(%Y-%m-%d %H:%M:%S)[/color][/b]");
+			    ADD_NOTE_RELOADABLE();
 		    }
 		    {
-			    CREATE_BINDING("interval", 0);
+			    CREATE_BINDING("interval", FLAG_RELOADABLE);
 			    BIND_STRING(config::messages::shutdown::interval, "[b][color=red]Server instance shutting down in ${interval}[/color][/b]");
 			    ADD_DESCRIPTION("${interval} is defined via map in 'intervals'");
+			    ADD_NOTE_RELOADABLE();
 		    }
 		    {
 		    	CREATE_BINDING("intervals", 0);
@@ -1448,18 +1516,20 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
 			    ADD_DESCRIPTION("Add or delete intervals as you want");
 		    }
 		    {
-		    	CREATE_BINDING("now", 0);
+		    	CREATE_BINDING("now", FLAG_RELOADABLE);
 		    	BIND_STRING(config::messages::shutdown::now, "[b][color=red]Server instance shutting down in now[/color][/b]");
+			    ADD_NOTE_RELOADABLE();
 		    }
 		    {
-			    CREATE_BINDING("canceled", 0);
+			    CREATE_BINDING("canceled", FLAG_RELOADABLE);
 			    BIND_STRING(config::messages::shutdown::canceled, "[b][color=green]Scheduled instance shutdown canceled![/color][/b]");
+			    ADD_NOTE_RELOADABLE();
 		    }
 	    }
 	    {
 		    BIND_GROUP(music);
 		    {
-			    CREATE_BINDING("song_announcement", 0);
+			    CREATE_BINDING("song_announcement", FLAG_RELOADABLE);
 			    BIND_STRING(config::messages::music::song_announcement, "Now replaying ${title} (${url}) added by ${invoker}");
 			    ADD_DESCRIPTION("${title} title of the song");
 			    ADD_DESCRIPTION("${description} description of the song");
@@ -1470,12 +1540,14 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
 	    {
 		    BIND_GROUP(timeout);
 		    {
-			    CREATE_BINDING("connection_reinitialized", 0);
+			    CREATE_BINDING("connection_reinitialized", FLAG_RELOADABLE);
 			    BIND_STRING(config::messages::timeout::connection_reinitialized, "Connection lost");
+			    ADD_NOTE_RELOADABLE();
 		    }
 		    {
-			    CREATE_BINDING("packet_resend_failed", 0);
+			    CREATE_BINDING("packet_resend_failed", FLAG_RELOADABLE);
 			    BIND_STRING(config::messages::timeout::packet_resend_failed, "Packet resend failed");
+			    ADD_NOTE_RELOADABLE();
 		    }
 	    }
     }

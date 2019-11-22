@@ -26,6 +26,11 @@ void MusicBotManager::adjustTickPool() {
         tick_music.setThreads(min(config::threads::music::execute_limit, bots * config::threads::music::execute_per_bot));
 }
 
+void MusicBotManager::shutdown() {
+	tick_music.shutdown();
+	load_music.shutdown();
+}
+
 MusicBotManager::MusicBotManager(const shared_ptr<server::TSServer>& server) : handle(server) { }
 
 MusicBotManager::~MusicBotManager() { }

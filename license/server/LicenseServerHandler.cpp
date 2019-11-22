@@ -1,5 +1,6 @@
 #include <misc/endianness.h>
 #include <misc/base64.h>
+#include <misc/hex.h>
 #include <log/LogUtils.h>
 #include <LicenseManager.pb.h>
 #include <shared/License.h>
@@ -224,7 +225,7 @@ bool LicenseServer::handlePacketPropertyUpdate(shared_ptr<ConnectedClient> &clie
 	if(client->invalid_license) {
 		ts::proto::license::PropertyUpdateResponse response;
 		response.set_accepted(true);
-		response.set_reset_speach(0);
+		response.set_reset_speach(false);
 		response.set_speach_total_remote(0);
 		response.set_speach_varianz_corrector(0);
 		client->sendPacket(protocol::packet{protocol::PACKET_SERVER_PROPERTY_ADJUSTMENT, response});
@@ -247,18 +248,34 @@ bool LicenseServer::handlePacketPropertyUpdate(shared_ptr<ConnectedClient> &clie
 	logMessage("[CLIENT][" + client->address() + "]   Bots online        : " + to_string(pkt.bots_online()));
 	logMessage("[CLIENT][" + client->address() + "]   Servers            : " + to_string(pkt.servers_online()));
 	this->manager->logStatistic(client->key, client->unique_identifier, client->address(), pkt);
-	//TODO test stuff!
+	//TODO test stuff if its possible!
+
+	ts::proto::license::WebCertificate* web_certificate{nullptr};
+	if(pkt.has_web_cert_revision()) {
+		logMessage("[CLIENT][" + client->address() + "]   -------------------------------");
+		logMessage("[CLIENT][" + client->address() + "]   Web cert revision : " + hex::hex(pkt.web_cert_revision()));
+
+		auto cert = this->web_certificate;
+		if(cert && cert->revision != pkt.web_cert_revision()) {
+			web_certificate = new ts::proto::license::WebCertificate{};
+			web_certificate->set_key(cert->key);
+			web_certificate->set_certificate(cert->certificate);
+			web_certificate->set_revision(cert->revision);
+		}
+	}
 
 	ts::proto::license::PropertyUpdateResponse response;
 	response.set_accepted(true);
     response.set_reset_speach(pkt.speach_total() < 0);
 	response.set_speach_total_remote(pkt.speach_total());
 	response.set_speach_varianz_corrector(0);
+	response.set_allocated_web_certificate(web_certificate);
 	client->sendPacket(protocol::packet{protocol::PACKET_SERVER_PROPERTY_ADJUSTMENT, response});
 	this->disconnectClient(client, "finished");
 
 	if(this->statistics)
 		this->statistics->reset_cache_general();
+
 	if(this->web_statistics)
 		this->web_statistics->async_broadcast_notify_general_update();
 	return true;

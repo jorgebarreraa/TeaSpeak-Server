@@ -77,7 +77,9 @@ namespace terminal {
             else if(cmd.lcommand == "memflush")
                 handleCommandMemFlush(cmd);
             else if(cmd.lcommand == "statsreset")
-	            handleStatsReset(cmd);
+	            handleCommandStatsReset(cmd);
+            else if(cmd.lcommand == "reload")
+	            handleCommandReload(cmd);
             else logError("Missing command " + cmd.command + "/" + cmd.line);
         }
 
@@ -100,6 +102,7 @@ namespace terminal {
         bool handleCommandHelp(TerminalCommand& args){
             logMessage("§aAvariable commands:");
             logMessage("  §7- §eend §7| §eshutdown");
+	        logMessage("  §7- §ereload config");
             logMessage("  §7- §echat");
             logMessage("  §7- §einfo");
             logMessage("  §7- §epermgrant");
@@ -455,7 +458,7 @@ namespace terminal {
 	    }
 
 
-	    extern bool handleStatsReset(TerminalCommand& cmd) {
+	    extern bool handleCommandStatsReset(TerminalCommand& cmd) {
         	serverInstance->properties()[property::SERVERINSTANCE_MONTHLY_TIMESTAMP] = 0;
 		    logMessage("Monthly statistics will be reset");
         	return true;
@@ -491,6 +494,29 @@ namespace terminal {
 
 		        index++;
         	}
+        	return true;
+        }
+
+
+	    bool handleCommandReload(TerminalCommand& cmd) {
+        	if(cmd.larguments.size() < 1 || cmd.larguments[0] != "config") {
+        		logMessage("Invalid target. Available: config");
+        		return true;
+        	}
+
+        	vector<string> error;
+        	if(!serverInstance->reloadConfig(error, true)) {
+        		logError("Failed to reload instance ({}):", error.size());
+        		for(auto& msg : error)
+        			logError(" - {}", msg);
+        	} else if(!error.empty()) {
+        		logMessage("Reloaded successfully. Messages:");
+		        for(auto& msg : error)
+			        logMessage(" - {}", msg);
+        	} else {
+		        logMessage("Reloaded successfully.");
+        	}
+
         	return true;
         }
     }

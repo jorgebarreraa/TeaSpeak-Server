@@ -40,31 +40,50 @@ add_executable(TeaLicenseServer ${LICENCE_SOURCE_FILES} ${PROTO_SRCS} ${PROTO_HD
 		server/WebAPI.cpp
 		server/StatisticManager.cpp
 		server/UserManager.cpp
+		MySQLLibSSLFix.c
 )
 
 target_link_libraries(TeaLicenseServer
-		TeaSpeak            #Static
-		${LIBRARY_PATH_DATA_PIPES}
-		${LIBRARY_PATH_TERMINAL}   #Static
 		${LIBRARY_PATH_THREAD_POOL}    #Static
-		${PROJECT_SOURCE_DIR}/../../libraries/event/build/lib/libevent.a
-		${PROJECT_SOURCE_DIR}/../../libraries/event/build/lib/libevent_pthreads.a
-		pthread
-		${LIBRARY_PATH_BORINGSSL_SSL}
-		${LIBRARY_PATH_BORINGSSL_CRYPTO}
+		TeaSpeak            #Static
+		TeaLicenseHelper    #Static
+		${LIBRARY_PATH_TERMINAL}   #Static
 		${LIBRARY_PATH_VARIBALES}
+		${LIBRARY_PATH_YAML}
+		pthread
+		stdc++fs
+		${LIBEVENT_PATH}/libevent.a
+		${LIBEVENT_PATH}/libevent_pthreads.a
+		${LIBRARY_PATH_OPUS}
+		${LIBRARY_PATH_JSON}
+		${LIBRARY_PATH_PROTOBUF}
+
+		#We're forsed to use boringssl caused by the fact that boringssl is already within webrtc!
+
+		#Require a so
+		sqlite3
+
 		${LIBRARY_PATH_BREAKPAD}
 		${LIBRARY_PATH_PROTOBUF}
 
-		${LIBRARY_TOM_MATH}
+		#${LIBWEBRTC_LIBRARIES} #ATTENTIAN! WebRTC does not work with crypto! (Already contains a crypto version)
 		${LIBRARY_TOM_CRYPT}
+		${LIBRARY_TOM_MATH}
 
-		${LIBRARY_PATH_BREAKPAD}
-		${TOM_LIBRARIES}
-		${LIBRARY_PATH_JDBC}
-		jsoncpp.a
-		stdc++fs.a
+		mysqlclient.a
+
+		${LIBRARY_PATH_ED255}
+
+		${LIBRARY_PATH_DATA_PIPES}
+		${LIBRARY_PATH_NICE}
+		${LIBRARY_PATH_GLIBC}
+
+		${LIBRARY_PATH_BORINGSSL_SSL}
+		${LIBRARY_PATH_BORINGSSL_CRYPTO}
+		dl
+		z
 )
+include_directories(${LIBRARY_PATH}/boringssl/include/)
 
 #The test license client
 add_executable(TeaLicenseClient

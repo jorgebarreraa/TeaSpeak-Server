@@ -190,10 +190,18 @@ void LicenceRequest::handleConnected() {
 }
 
 void LicenceRequest::handleMessage(const std::string& message) {
-    if(message.length() < sizeof(protocol::packet::header)) LICENSE_FERR(this, ConnectionException, "Invalid packet size");
+	this->buffer += message;
+    if(this->buffer.length() < sizeof(protocol::packet::header))
+    	return;
+
     protocol::packet packet{protocol::PACKET_DISCONNECT, ""};
-    memcpy(&packet.header, message.data(), sizeof(protocol::packet::header));
-    packet.data = message.substr(sizeof(protocol::packet::header));
+    memcpy(&packet.header,  this->buffer.data(), sizeof(protocol::packet::header));
+    if(packet.header.length <= this->buffer.length() - sizeof(protocol::packet::header)) {
+	    packet.data = this->buffer.substr(sizeof(protocol::packet::header), packet.header.length);
+	    this->buffer = this->buffer.substr(sizeof(protocol::packet::header) + packet.header.length);
+    } else {
+    	return;
+    }
 
     if(!this->cryptKey.empty()) {
         xorBuffer((char*) packet.data.data(), packet.data.length(), this->cryptKey.data(), this->cryptKey.length());
@@ -209,6 +217,9 @@ void LicenceRequest::handleMessage(const std::string& message) {
         this->handlePacketInfoAdjustment(packet.data);
     } else
 		LICENSE_FERR(this, ConnectionException, "Invalid packet id (" + to_string(packet.header.packetId) + ")");
+
+	if(!this->buffer.empty() && this->state != protocol::DISCONNECTING && this->state != protocol::UNCONNECTED)
+		this->handleMessage("");
 }
 
 void LicenceRequest::disconnect(const std::string& message) {

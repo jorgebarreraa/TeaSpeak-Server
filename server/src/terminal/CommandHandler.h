@@ -33,6 +33,8 @@ namespace terminal {
 
         extern bool handleCommandPasswd(TerminalCommand&);
 
-        extern bool handleStatsReset(TerminalCommand&);
+        extern bool handleCommandStatsReset(TerminalCommand&);
+
+	    extern bool handleCommandReload(TerminalCommand&);
     }
 }

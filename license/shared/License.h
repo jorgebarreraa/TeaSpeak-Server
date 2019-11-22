@@ -393,8 +393,8 @@ namespace license {
 
 		struct packet {
 			struct {
-				PacketType packetId;
-				mutable uint16_t length;
+				PacketType packetId{0};
+				mutable uint16_t length{0};
 			} header;
 			std::string data;
 

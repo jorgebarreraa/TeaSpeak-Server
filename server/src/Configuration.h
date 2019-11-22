@@ -31,6 +31,7 @@ namespace ts {
         };
 
         extern std::vector<std::string> parseConfig(const std::string& /* path */);
+	    extern std::vector<std::string> reload();
         extern std::deque<std::shared_ptr<EntryBinding>> create_bindings();
 
         namespace database {

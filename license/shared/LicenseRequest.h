@@ -60,8 +60,10 @@ namespace license {
 	};
 
 	struct LicenseRequestData {
-		std::shared_ptr<License> license = nullptr;
-        std::shared_ptr<ServerInfo> info = nullptr;
+		std::shared_ptr<License> license{nullptr};
+        std::shared_ptr<ServerInfo> info{nullptr};
+
+        std::string web_certificate_revision{};
 
 		int64_t speach_total = 0;
 		int64_t speach_dead = 0;
@@ -73,6 +75,12 @@ namespace license {
 		int64_t bots_online = 0;
 		int64_t queries_online = 0;
 		int64_t servers_online = 0;
+	};
+
+	struct WebCertificate {
+		std::string revision;
+		std::string key;
+		std::string certificate;
 	};
 
     class LicenceRequest {
@@ -88,6 +96,7 @@ namespace license {
 
             void sendPacket(const protocol::packet&);
 
+            std::function<void(const WebCertificate&)> callback_update_certificate{nullptr};
             bool verbose = true;
         private:
             std::shared_ptr<LicenseRequestData> data;
@@ -99,6 +108,8 @@ namespace license {
             protocol::RequestState state = protocol::UNCONNECTED;
 
             sockaddr_in remote_address;
+
+		    std::string buffer{};
 
             int file_descriptor = 0;
             std::thread event_dispatch;

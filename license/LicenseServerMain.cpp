@@ -1,18 +1,16 @@
 #include <iostream>
-#include <shared/License.h>
+#include <openssl/bio.h>
 #include <server/LicenseServer.h>
 #include <log/LogUtils.h>
 #include <CXXTerminal/Terminal.h>
 #include <sql/mysql/MySQL.h>
-#include <pipes/misc/http.h>
 #include "server/WebAPI.h"
 #include "server/StatisticManager.h"
 #include <event2/thread.h>
 #include "server/UserManager.h"
 
-#include <misc/base64.h>
 #include <misc/digest.h>
-#include <fstream>
+#include <misc/hex.h>
 
 using namespace std;
 using namespace std::chrono;
@@ -43,6 +41,59 @@ shared_ptr<license::web::WebStatistics> web_server;
 shared_ptr<LicenseServer> license_server;
 shared_ptr<UserManager> user_manager;
 
+inline std::shared_ptr<WebCertificate> load_web_certificate() {
+	std::string certificate_file{"web_certificate.txt"}, certificate{};
+	std::string key_file{"web_key.txt"}, key{};
+	std::string error{};
+
+	auto context = ssl_manager->initializeContext("web_shared_cert", key_file, certificate_file, error);
+	if(!context) {
+		logError(0, "Failed to load web certificated: {}", error);
+		return nullptr;
+	}
+
+
+	std::shared_ptr<BIO> bio{nullptr};
+	const uint8_t* mem_ptr{nullptr};
+	size_t length{0};
+
+	{
+		bio = shared_ptr<BIO>(BIO_new(BIO_s_mem()), ::BIO_free);
+		if(PEM_write_bio_PrivateKey(&*bio, &*context->privateKey, nullptr, nullptr, 0, nullptr, nullptr) != 1) {
+			logError(0, "Failed to export certificate");
+			return nullptr;
+		}
+
+		if(!BIO_mem_contents(&*bio, &mem_ptr, &length)) {
+			logError(0, "Failed to receive memptr to private key");
+			return nullptr;
+		}
+		key.resize(length);
+		memcpy(key.data(), mem_ptr, length);
+	}
+
+	{
+		bio = shared_ptr<BIO>(BIO_new(BIO_s_mem()), ::BIO_free);
+		if(PEM_write_bio_X509(&*bio, &*context->certificate) != 1) {
+			logError(0, "Failed to export certificate");
+			return nullptr;
+		}
+		if(!BIO_mem_contents(&*bio, &mem_ptr, &length)) {
+			logError(0, "Failed to receive memptr to certificate");
+			return nullptr;
+		}
+		certificate.resize(length);
+		memcpy(certificate.data(), mem_ptr, length);
+	}
+
+	auto response = std::make_shared<WebCertificate>();
+	response->key = key;
+	response->certificate = certificate;
+	response->revision = digest::sha512(response->key + response->certificate);
+	logMessage(0, "Web certificate revision: {}", hex::hex(response->revision));
+	return response;
+}
+
 int main(int argc, char** argv) {
     if(argc < 2) {
         cerr << "Invalid arguments! Need MySQL connection" << endl;
@@ -50,7 +101,6 @@ int main(int argc, char** argv) {
     }
 
 	evthread_use_pthreads();
-    http::decode_url("xxx");
     srand(system_clock::now().time_since_epoch().count());
     terminal::install();
     if(!terminal::active()){ cerr << "could not setup terminal!" << endl; return -1; }
@@ -213,6 +263,7 @@ int main(int argc, char** argv) {
 		listen_addr.sin_port = htons(27786);
 
 		license_server = make_shared<LicenseServer>(listen_addr, license_manager, statistic_manager, web_server, user_manager);
+		license_server->web_certificate = load_web_certificate();
 		license_server->startServer();
 	}
 

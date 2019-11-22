@@ -58,6 +58,12 @@ namespace license {
 		    inline std::string address() { return inet_ntoa(network.remoteAddr.sin_addr); }
     };
 
+    struct WebCertificate {
+    	std::string revision;
+    	std::string key;
+    	std::string certificate;
+    };
+
     class LicenseServer {
         public:
             explicit LicenseServer(const sockaddr_in&, const std::shared_ptr<server::LicenseManager>&, const std::shared_ptr<stats::StatisticManager>& /* stats */, const std::shared_ptr<web::WebStatistics>& /* web stats */, const std::shared_ptr<UserManager>& /* user manager */);
@@ -75,6 +81,8 @@ namespace license {
 				std::lock_guard lock(this->lock);
 				return currentClients;
 			}
+
+			std::shared_ptr<WebCertificate> web_certificate{nullptr};
         private:
             void unregisterClient(const std::shared_ptr<ConnectedClient>&);
 		    void cleanup_clients();

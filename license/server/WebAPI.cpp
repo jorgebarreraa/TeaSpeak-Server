@@ -382,9 +382,6 @@ inline pipes::buffer json_dump(const Json::Value& value) {
 	return pipes::buffer((void*) json.c_str(), json.length());
 }
 
-Json::Value::Value(long value) : Value(to_string(value)) {}
-Json::Value::Value(unsigned long value) : Value(to_string(value)) {}
-
 bool WebStatistics::handle_message(const std::shared_ptr<license::web::WebStatistics::Client> &client, const pipes::WSMessage &raw_message) {
 	if(this->update_flood(client, 10)) {
 		static pipes::buffer _response;
