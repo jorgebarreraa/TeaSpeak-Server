@@ -65,7 +65,7 @@ int collectData(deque<shared_ptr<ClientDatabaseInfo>>* list, int length, char** 
         else if(strcmp(columns[index], "lastName") == 0)
             entry->lastName = values[index];
         else if(strcmp(columns[index], "serverId") == 0);
-        else logError("Invalid db key for manager data. Key: " + string(columns[index]));
+        else logError(LOG_GENERAL, "Invalid db key for manager data. Key: {}", columns[index]);
 
     list->push_back(entry);
     return 0;
@@ -82,7 +82,7 @@ std::deque<std::shared_ptr<ClientDatabaseInfo>> DatabaseHelper::queryDatabaseInf
         for(auto elm : list)
             query += " `cldbid` = " + to_string(elm) + " OR";
         query = query.substr(0, query.length() - 3) + ")";
-        logTrace("[SQL] queryDatabseInfo(...) -> " + query);
+        logTrace(server ? server->getServerId() : 0, "[SQL] queryDatabseInfo(...) -> {}", query);
         auto state = sql::command(this->sql, query, variable{":serverId", server ? server->getServerId() : 0}).query(std::function<decltype(collectData)>(collectData), &result);
         auto pf = LOG_SQL_CMD;
         pf(state);
@@ -112,7 +112,7 @@ std::deque<std::shared_ptr<ClientDatabaseInfo>> DatabaseHelper::queryDatabaseInf
         for(const auto &elm : list)
             query += " `clientUid` = '" + elm + "' OR";
         query = query.substr(0, query.length() - 3) + ")";
-	    logTrace("[SQL] queryDatabseInfoByUid(...) -> " + query);
+	    logTrace(server ? server->getServerId() : 0, "[SQL] queryDatabseInfoByUid(...) -> {}", query);
         auto state = sql::command(this->sql, query, variable{":serverId", server ? server->getServerId() : 0}).query(function<decltype(collectData)>(collectData), &result);
         auto pf = LOG_SQL_CMD;
         pf(state);

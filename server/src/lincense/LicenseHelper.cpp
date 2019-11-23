@@ -65,13 +65,13 @@ void LicenseHelper::tick() {
                     }
                     if(!response->license_valid || !response->properties_valid){
                         if(!response->license_valid) {
-                            if(config::license->isPremium()) logCritical(strobf("Could not validate license.").c_str());
-                            else logCritical(strobf("Your server has been shutdown remotely!").c_str());
+                            if(config::license->isPremium()) logCritical(LOG_INSTANCE, strobf("Could not validate license.").c_str());
+                            else logCritical(LOG_INSTANCE, strobf("Your server has been shutdown remotely!").c_str());
                         } else if(!response->properties_valid) {
-                            logCritical(strobf("Property adjustment failed!").c_str());
+                            logCritical(LOG_INSTANCE, strobf("Property adjustment failed!").c_str());
                         } else
-                            logCritical(strobf("Your license expired!").c_str());
-                        logCritical(strobf("Stopping application!").c_str());
+                            logCritical(LOG_INSTANCE, strobf("Your license expired!").c_str());
+                        logCritical(LOG_INSTANCE, strobf("Stopping application!").c_str());
                         ts::server::shutdownInstance();
                         return;
                     } else {
@@ -138,11 +138,11 @@ void LicenseHelper::do_request(bool verbose) {
 #else
         auto license_host = gethostbyname(strobf("license.teaspeak.de").c_str());
         if(!license_host){
-            if(verbose) logError(strobf("Could not valid license! (1)").c_str());
+            if(verbose) logError(LOG_INSTANCE, strobf("Could not valid license! (1)").c_str());
             return;
         }
         if(!license_host->h_addr){
-            if(verbose) logError(strobf("Could not valid license! (2)").c_str());
+            if(verbose) logError(LOG_INSTANCE, strobf("Could not valid license! (2)").c_str());
             return;
         }
         server_addr.sin_addr.s_addr = ((in_addr*) license_host->h_addr)->s_addr;
@@ -150,9 +150,9 @@ void LicenseHelper::do_request(bool verbose) {
         int first = server_addr.sin_addr.s_addr >> 24;
         if(first == 0 || first == 127 || first == 255) {
             if(config::license->isPremium()) {
-                logError(strobf("You tried to nullroot 'license.teaspeak.de'!").c_str());
-                logCritical(strobf("Could not validate license!").c_str());
-                logCritical(strobf("Stopping server!").c_str());
+                logError(LOG_INSTANCE, strobf("You tried to nullroot 'license.teaspeak.de'!").c_str());
+                logCritical(LOG_INSTANCE, strobf("Could not validate license!").c_str());
+                logCritical(LOG_INSTANCE, strobf("Stopping server!").c_str());
                 ts::server::shutdownInstance();
                 return;
             }

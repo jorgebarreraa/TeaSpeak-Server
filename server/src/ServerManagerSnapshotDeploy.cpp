@@ -657,7 +657,7 @@ std::shared_ptr<TSServer> ServerManager::createServerFromSnapshot(shared_ptr<TSS
 		}
 	}
 
-	debugMessage("Wait for success!");
+	debugMessage(serverId, "Wait for success!");
 
 	for(const auto& future : futures) {
 		auto result = future.second.waitAndGet({-1, "timeout"}, chrono::system_clock::now() + chrono::seconds(5));

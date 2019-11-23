@@ -12,7 +12,7 @@ using namespace std::chrono;
 using namespace ts;
 using namespace license;
 
-#define DEBUG_LICENSE_CLIENT
+//#define DEBUG_LICENSE_CLIENT
 #define CERR(message) LICENSE_FERR(this, CouldNotConnectException, message)
 
 
@@ -91,7 +91,7 @@ void LicenceRequest::handleEventWrite(int fd, short event, void* ptrClient) {
 void LicenceRequest::sendPacket(const protocol::packet& packet) {
 	if(this->state == protocol::UNCONNECTED || this->state == protocol::DISCONNECTING) {
 		if(this->verbose)
-			logError("Tried to send a packet to an unconnected remote!");
+			logError(LOG_GENERAL, "Tried to send a packet to an unconnected remote!");
 		return;
 	}
     packet.prepare();
@@ -243,7 +243,7 @@ void LicenceRequest::closeConnection() {
 
 #ifdef DEBUG_LICENSE_CLIENT
 	        if(this->verbose) {
-		        debugMessage("Running close in a new thread");
+		        debugMessage(LOG_GENERAL,"Running close in a new thread");
 		        this->closeThread->name("License request close");
 	        }
 #endif

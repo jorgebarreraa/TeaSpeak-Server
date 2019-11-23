@@ -248,7 +248,7 @@ bool VoiceServer::unregisterConnection(std::shared_ptr<VoiceClient> connection) 
     auto found = std::find(this->activeConnections.begin(), this->activeConnections.end(), connection);
     if(found != activeConnections.end())
         this->activeConnections.erase(found);
-    else logError("unregisterConnection(...) -> could not find client");
+    else logError(LOG_GENERAL, "unregisterConnection(...) -> could not find client");
     return true;
 }
 

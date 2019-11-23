@@ -218,7 +218,7 @@ inline std::shared_ptr<TreeView::LinkedTreeEntry> buildChannelTree(ServerId serv
         if(channel->channelOrder() != 0) {
 			if(channel->channelOrder() == channel->channelId()) {
                 brokenTree = true;
-				logError("Channel order refers to itself! (Resetting)");
+				logError(serverId, "Channel order refers to itself! (Resetting)");
                 channel->properties()[property::CHANNEL_ORDER] = 0;
 				continue;
 			}
@@ -475,7 +475,7 @@ void ServerChannelTree::loadChannelsFromDatabase() {
 		return;
 	}
 
-	logMessage(this->getServerId(), lstream << "Got " << this->tmpChannelList.size() << " saved channels" << endl);
+	logMessage(this->getServerId(), "Loaded {} saved channels. Assembling...", this->tmpChannelList.size());
 	this->initializeTempParents();
 	this->buildChannelTreeFromTemp();
 	this->validateChannelNames();

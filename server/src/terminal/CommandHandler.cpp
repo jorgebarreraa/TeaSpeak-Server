@@ -40,7 +40,6 @@ namespace terminal {
             do {
                 size_t next = str.find(' ', index);
                 auto elm = str.substr(index, next - index);
-                debugMessage("Having message part: " + elm + " - " + to_string(index));
 
                 if(index == 0){
                     cmd.command = elm;
@@ -194,7 +193,7 @@ namespace terminal {
                 logError("Invalid mode/serverId");
                 return false;
             }
-            debugMessage("Chat message mode " + to_string(mode));
+            debugMessage(LOG_GENERAL,"Chat message mode " + to_string(mode));
 
             std::string message;
             int index = 3;

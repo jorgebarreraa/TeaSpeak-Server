@@ -239,7 +239,7 @@ int MusicBotManager::sqlCreateMusicBot(int length, std::string* values, std::str
     }
 
 	handle->groups->enableCache(musicBot->getClientDatabaseId());
-    if(musicBot->getClientDatabaseId() != botId) logCritical("Invalid music bot id mapping!");
+    if(musicBot->getClientDatabaseId() != botId) logCritical(handle->getServerId(),"Invalid music bot id mapping!");
 
     {
         auto playlist = this->find_playlist(musicBot->properties()[property::CLIENT_PLAYLIST_ID]);

@@ -62,10 +62,10 @@ bool ServerManager::initialize(bool autostart) {
     this->execute_loop->initialize(1);
 
     this->state = State::STARTING;
-    logMessage("Generating server puzzles...");
+    logMessage(LOG_INSTANCE, "Generating server puzzles...");
     auto start = system_clock::now();
     this->puzzles->precomputePuzzles(config::voice::DefaultPuzzlePrecomputeSize);
-    logMessage("Puzzles generated! Time required: " + to_string(duration_cast<milliseconds>(system_clock::now() - start).count()) + "ms");
+    logMessage(LOG_INSTANCE, "Puzzles generated! Time required: " + to_string(duration_cast<milliseconds>(system_clock::now() - start).count()) + "ms");
 
     size_t serverCount = 0;
     sql::command(this->handle->getSql(), "SELECT COUNT(`serverId`) FROM `servers`").query([](size_t& ptr, int, char** v, char**) { ptr = stoll(v[0]); return 0; }, serverCount);
@@ -139,7 +139,7 @@ bool ServerManager::initialize(bool autostart) {
                 if(!server->start(msg))
                     logError(server->getServerId(), "Failed to start server.\n   Message: " + msg);
             } catch (const std::exception& ex) {
-                logError(string() + "Could not start server! Got an active exception. Message " + ex.what());
+                logError(server->getServerId(), "Could not start server! Got an active exception. Message {}", ex.what());
             }
         }
         if(id > 0)
@@ -400,9 +400,9 @@ void ServerManager::executeAutostart() {
             string msg;
             try {
                 if(!server->start(msg))
-                    logError(server->getServerId(), "Failed to start server.\n   Message: " + msg);
+                    logError(server->getServerId(), "Failed to start server.\n   Message:{}", msg);
             } catch (const std::exception& ex) {
-                logError(string() + "Could not start server! Got an active exception. Message " + ex.what());
+                logError(server->getServerId(), "Could not start server! Got an active exception. Message {}", ex.what());
             }
         }
     }

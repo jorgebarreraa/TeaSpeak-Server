@@ -493,7 +493,7 @@ void TSServer::stop(const std::string& reason) {
         } else if(cl->getType() == CLIENT_INTERNAL) {
 
         } else {
-            logError("Got manager with unknown type: " + to_string(cl->getType()));
+            logError(this->serverId, "Got client with unknown type: " + to_string(cl->getType()));
         }
     }
     this->musicManager->disconnectBots();

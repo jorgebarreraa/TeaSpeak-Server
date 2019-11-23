@@ -27,7 +27,7 @@ void InternalClient::sendCommand(const ts::Command &command, bool low) {
 }
 
 bool InternalClient::closeConnection(const std::chrono::system_clock::time_point& timeout) {
-    logError("Internal manager is force to disconnect?");
+    logError(this->getServerId(), "Internal client is force to disconnect?");
 
     if(this->server)
         this->server->unregisterInternalClient(static_pointer_cast<InternalClient>(_this.lock()));

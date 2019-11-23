@@ -220,8 +220,12 @@ bool DataClient::permissionGranted(PermissionTestType test, permission::Permissi
 		auto client = dynamic_cast<ConnectedClient*>(this);
 		if(client)
 			serverId = client->getServerId();
-		debugMessage(serverId, lstream << "[Permission] Value test result for test type " << test << ".");
-		debugMessage(serverId, lstream << "[Permission]    Permission: " << permission::resolvePermissionData(type)->name << " Required value: " << required << " Gained value: " << value << " Force required: " << force_granted << " Channel: " << (target ? target->name() : "none") << " Result: " << result);
+		debugMessage(serverId, "[Permission] Value test result for test type {}.", test);
+		debugMessage(serverId,
+				"[Permission]    Permission: {} Required value: {} Gained value: {} Force required: {} Channel: {} Result: {}",
+				permission::resolvePermissionData(type)->name,
+				required, value, force_granted, (target ? target->name() : "none"), result
+		);
 	};
 #endif
     return result;
@@ -237,8 +241,12 @@ bool DataClient::permissionGrantGranted(PermissionTestType test, permission::Per
 		auto client = dynamic_cast<ConnectedClient*>(this);
 		if(client)
 			serverId = client->getServerId();
-		debugMessage(serverId, lstream << "[Permission] Grant test result for test type " << test << ".");
-		debugMessage(serverId, lstream << "[Permission]    Permission: " << permission::resolvePermissionData(type)->name << " Required value: " << required << " Gained value: " << value << " Force required: " << force_granted << " Channel: " << (target ? target->name() : "none") << " Result: " << result);
+		debugMessage(serverId, "[Permission] Grant test result for test type {}.", test);
+		debugMessage(serverId,
+		             "[Permission]    Permission: {} Required value: {} Gained value: {} Force required: {} Channel: {} Result: {}",
+		             permission::resolvePermissionData(type)->name,
+		             required, value, force_granted, (target ? target->name() : "none"), result
+		);
 	};
 #endif
 	return result;

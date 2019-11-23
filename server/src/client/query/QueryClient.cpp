@@ -124,7 +124,7 @@ void QueryClient::writeMessage(const std::string& message) {
 
 	if(this->connectionType == ConnectionType::PLAIN) this->writeRawMessage(message);
 	else if(this->connectionType == ConnectionType::SSL_ENCRIPTED) this->ssl_handler.send(pipes::buffer_view{(void*) message.data(), message.length()});
-	else logCritical("Invalid query connection type!");
+	else logCritical(LOG_GENERAL, "Invalid query connection type to write to!");
 }
 
 

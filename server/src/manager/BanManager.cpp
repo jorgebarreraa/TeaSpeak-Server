@@ -18,7 +18,7 @@ bool BanManager::loadBans() {
 	this->current_ban_index.store(0);
     try {
 	    if(config::server::delete_old_bans) {
-		    debugMessage("Deleting old bans");
+		    debugMessage(LOG_INSTANCE, "Deleting old bans");
 		    LOG_SQL_CMD(sql::command(this->sql, "DELETE FROM `bannedClients` WHERE `until` < :now AND `until` > 0", variable{":now", duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count()}).execute());
 	    }
 	    LOG_SQL_CMD(sql::command(this->sql, "SELECT `banId` FROM `bannedClients` ORDER BY `banId` DESC LIMIT 1").query([](atomic<BanId>& counter, int, string* values, string*) {

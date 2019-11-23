@@ -267,7 +267,7 @@ void remapValue(YAML::Node& node, const string &oldPath, const string &newPath){
     if(old.size() > 1) {
         auto oldNode = old[old.size() - 1];
         oldNode = YAML::Null;
-        if(old[old.size() - 2].remove(oldNode)) logError("Could not remove old config entry");
+        if(old[old.size() - 2].remove(oldNode)) logError(LOG_GENERAL, "Could not remove old config entry");
     }
 }
 
@@ -350,8 +350,8 @@ vector<string> config::parseConfig(const std::string& path) {
 	    }
         {
             if(config_version != CURRENT_CONFIG_VERSION) {
-                logMessage("You're using an outdated config.");
-                logMessage("Updating config");
+                logMessage(LOG_GENERAL, "You're using an outdated config.");
+                logMessage(LOG_GENERAL, "Updating config");
 
                 switch (config_version){
                     case 1:

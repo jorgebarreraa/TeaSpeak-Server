@@ -301,7 +301,7 @@ int main(int argc, char** argv) {
 			strftime(timeBuffer, 32, "%c", stime);
 			logMessageFmt(true, LOG_GENERAL, strobf("     §aLicense expires: §e").string() + string(timeBuffer));
 		}
-		logMessage(string() + strobf("     §aLicense valid  : ").string() + (ts::config::license_original->isValid() ? strobf("§ayes").string() : strobf("§cno").string()));
+		logMessageFmt(true, LOG_GENERAL, string() + strobf("     §aLicense valid  : ").string() + (ts::config::license_original->isValid() ? strobf("§ayes").string() : strobf("§cno").string()));
 		logMessageFmt(true, LOG_GENERAL, strobf("[]---------------------------------------------------------[]").string());
 	}
 
@@ -322,11 +322,11 @@ int main(int argc, char** argv) {
         else if(ts::config::geo::type == geoloc::PROVIDER_IP2LOCATION)
             geoloc::provider = new geoloc::IP2LocationProvider(ts::config::geo::mappingFile);
         else {
-            logCritical("Invalid geo resolver type!");
+            logCritical(LOG_GENERAL,"Invalid geo resolver type!");
         }
         if(geoloc::provider && !geoloc::provider->load(errorMessage)) {
-            logCritical("Could not setup geoloc! Fallback to default flag!");
-            logCritical("Message: " + errorMessage);
+            logCritical(LOG_GENERAL,"Could not setup geoloc! Fallback to default flag!");
+            logCritical(LOG_GENERAL,"Message: {}", errorMessage);
             geoloc::provider = nullptr;
 	        errorMessage = "";
         }
@@ -335,8 +335,8 @@ int main(int argc, char** argv) {
         geoloc::provider_vpn = new geoloc::IPCatBlocker(ts::config::geo::vpn_file);
 
         if(geoloc::provider_vpn && !geoloc::provider_vpn->load(errorMessage)) {
-            logCritical("Could not setup vpn detector!");
-            logCritical("Message: " + errorMessage);
+            logCritical(LOG_GENERAL,"Could not setup vpn detector!");
+	        logCritical(LOG_GENERAL,"Message: {}", errorMessage);
             geoloc::provider_vpn = nullptr;
             errorMessage = "";
         }
@@ -345,7 +345,7 @@ int main(int argc, char** argv) {
 
 	sql = new ts::server::SqlDataManager();
 	if(!sql->initialize(errorMessage)) {
-		logCritical("Could not initialize SQL!");
+		logCriticalFmt(true, LOG_GENERAL, "Could not initialize SQL!");
 		if(errorMessage.find("database is locked") != string::npos) {
 			logCriticalFmt(true, LOG_GENERAL, "----------------------------[ ATTENTION ]----------------------------");
             logCriticalFmt(true, LOG_GENERAL, "{:^69}", "You're database is already in use!");

@@ -14,12 +14,12 @@ namespace fs = std::experimental::filesystem;
 
 google_breakpad::ExceptionHandler* globalExceptionHandler = nullptr;
 #define SIG(s, c) \
-    if(signal(s, c) != nullptr) logError(lstream << "Cant setup " #s);
+    if(signal(s, c) != nullptr) logError(LOG_GENERAL, "Cant setup signal handler for " #s);
 
 
 extern bool mainThreadDone;
 static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, void* context, bool succeeded) {
-	logCritical("The server crashed!");
+	logCritical(LOG_GENERAL, "The server crashed!");
 	try {
 		if(!fs::exists(fs::u8path(ts::config::crash_path)))
 			fs::create_directories(fs::u8path(ts::config::crash_path));
@@ -27,9 +27,9 @@ static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, 
 		auto path = fs::u8path(descriptor.path());
 		path = fs::u8path(ts::config::crash_path + "crash_dump_" + path.filename().string());
 		fs::rename(fs::u8path(descriptor.path()), path);
-		logCritical("Wrote crash dump to " + path.relative_path().string());
+		logCritical(LOG_GENERAL, "Wrote crash dump to " + path.relative_path().string());
 	} catch (...) {
-		logCritical("Failed to write/move crash dump!");
+		logCritical(LOG_GENERAL, "Failed to write/move crash dump!");
 	}
 	if(std::current_exception()) {
 		logCritical(LOG_GENERAL, "Exception reached stack root and cause the server to crash!");
@@ -40,10 +40,10 @@ static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, 
 			logCritical(LOG_GENERAL, "  Message: {}", ex.what());
 		} catch(...) {}
 	}
-	logCritical("Please report this crash to the TeaSpeak maintainer WolverinDEV");
-	logCritical("Official issue and bug tracker url: https://github.com/TeaSpeak/TeaSpeak/issues");
-	logCritical("Any reports of crashes are useless if you not provide the above generated crashlog!");
-	logCritical("Stopping server");
+	logCritical(LOG_GENERAL, "Please report this crash to the TeaSpeak maintainer WolverinDEV");
+	logCritical(LOG_GENERAL, "Official issue and bug tracker url: https://github.com/TeaSpeak/TeaSpeak/issues");
+	logCritical(LOG_GENERAL, "Any reports of crashes are useless if you not provide the above generated crashlog!");
+	logCritical(LOG_GENERAL, "Stopping server");
 	ts::server::shutdownInstance(ts::config::messages::applicationCrashed);
 	while(!mainThreadDone) threads::self::sleep_for(chrono::seconds(1));
 	return succeeded;
@@ -51,11 +51,11 @@ static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, 
 
 std::atomic spawn_failed_count = 0;
 bool ts::syssignal::setup() {
-	logMessage("Setting up exception handler");
+	logMessage(LOG_GENERAL, "Setting up exception handler");
 	globalExceptionHandler = new google_breakpad::ExceptionHandler(google_breakpad::MinidumpDescriptor("."), nullptr, dumpCallback, nullptr, true, -1);
 
     SIG(SIGTERM, &ts::syssignal::handleStopSignal);
-    if(isatty(fileno(stdin))) //We cant listen for this siganl if stdin ist a atty
+    if(isatty(fileno(stdin))) //We cant listen for this signal if stdin ist a atty
         SIG(SIGINT, &ts::syssignal::handleStopSignal);
 
     return true;
