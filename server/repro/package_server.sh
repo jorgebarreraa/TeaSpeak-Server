@@ -27,7 +27,8 @@ cp TeaSpeakServer TeaSpeakServerTmp
 rm TeaSpeakServer
 mv TeaSpeakServerTmp TeaSpeakServer
 
-strip -s -p -v TeaSpeakServer
+strip -s -p -v TeaSpeakServer || { echo "failed to strip symbols!"; exit 1; }
+patchelf --set-rpath ./libs/ TeaSpeakServer || { echo "failed to set rpath!"; exit 1; }
 tar --dereference -czvf "../${BUILD_FILENAME}" *
 cd ..
 rm -r finalenv
