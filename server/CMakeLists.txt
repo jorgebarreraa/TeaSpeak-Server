@@ -132,22 +132,22 @@ set(SERVER_SOURCE_FILES
         src/weblist/TeamSpeakWebClient.cpp
 
         src/manager/ConversationManager.cpp
-)
-if(COMPILE_WEB_CLIENT)
+        )
+if (COMPILE_WEB_CLIENT)
     add_definitions(-DCOMPILE_WEB_CLIENT)
 
     set(SERVER_SOURCE_FILES
-        ${SERVER_SOURCE_FILES}
+            ${SERVER_SOURCE_FILES}
 
-        src/server/WebServer.cpp
-        src/client/web/WebClient.cpp
-#        src/server/web/WebRTCServer.cpp
-        src/client/web/WSWebClient.cpp
-        src/client/web/SampleHandler.cpp
-        src/client/SpeakingClientHandshake.cpp
-        src/client/web/VoiceBridge.cpp
-    )
-endif()
+            src/server/WebServer.cpp
+            src/client/web/WebClient.cpp
+            #        src/server/web/WebRTCServer.cpp
+            src/client/web/WSWebClient.cpp
+            src/client/web/SampleHandler.cpp
+            src/client/SpeakingClientHandshake.cpp
+            src/client/web/VoiceBridge.cpp
+            )
+endif ()
 
 add_executable(PermHelper helpers/permgen.cpp)
 target_link_libraries(PermHelper
@@ -186,7 +186,7 @@ target_link_libraries(PermHelper
         ${LIBRARY_PATH_BORINGSSL_CRYPTO}
         dl
         jemalloc
-)
+        )
 
 add_executable(PermMapHelper helpers/PermMapGen.cpp)
 target_link_libraries(PermMapHelper
@@ -231,35 +231,34 @@ target_link_libraries(PermMapHelper
 SET(CPACK_PACKAGE_VERSION_MAJOR "1")
 SET(CPACK_PACKAGE_VERSION_MINOR "4")
 SET(CPACK_PACKAGE_VERSION_PATCH "4")
-if(BUILD_TYPE_NAME EQUAL OFF)
-    SET(CPACK_PACKAGE_VERSION_DATA  "beta")
-elseif(BUILD_TYPE_NAME STREQUAL "")
-    SET(CPACK_PACKAGE_VERSION_DATA  "")
-else()
-    SET(CPACK_PACKAGE_VERSION_DATA  "-${BUILD_TYPE_NAME}")
-endif()
-if(BUILD_TYPE EQUAL OFF)
+if (BUILD_TYPE_NAME EQUAL OFF)
+    SET(CPACK_PACKAGE_VERSION_DATA "beta")
+elseif (BUILD_TYPE_NAME STREQUAL "")
+    SET(CPACK_PACKAGE_VERSION_DATA "")
+else ()
+    SET(CPACK_PACKAGE_VERSION_DATA "-${BUILD_TYPE_NAME}")
+endif ()
+if (BUILD_TYPE EQUAL OFF)
     SET(BUILD_TYPE "1")
-endif()
+endif ()
 set_source_files_properties(src/build.cpp PROPERTIES
         COMPILE_FLAGS "-DBUILD_MAJOR=${CPACK_PACKAGE_VERSION_MAJOR} -DBUILD_MINOR=${CPACK_PACKAGE_VERSION_MINOR} -DBUILD_PATCH=${CPACK_PACKAGE_VERSION_PATCH} -DBUILD_DATA=\"${CPACK_PACKAGE_VERSION_DATA}\" -DBUILD_TYPE=${BUILD_TYPE} -DBUILD_COUNT=0")
 file(WRITE repro/env/buildVersion.txt "${CPACK_PACKAGE_VERSION_MAJOR}.${CPACK_PACKAGE_VERSION_MINOR}.${CPACK_PACKAGE_VERSION_PATCH}${CPACK_PACKAGE_VERSION_DATA}")
 
 add_executable(TeaSpeakServer ${SERVER_SOURCE_FILES})
 target_link_libraries(TeaSpeakServer
-        ${LIBRARY_PATH_THREAD_POOL}    #Static
+        threadpool::static    #Static
         TeaSpeak            #Static
         TeaLicenseHelper    #Static
         TeaMusic            #Static
-        ${LIBRARY_PATH_TERMINAL}   #Static
-        ${LIBRARY_PATH_VARIBALES}
-        ${LIBRARY_PATH_YAML}
+        CXXTerminal::static  #Static
+        ${StringVariable_LIBRARIES_STATIC}
+        ${YAML_CPP_LIBRARIES}
         pthread
         stdc++fs
-        ${LIBEVENT_PATH}/libevent.a
-        ${LIBEVENT_PATH}/libevent_pthreads.a
-        ${LIBRARY_PATH_OPUS}
-        ${LIBRARY_PATH_JSON}
+        event_static event_pthreads
+        opus::static
+        yaml-cpp
         ${LIBRARY_PATH_PROTOBUF}
 
         #We're forsed to use boringssl caused by the fact that boringssl is already within webrtc!
@@ -267,43 +266,43 @@ target_link_libraries(TeaSpeakServer
         #Require a so
         sqlite3
 
-        ${LIBRARY_PATH_BREAKPAD}
-        ${LIBRARY_PATH_PROTOBUF}
+        breakpad::static
+        protobuf::libprotobuf
+        jemalloc::shared
 
-        #${LIBWEBRTC_LIBRARIES} #ATTENTIAN! WebRTC does not work with crypto! (Already contains a crypto version)
-        ${LIBRARY_TOM_CRYPT}
-        ${LIBRARY_TOM_MATH}
+        tomcrypt::static
+        tommath::static
 
         mysqlclient.a
+        jsoncpp_lib
+        ${ed25519_LIBRARIES_STATIC}
+        )
 
-        ${LIBRARY_PATH_ED255}
-)
-
-if(${COMPILE_WEB_CLIENT})
+if (${COMPILE_WEB_CLIENT})
     find_package(UsrSCTP REQUIRED)
     target_link_libraries(TeaSpeakServer
-        ${LIBRARY_PATH_DATA_PIPES}
-        ${LIBRARY_PATH_NICE}
-        ${LIBRARY_PATH_GLIBC}
-    )
+            ${DataPipes_LIBRARIES_SHARED}
+            ${LIBRARY_PATH_NICE}
+            ${LIBRARY_PATH_GLIBC}
+            )
 
     #target_link_options(TeaSpeakServer PUBLIC "-Wl,--no-as-needed" "${LIBRARY_PATH_DATA_PIPES}" "${LIBRARY_PATH_NICE}" "-Wl,--as-needed")
-endif()
+endif ()
 include_directories(${LIBRARY_PATH}/boringssl/include/)
 target_link_libraries(TeaSpeakServer
-        ${LIBRARY_PATH_BORINGSSL_SSL}
-        ${LIBRARY_PATH_BORINGSSL_CRYPTO}
+        openssl::ssl::shared
+        openssl::crypto::shared
         dl
         z
-)
+        )
 
 set(DISABLE_JEMALLOC ON)
-if(NOT DISABLE_JEMALLOC)
+if (NOT DISABLE_JEMALLOC)
     target_link_libraries(TeaSpeakServer
-        jemalloc
-    )
+            jemalloc
+            )
     add_definitions(-DHAVE_JEMALLOC)
-endif()
+endif ()
 
 #Fix RPATH
 #patchelf --set-rpath ./libs/ TeaSpeakServer

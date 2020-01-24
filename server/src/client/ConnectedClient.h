@@ -540,10 +540,10 @@ namespace ts {
                 CommandResult handleCommandMusicBotPlayerInfo(Command&); //TODO: Use cached permission values
                 CommandResult handleCommandMusicBotPlayerAction(Command&); //TODO: Use cached permission values
 
-                CommandResult handleCommandMusicBotQueueList(Command&);  //TODO: Use cached permission values
-                CommandResult handleCommandMusicBotQueueAdd(Command&); //TODO: Use cached permission values
-                CommandResult handleCommandMusicBotQueueRemove(Command&); //TODO: Use cached permission values
-                CommandResult handleCommandMusicBotQueueReorder(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotQueueList(Command&);  //TODO: Use cached permission values
+                command_result handleCommandMusicBotQueueAdd(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotQueueRemove(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotQueueReorder(Command&); //TODO: Use cached permission values
 
                 CommandResult handleCommandMusicBotPlaylistAssign(Command&);
 
