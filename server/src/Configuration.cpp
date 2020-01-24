@@ -11,6 +11,9 @@
 #include <src/geo/GeoLocation.h>
 #include <misc/strobf.h>
 
+#define _stringify(x) #x
+#define stringify(x) _stringify(x)
+
 using namespace std;
 using namespace std::chrono;
 using namespace ts;
@@ -1145,7 +1148,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
         BIND_GROUP(server)
         {
             CREATE_BINDING("platform", PREMIUM_ONLY | FLAG_RELOADABLE);
-            BIND_STRING(config::server::DefaultServerPlatform, strobf("Linux").string());
+            BIND_STRING(config::server::DefaultServerPlatform, build::platform());
             ADD_DESCRIPTION("The displayed platform to the client");
             ADD_NOTE("This option is only for the premium version.");
             ADD_NOTE_RELOADABLE();

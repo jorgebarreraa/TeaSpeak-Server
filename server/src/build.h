@@ -60,4 +60,5 @@ namespace build {
     extern int buildCount();
 
     extern std::string pattern();
+    extern std::string platform();
 }

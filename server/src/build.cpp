@@ -1,5 +1,6 @@
 #include <iostream>
 #include <sstream>
+#include <misc/strobf.h>
 #include "build.h"
 
 #ifndef BUILD_MAJOR
@@ -69,5 +70,17 @@ namespace build {
     std::string pattern(){
         //return R"([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}(\-.*)?)";
         return R"([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}(-\S+( \[[Bb]uild: \d+\])?)?)";
+    }
+
+    std::string platform() {
+#if defined(__aarch64__)
+        return strobf("arm64v8").string(); /* no port yet */
+#elseif defined(_M_ARM)
+        return strobf("arm32v" STR2(_M_ARM)).string();
+#elseif defined(WIN32)
+        return strobf("Windows").string(); /* no port yet */
+#else
+        return strobf("Linux").string();
+#endif
     }
 }
