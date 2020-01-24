@@ -1,12 +1,11 @@
 cmake_minimum_required(VERSION 3.6)
 project(TeaSpeak-Parent)
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17")
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${PROJECT_SOURCE_DIR}/cmake/Modules")
 set(TEASPEAK_SERVER ON)
-
+set(CMAKE_VERBOSE_MAKEFILE ON)
 #end now
 #set(MEMORY_DEBUG_FLAGS " -fsanitize=leak -fsanitize=address -fstack-protector-all ")
 #set(MEMORY_DEBUG_FLAGS "-fsanitize=address")
@@ -71,9 +70,7 @@ set(LIBRARY_PATH_GLIBC "${GLIBC_LIB_DIR}/libgio-2.0.a;${GLIBC_LIB_DIR}/libgmodul
 
 add_definitions(-DINET -DINET6)
 add_subdirectory(shared/)
-add_subdirectory(client/)
 add_subdirectory(server/)
 add_subdirectory(license/)
-add_subdirectory(flooder/)
 add_subdirectory(MusicBot/)
 add_subdirectory(music/)

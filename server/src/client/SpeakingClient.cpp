@@ -345,6 +345,19 @@ HWID_REGEX(ios, "^[A-Z0-9]{8}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{12}$"
 
 CommandResult SpeakingClient::handleCommandClientInit(Command& cmd) {
 	TIMING_START(timings);
+
+    {
+        lock_guard<threads::Mutex> lock(this->server->join_attempts_lock);
+        auto inetAddr = this->getPeerIp();
+        if(config::voice::clientConnectLimit > 0 && this->server->join_attempts[inetAddr] + 1 > config::voice::clientConnectLimit)
+            return {findError("client_is_flooding"), "To many joins per second per ip"};
+        if(config::voice::connectLimit > 0 && this->server->join_attempts["_"] + 1 > config::voice::connectLimit)
+            return {findError("client_is_flooding"), "To many joins per second"};
+        this->server->join_attempts[inetAddr]++;
+        this->server->join_attempts["_"]++;
+    }
+    TIMING_STEP(timings, "join atmp c");
+
 	if(!DatabaseHelper::assignDatabaseId(this->server->getSql(), this->server->getServerId(), _this.lock())) return {findError("vs_critical"), "Could not assign database id!"};
 	TIMING_STEP(timings, "db assign  ");
 	this->server->getGroupManager()->enableCache(this->getClientDatabaseId());
@@ -426,18 +439,6 @@ CommandResult SpeakingClient::handleCommandClientInit(Command& cmd) {
 	}
 	debugMessage(this->getServerId(), "{} Got client init. (HWID: {})", CLIENT_STR_LOG_PREFIX, this->getHardwareId());
 	TIMING_STEP(timings, "props apply");
-
-	{
-		lock_guard<threads::Mutex> lock(this->server->join_attempts_lock);
-		auto inetAddr = this->getPeerIp();
-		if(config::voice::clientConnectLimit > 0 && this->server->join_attempts[inetAddr] + 1 > config::voice::clientConnectLimit)
-			return {findError("client_is_flooding"), "To many joins per second per ip"};
-		if(config::voice::connectLimit > 0 && this->server->join_attempts["_"] + 1 > config::voice::connectLimit)
-			return {findError("client_is_flooding"), "To many joins per second"};
-		this->server->join_attempts[inetAddr]++;
-		this->server->join_attempts["_"]++;
-	}
-	TIMING_STEP(timings, "join atmp c");
 
 	auto permissions_list = this->permissionValues(permission::PERMTEST_ORDERED, {
 			permission::b_virtualserver_join_ignore_password,
