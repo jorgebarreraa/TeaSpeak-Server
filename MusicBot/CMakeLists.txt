@@ -10,11 +10,11 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY  ${CMAKE_CURRENT_SOURCE_DIR}/libs/)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 include_directories(../music/include/)
-include_directories(../shared/src)
 add_definitions(-DLTM_DESC)
 
 #The basic library
 add_library(TeaMusic SHARED src/MusicPlayer.cpp)
+target_link_libraries(TeaMusic PUBLIC TeaSpeak)
 
 #The test file
 add_executable(TeaMusicTest ${MUSIC_SOURCE_FILES} main.cpp)

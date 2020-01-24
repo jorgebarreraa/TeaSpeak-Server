@@ -65,20 +65,14 @@ find_package(spdlog REQUIRED)
 find_package(Jemalloc REQUIRED)
 find_package(Protobuf REQUIRED)
 
-#resolve_library(LIBRARY_TOM_MATH                OFF "${LIBRARY_PATH}/tommath/build/libtommathStatic.a")
-#resolve_library(LIBRARY_TOM_CRYPT               OFF "${LIBRARY_PATH}/tomcrypt/libtomcrypt.a")
-#resolve_library(LIBRARY_PATH_BREAKPAD           OFF "${LIBRARY_PATH}/breakpad/build/src/client/linux/libbreakpad_client.a")
-#resolve_library(LIBRARY_PATH_PROTOBUF           OFF "${LIBRARY_PATH}/protobuf/build/libprotobuf.a")
-#resolve_library(LIBRARY_PATH_BORINGSSL_SSL      OFF "${LIBRARY_PATH}/boringssl/build/ssl/libssl.so")
-#resolve_library(LIBRARY_PATH_BORINGSSL_CRYPTO   OFF "${LIBRARY_PATH}/boringssl/build/crypto/libcrypto.so")
-#resolve_library(LIBRARY_PATH_THREAD_POOL        OFF "${LIBRARY_PATH}/Thread-Pool/build/libThreadPoolStatic.a")
-#resolve_library(LIBRARY_PATH_TERMINAL           OFF "${LIBRARY_PATH}/CXXTerminal/build/libCXXTerminalStatic.a")
-#resolve_library(LIBRARY_PATH_VARIBALES          OFF "${LIBRARY_PATH}/StringVariable/build/libStringVariablesStatic.a")
-#resolve_library(LIBRARY_PATH_YAML               OFF "${LIBRARY_PATH}/yaml-cpp/build/libyaml-cpp.a")
-#resolve_library(LIBRARY_PATH_JSON               OFF "${LIBRARY_PATH}/jsoncpp/build/src/lib_json/libjsoncpp.a")
-#resolve_library(LIBRARY_PATH_ED255              OFF "${LIBRARY_PATH}/ed25519/build/libed25519.a")
-#resolve_library(LIBRARY_PATH_DATA_PIPES         OFF "${LIBRARY_PATH}/DataPipes/build/libDataPipes.so" "${LIBRARY_PATH}/DataPipes/cmake-build-release/libDataPipes.so" "${LIBRARY_PATH}/DataPipes/cmake-build-debug/libDataPipes.so")
-#resolve_library(LIBRARY_PATH_OPUS               OFF "${LIBRARY_PATH}/opus/build/.libs/libopus.a")
+
+#FIXME: Use module for this
+include_directories(${ed25519_INCLUDE_DIR})
+include_directories(${ThreadPool_INCLUDE_DIR})
+include_directories(${DataPipes_INCLUDE_DIR})
+include_directories(${LIBEVENT_INCLUDE_DIRS})
+include_directories(${StringVariable_INCLUDE_DIR})
+
 resolve_library(LIBRARY_PATH_NICE               OFF "${LIBRARY_PATH}/libnice/linux_${BUILD_OS_ARCH}/lib/libnice.a")
 message("Found libnice at ${LIBRARY_PATH_NICE}")
 
