@@ -256,7 +256,7 @@ target_link_libraries(TeaSpeakServer
         ${YAML_CPP_LIBRARIES}
         pthread
         stdc++fs
-        event_static event_pthreads
+        libevent::core libevent::pthreads
         opus::static
         yaml-cpp
         ${LIBRARY_PATH_PROTOBUF}

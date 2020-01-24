@@ -55,8 +55,6 @@ find_package(CXXTerminal REQUIRED)
 find_package(StringVariable REQUIRED)
 
 find_package(yaml-cpp REQUIRED)
-set(LIBEVENT_STATIC_LINK TRUE)
-find_package(Libevent REQUIRED)
 find_package(jsoncpp REQUIRED)
 find_package(Ed25519 REQUIRED)
 find_package(DataPipes REQUIRED)
@@ -65,6 +63,12 @@ find_package(spdlog REQUIRED)
 find_package(Jemalloc REQUIRED)
 find_package(Protobuf REQUIRED)
 
+# LibEvent fucks up the CMAKE_FIND_LIBRARY_SUFFIXES variable
+function(find_event)
+    set(LIBEVENT_STATIC_LINK TRUE)
+    find_package(Libevent REQUIRED)
+endfunction()
+find_event()
 
 #FIXME: Use module for this
 include_directories(${ed25519_INCLUDE_DIR})
