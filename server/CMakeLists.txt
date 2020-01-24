@@ -280,6 +280,19 @@ target_link_libraries(TeaSpeakServer
         )
 
 if (COMPILE_WEB_CLIENT)
+    resolve_library(LIBRARY_PATH_NICE OFF "${LIBRARY_PATH}/libnice/linux_${BUILD_OS_ARCH}/lib/libnice.a")
+    message("Found libnice at ${LIBRARY_PATH_NICE}")
+
+    if (EXISTS "${LIBRARY_PATH}/glibc/linux_${BUILD_OS_ARCH}/lib/i386-linux-gnu/")
+        set(GLIBC_LIB_DIR "${LIBRARY_PATH}/glibc/linux_${BUILD_OS_ARCH}/lib/i386-linux-gnu/")
+    elseif(EXISTS "${LIBRARY_PATH}/glibc/linux_${BUILD_OS_ARCH}/lib/x86_64-linux-gnu/")
+        set(GLIBC_LIB_DIR "${LIBRARY_PATH}/glibc/linux_${BUILD_OS_ARCH}/lib/x86_64-linux-gnu/")
+    else()
+        message(FATAL_ERROR "Failed to find glibc")
+    endif ()
+    message("Found GLIBC lib dir at ${GLIBC_LIB_DIR}")
+    set(LIBRARY_PATH_GLIBC "${GLIBC_LIB_DIR}/libgio-2.0.a;${GLIBC_LIB_DIR}/libgmodule-2.0.a;${GLIBC_LIB_DIR}/libgobject-2.0.a;${GLIBC_LIB_DIR}/libglib-2.0.a;${GLIBC_LIB_DIR}/libffi.a;resolv")
+
     find_package(UsrSCTP REQUIRED)
     target_link_libraries(TeaSpeakServer
             ${LIBRARY_PATH_NICE}
