@@ -1,25 +1,27 @@
-#!/usr/bin/env bash
+#!/bin/bash
 
 BUILD_PATH=$1
-if [ -z ${BUILD_PATH} ]; then
+if [[ -z "${BUILD_PATH}" ]]; then
     echo "Missing versions path!"
     exit 1
 fi
 
-./generate_version.sh ${BUILD_PATH}
-if [ $? -ne 0 ]; then
-    echo "Failed to generate version!"
+./generate_version.sh "${BUILD_PATH}" || {
+    echo "Failed to generate version! ($?)"
     exit 1
-fi
+}
 
-./package_server.sh ${BUILD_PATH}
-if [ $? -ne 0 ]; then
-    echo "Failed to package server!"
+./generate_libraries.sh || {
+    echo "Failed to generate libraries! ($?)"
     exit 1
-fi
+}
 
-./deploy_build.sh ${BUILD_PATH}
-if [ $? -ne 0 ]; then
-    echo "Failed to deploy package!"
+./package_server.sh "${BUILD_PATH}" || {
+    echo "Failed to package server! ($?)"
     exit 1
-fi
+}
+
+./deploy_build.sh "${BUILD_PATH}" || {
+    echo "Failed to deploy package! ($?)"
+    exit 1
+}

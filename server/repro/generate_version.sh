@@ -17,13 +17,13 @@ if [[ -z ${BUILD_PATH} ]]; then
     #exit 1
 fi
 
-CURRENT_VERSION=`cat env/buildVersion.txt`
+CURRENT_VERSION=$(cat env/buildVersion.txt)
 CURRENT_VERSION_ESCAPED=$(echo "${CURRENT_VERSION}" | sed -e 's/[\/&\.\-]/\\&/g')
-AVAILABLE_VERSIONS=`ssh -i build_private_key TeaSpeak-Jenkins@mcgalaxy.de "
+AVAILABLE_VERSIONS=$(ssh -i build_private_key TeaSpeak-Jenkins@mcgalaxy.de "
 if [ -d versions/${BUILD_PATH} ]; then
     ls versions/${BUILD_PATH} | grep -E '^${CURRENT_VERSION_ESCAPED}(\-[0-9]+)?$'
 fi
-"`
+")
 debug "${AVAILABLE_VERSIONS}"
 
 TARGET_VERSION=""

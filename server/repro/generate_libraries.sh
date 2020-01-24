@@ -45,7 +45,8 @@ library_path=$(realpath "${library_base}/boringssl/${build_path}/crypto/libcrypt
 ln -s "$library_path" . || { echo "failed to link libcrypto.so"; exit 1; }
 
 # Setting up DataPipes
-ln -s "${library_base}/DataPipes/${build_path}/lib/libDataPipes.so" . || { echo "failed to link libDataPipes.so"; exit 1; }
+library_path=$(realpath "${library_base}//DataPipes/${build_path}/lib/libDataPipes.so")
+ln -s "$library_path" . || { echo "failed to link libDataPipes.so"; exit 1; }
 
 # Setting up Sqlite3
 query_system_link "libsqlite3.so.0"
@@ -58,6 +59,10 @@ ln -s "${library_path}" . || { echo "failed to link libjemalloc.so.2"; exit 1; }
 # Setting up TeaMusic
 library_path=$(realpath "../../../../MusicBot/libs/libTeaMusic.so")
 ln -s "$library_path" . || { echo "failed to link libTeaMusic.so"; exit 1; }
+
+# Setting up libnice
+library_path=$(realpath "${library_base}/libnice/${build_os_type}_${build_os_arch}/lib/libnice.so.10")
+ln -s "$library_path" . || { echo "failed to link libnice.so.10"; exit 1; }
 
 # Validate setup
 broken_links=$(find . -type l ! -exec test -e {} \; -print)

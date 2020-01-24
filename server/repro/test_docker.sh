@@ -3,8 +3,9 @@
 BVERSION="$(cat env/buildVersion.txt)"
 FBUILD=0
 
+# shellcheck disable=SC2120
 function buildName() {
-    if [ ! -z "$1" ]; then
+    if [ -n "$1" ]; then
         L_FBUILD="$1"
     else
         L_FBUILD="${FBUILD}"

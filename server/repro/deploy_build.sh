@@ -3,7 +3,7 @@
 BUILD_PATH=$1
 if [[ -z ${BUILD_PATH} ]]; then
     echo "Missing versions path!"
-    #exit 1
+    exit 1
 fi
 
 BUILD_INFO=($(cat build_version.txt))
