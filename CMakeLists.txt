@@ -71,6 +71,7 @@ endfunction()
 find_event()
 
 #FIXME: Use module for this
+include_directories(${breakpad_INCLUDE_DIR})
 include_directories(${ed25519_INCLUDE_DIR})
 include_directories(${ThreadPool_INCLUDE_DIR})
 include_directories(${DataPipes_INCLUDE_DIR})
