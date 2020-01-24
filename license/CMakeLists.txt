@@ -26,8 +26,25 @@ include_directories(${Protobuf_INCLUDE_DIRS})
 include_directories(${CMAKE_CURRENT_BINARY_DIR})
 protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS packets/LicenseRequest.proto packets/LicenseManager.proto)
 
+#FIXME: Use modules for this!
+find_package(Ed25519 REQUIRED)
+include_directories(${ed25519_INCLUDE_DIR})
+
+find_package(ThreadPool REQUIRED)
+include_directories(${ThreadPool_INCLUDE_DIR})
+
+find_package(DataPipes REQUIRED)
+include_directories(${DataPipes_INCLUDE_DIR})
+
+find_package(Libevent REQUIRED)
+include_directories(${LIBEVENT_INCLUDE_DIRS})
+
+find_package(StringVariable REQUIRED)
+include_directories(${StringVariable_INCLUDE_DIR})
+
 #The actual librarie
 add_library(TeaLicenseHelper STATIC ${LICENCE_SOURCE_FILES} ${PROTO_SRCS} ${PROTO_HDRS})
+target_link_libraries(TeaLicenseHelper PUBLIC TeaSpeak)
 
 
 #The license server

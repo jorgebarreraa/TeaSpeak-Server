@@ -14,6 +14,16 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/environment/)
 #disable for debug
 #add_definitions(-DRELEASE_MODE)
 
+#FIXME!
+find_package(DataPipes REQUIRED)
+include_directories(${DataPipes_INCLUDE_DIR})
+
+find_package(StringVariable REQUIRED)
+include_directories(${StringVariable_INCLUDE_DIR})
+
+find_package(Ed25519 REQUIRED)
+include_directories(${ed25519_INCLUDE_DIR})
+
 include_directories(../music/include/)
 include_directories(../shared/src)
 include_directories(../license/src)
