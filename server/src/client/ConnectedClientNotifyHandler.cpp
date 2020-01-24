@@ -315,8 +315,10 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
         //Fill in some server stuff
         if(dynamic_pointer_cast<VoiceClient>(target))
             notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<VoiceClient>(target)->calculatePing()).count();
+#ifdef COMPILE_WEB_CLIENT
         else if(dynamic_pointer_cast<WebClient>(target))
             notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<WebClient>(target)->client_ping()).count();
+#endif
 
         if(target->getType() == ClientType::CLIENT_TEASPEAK || target->getType() == ClientType::CLIENT_TEAMSPEAK || target->getType() == ClientType::CLIENT_WEB) {
             auto report = target->connectionStatistics->full_report();

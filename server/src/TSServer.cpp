@@ -1061,10 +1061,13 @@ float TSServer::averagePing() {
         if(type == ClientType::CLIENT_TEAMSPEAK || type == ClientType::CLIENT_TEASPEAK) {
             count++;
             sum += duration_cast<milliseconds>(dynamic_pointer_cast<VoiceClient>(client)->calculatePing()).count();
-        } else if(type == ClientType::CLIENT_WEB) {
+        }
+#ifdef COMPILE_WEB_CLIENT
+        else if(type == ClientType::CLIENT_WEB) {
             count++;
             sum += duration_cast<milliseconds>(dynamic_pointer_cast<WebClient>(client)->client_ping()).count();
         }
+#endif
     });
 
     if(count == 0) return 0;
