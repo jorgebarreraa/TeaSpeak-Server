@@ -27,8 +27,8 @@ void MusicBotManager::adjustTickPool() {
 }
 
 void MusicBotManager::shutdown() {
-	tick_music.shutdown();
-	load_music.shutdown();
+    tick_music.shutdown();
+    load_music.shutdown();
 }
 
 MusicBotManager::MusicBotManager(const shared_ptr<server::TSServer>& server) : handle(server) { }
@@ -91,9 +91,9 @@ std::shared_ptr<server::MusicClient> MusicBotManager::createBot(ClientDbId owner
     handle->groups->enableCache(musicBot->getClientDatabaseId());
     musicBot->setDisplayName("Im a music bot!");
     musicBot->properties()[property::CLIENT_LASTCONNECTED] = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
-	musicBot->properties()[property::CLIENT_CREATED] = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
-	musicBot->properties()[property::CLIENT_VERSION] = "TeaMusic";
-	musicBot->properties()[property::CLIENT_PLATFORM] = "internal";
+    musicBot->properties()[property::CLIENT_CREATED] = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
+    musicBot->properties()[property::CLIENT_VERSION] = "TeaMusic";
+    musicBot->properties()[property::CLIENT_PLATFORM] = "internal";
     handle->registerClient(musicBot);
 
     {
@@ -115,8 +115,8 @@ bool MusicBotManager::assign_playlist(const std::shared_ptr<ts::server::MusicCli
             return assigned_bot == bot;
     }
 
-	auto old_playlist = bot->playlist();
-	bot->set_playlist(playlist);
+    auto old_playlist = bot->playlist();
+    bot->set_playlist(playlist);
 
     if(old_playlist && old_playlist->playlist_type() == Playlist::Type::BOT_BOUND) {
         string error;
@@ -188,8 +188,8 @@ std::shared_ptr<server::MusicClient> MusicBotManager::findBotById(ClientDbId id)
 void MusicBotManager::load_bots() {
     if(!config::music::enabled) return;
 
-	auto handle = this->handle.lock();
-	assert(handle);
+    auto handle = this->handle.lock();
+    assert(handle);
 
     auto res = sql::command(handle->getSql(), "SELECT `botId`, `uniqueId`, `owner` FROM `musicbots` WHERE `serverId` = :sid", variable{":sid", handle->getServerId()}).query(&MusicBotManager::sqlCreateMusicBot, this);
     (LOG_SQL_CMD)(res);
@@ -215,8 +215,8 @@ void MusicBotManager::load_bots() {
 }
 
 int MusicBotManager::sqlCreateMusicBot(int length, std::string* values, std::string* names) {
-	auto handle = this->handle.lock();
-	assert(handle);
+    auto handle = this->handle.lock();
+    assert(handle);
 
     ClientDbId botId = 0, owner = 0;
     std::string uid;
@@ -238,7 +238,7 @@ int MusicBotManager::sqlCreateMusicBot(int length, std::string* values, std::str
         musicBot->properties()[property::CLIENT_LASTCONNECTED] = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
     }
 
-	handle->groups->enableCache(musicBot->getClientDatabaseId());
+    handle->groups->enableCache(musicBot->getClientDatabaseId());
     if(musicBot->getClientDatabaseId() != botId) logCritical(handle->getServerId(),"Invalid music bot id mapping!");
 
     {
@@ -248,7 +248,7 @@ int MusicBotManager::sqlCreateMusicBot(int length, std::string* values, std::str
             playlist = this->create_playlist(0, "Music Manager");
             playlist->properties()[property::PLAYLIST_TYPE] = Playlist::Type::BOT_BOUND;
         }
-	    playlist->load_songs();
+        playlist->load_songs();
         musicBot->set_playlist(playlist);
     }
 
@@ -262,9 +262,9 @@ int MusicBotManager::sqlCreateMusicBot(int length, std::string* values, std::str
 
 void MusicBotManager::connectBots() {
     for(const auto& bot : this->music_bots) {
-		bot->server = this->handle.lock();
-		if(!bot->currentChannel || bot->getClientId() == 0)
-			bot->initialize_bot();
+        bot->server = this->handle.lock();
+        if(!bot->currentChannel || bot->getClientId() == 0)
+            bot->initialize_bot();
     }
 }
 
@@ -277,7 +277,7 @@ void MusicBotManager::disconnectBots() {
             unique_lock server_channel_lock(handle->channel_tree_lock);
             handle->client_move(bot, nullptr, nullptr, "Music bot deleted", ViewReasonId::VREASON_SERVER_LEFT, true, server_channel_lock);
         }
-	    bot->server = nullptr;
+        bot->server = nullptr;
     }
 }
 

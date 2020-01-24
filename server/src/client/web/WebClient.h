@@ -30,15 +30,15 @@ namespace ts {
                 bool disconnect(const std::string &reason) override;
                 bool closeConnection(const std::chrono::system_clock::time_point& timeout = std::chrono::system_clock::time_point()) override;
 
-		        bool shouldReceiveVoice(const std::shared_ptr<ConnectedClient> &sender) override;
+                bool shouldReceiveVoice(const std::shared_ptr<ConnectedClient> &sender) override;
 
-		        inline std::chrono::nanoseconds client_ping() { return this->client_ping_layer_7(); }
-		        inline std::chrono::nanoseconds client_ping_layer_5() { return this->ping.value; }
-		        inline std::chrono::nanoseconds client_ping_layer_7() { return this->js_ping.value; }
-	        protected:
-		        void handlePacketVoiceWhisper(const pipes::buffer_view &string, bool) override;
+                inline std::chrono::nanoseconds client_ping() { return this->client_ping_layer_7(); }
+                inline std::chrono::nanoseconds client_ping_layer_5() { return this->ping.value; }
+                inline std::chrono::nanoseconds client_ping_layer_7() { return this->js_ping.value; }
+            protected:
+                void handlePacketVoiceWhisper(const pipes::buffer_view &string, bool) override;
 
-	        protected:
+            protected:
                 void tick(const std::chrono::system_clock::time_point&) override; /* Every 500ms */
 
                 void applySelfLock(const std::shared_ptr<WebClient> &cl){ _this = cl; }
@@ -55,37 +55,37 @@ namespace ts {
                 ::event* writeEvent;
 
                 struct {
-                	uint8_t current_id = 0;
-                	std::chrono::system_clock::time_point last_request;
-	                std::chrono::system_clock::time_point last_response;
+                    uint8_t current_id = 0;
+                    std::chrono::system_clock::time_point last_request;
+                    std::chrono::system_clock::time_point last_response;
 
-	                std::chrono::nanoseconds value{};
-	                std::chrono::nanoseconds timeout{2000};
+                    std::chrono::nanoseconds value{};
+                    std::chrono::nanoseconds timeout{2000};
                 } ping;
 
-		        struct {
-			        uint8_t current_id = 0;
-			        std::chrono::system_clock::time_point last_request;
-			        std::chrono::system_clock::time_point last_response;
+                struct {
+                    uint8_t current_id = 0;
+                    std::chrono::system_clock::time_point last_request;
+                    std::chrono::system_clock::time_point last_response;
 
-			        std::chrono::nanoseconds value{};
-			        std::chrono::nanoseconds timeout{2000};
-		        } js_ping;
+                    std::chrono::nanoseconds value{};
+                    std::chrono::nanoseconds timeout{2000};
+                } js_ping;
 
                 std::mutex queue_lock;
                 std::deque<pipes::buffer> queue_read;
-		        std::deque<pipes::buffer> queue_write;
+                std::deque<pipes::buffer> queue_write;
                 threads::Mutex execute_lock; /* needs to be recursive! */
 
-		        std::thread flush_thread;
-		        std::recursive_mutex close_lock;
+                std::thread flush_thread;
+                std::recursive_mutex close_lock;
             private:
-        		void initialize();
+                void initialize();
 
-        		bool ssl_detected = false;
-        		bool ssl_encrypted = true;
-        		pipes::SSL ssl_handler;
-        		pipes::WebSocket ws_handler;
+                bool ssl_detected = false;
+                bool ssl_encrypted = true;
+                pipes::SSL ssl_handler;
+                pipes::WebSocket ws_handler;
                 void handleMessageRead(int, short, void*);
                 void handleMessageWrite(int, short, void*);
                 void enqueue_raw_packet(const pipes::buffer_view& /* buffer */);
@@ -93,7 +93,7 @@ namespace ts {
                 void processNextMessage(const std::chrono::system_clock::time_point& /* scheduled */);
                 void registerMessageProcess();
 
-		        std::shared_ptr<event::ProxiedEventEntry<WebClient>> event_handle_packet;
+                std::shared_ptr<event::ProxiedEventEntry<WebClient>> event_handle_packet;
 
                 //WS events
                 void onWSConnected();
@@ -103,14 +103,14 @@ namespace ts {
                 void disconnectFinal();
                 void handleMessage(const std::string &);
 
-	        public:
-		        void send_voice_packet(const pipes::buffer_view &view, const VoicePacketFlags &flags) override;
-		        void send_voice_whisper_packet(const pipes::buffer_view &view, const VoicePacketFlags &flags) override;
+            public:
+                void send_voice_packet(const pipes::buffer_view &view, const VoicePacketFlags &flags) override;
+                void send_voice_whisper_packet(const pipes::buffer_view &view, const VoicePacketFlags &flags) override;
 
-	        protected:
+            protected:
 
-		        CommandResult handleCommand(Command &command) override;
-		        CommandResult handleCommandClientInit(Command &command) override;
+                CommandResult handleCommand(Command &command) override;
+                CommandResult handleCommandClientInit(Command &command) override;
         };
     }
 }

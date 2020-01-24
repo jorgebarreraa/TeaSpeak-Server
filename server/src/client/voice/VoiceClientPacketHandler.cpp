@@ -47,26 +47,26 @@ void VoiceClient::handlePacketPing(const std::unique_ptr<protocol::ClientPacket>
         uint16_t id = be2le16((char*) packet->data().data_ptr());
         if (this->lastPingId == id) {
 #ifdef PKT_LOG_PING
-			logMessage(this->getServerId(), "{}[Ping] Got a valid pong for ping {}. Required time: {}", CLIENT_STR_LOG_PREFIX, id, duration_cast<microseconds>(system_clock::now() - this->lastPingRequest).count() / 1000.f);
+            logMessage(this->getServerId(), "{}[Ping] Got a valid pong for ping {}. Required time: {}", CLIENT_STR_LOG_PREFIX, id, duration_cast<microseconds>(system_clock::now() - this->lastPingRequest).count() / 1000.f);
 #endif
             this->lastPingResponse = system_clock::now();
             this->ping = duration_cast<milliseconds>(this->lastPingResponse - this->lastPingRequest);
         }
 #ifdef PKT_LOG_PING
         else {
-		    logMessage(this->getServerId(), "{}[Ping] Got invalid pong. (Responded pong id {} but expected {})", CLIENT_STR_LOG_PREFIX, packet->packetId(), this->lastPingId);
+            logMessage(this->getServerId(), "{}[Ping] Got invalid pong. (Responded pong id {} but expected {})", CLIENT_STR_LOG_PREFIX, packet->packetId(), this->lastPingId);
         }
 #endif
         return;
     }
 
 #ifdef PKT_LOG_PING
-	logMessage(this->getServerId(), "{}[Ping] Sending pong for client requested ping {}", CLIENT_STR_LOG_PREFIX, packet->packetId());
+    logMessage(this->getServerId(), "{}[Ping] Sending pong for client requested ping {}", CLIENT_STR_LOG_PREFIX, packet->packetId());
 #endif
     char buffer[2];
     le2be16(packet->packetId(), buffer);
     auto pkt = make_shared<ServerPacket>(PacketTypeInfo::Pong, pipes::buffer_view{buffer, 2});
-	pkt->enable_flag(PacketFlag::Unencrypted);
+    pkt->enable_flag(PacketFlag::Unencrypted);
     this->connection->sendPacket(pkt);
 }
 
@@ -74,7 +74,7 @@ void VoiceClient::handlePacketVoice(const std::unique_ptr<protocol::ClientPacket
     if (packet->type() == PacketTypeInfo::Voice) {
         SpeakingClient::handlePacketVoice(packet->data(), packet->has_flag(PacketFlag::Compressed), packet->has_flag(PacketFlag::Fragmented));
     } else if(packet->type() == PacketTypeInfo::VoiceWhisper) {
-	    SpeakingClient::handlePacketVoiceWhisper(packet->data(), packet->has_flag(PacketFlag::NewProtocol));
+        SpeakingClient::handlePacketVoiceWhisper(packet->data(), packet->has_flag(PacketFlag::NewProtocol));
     }
 }
 

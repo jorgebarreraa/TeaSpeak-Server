@@ -17,323 +17,323 @@ using namespace ts::server;
 POWHandler::POWHandler(ts::server::VoiceServer *server) : server(server) { }
 
 void POWHandler::execute_tick() {
-	auto now = system_clock::now();
+    auto now = system_clock::now();
 
-	lock_guard lock(this->pending_clients_lock);
-	this->pending_clients.erase(remove_if(this->pending_clients.begin(), this->pending_clients.end(), [&, now](const shared_ptr<Client>& client) {
-		if(now - client->last_packet > seconds(5)) {
-			#ifdef POW_ERROR
-			if(client->state != LowHandshakeState::COMPLETED) { /* handshake succeeded */
-				debugMessage(this->get_server_id(), "[POW] Dropping connection from {} (Timeout)", net::to_string(client->address));
-			}
-			#endif
-			return true;
-		}
-		return false;
-	}), this->pending_clients.end());
+    lock_guard lock(this->pending_clients_lock);
+    this->pending_clients.erase(remove_if(this->pending_clients.begin(), this->pending_clients.end(), [&, now](const shared_ptr<Client>& client) {
+        if(now - client->last_packet > seconds(5)) {
+            #ifdef POW_ERROR
+            if(client->state != LowHandshakeState::COMPLETED) { /* handshake succeeded */
+                debugMessage(this->get_server_id(), "[POW] Dropping connection from {} (Timeout)", net::to_string(client->address));
+            }
+            #endif
+            return true;
+        }
+        return false;
+    }), this->pending_clients.end());
 }
 
 void POWHandler::delete_client(const std::shared_ptr<ts::server::POWHandler::Client> &client) {
-	lock_guard lock(this->pending_clients_lock);
-	auto it = find(this->pending_clients.begin(), this->pending_clients.end(), client);
-	if(it != this->pending_clients.end())
-		this->pending_clients.erase(it);
+    lock_guard lock(this->pending_clients_lock);
+    auto it = find(this->pending_clients.begin(), this->pending_clients.end(), client);
+    if(it != this->pending_clients.end())
+        this->pending_clients.erase(it);
 }
 
 void POWHandler::handle_datagram(int socket, const sockaddr_storage &address,msghdr &info, const pipes::buffer_view &buffer) {
-	if(buffer.length() < MAC_SIZE + CLIENT_HEADER_SIZE + 5)
-		return; /* too short packet! */
+    if(buffer.length() < MAC_SIZE + CLIENT_HEADER_SIZE + 5)
+        return; /* too short packet! */
 
-	std::shared_ptr<Client> client;
-	{
-		lock_guard lock(this->pending_clients_lock);
-		for(const auto& c : this->pending_clients)
-			if(c->socket == socket && memcmp(&address, &c->address, sizeof(sockaddr_storage)) == 0) {
-				client = c;
-				break;
-			}
+    std::shared_ptr<Client> client;
+    {
+        lock_guard lock(this->pending_clients_lock);
+        for(const auto& c : this->pending_clients)
+            if(c->socket == socket && memcmp(&address, &c->address, sizeof(sockaddr_storage)) == 0) {
+                client = c;
+                break;
+            }
 
-		if(!client) {
-			#ifdef POW_DEBUG
-			debugMessage(this->get_server_id(), "[POW] Got a new connection from {}", net::to_string(address));
-			#endif
-			//We've got a new client
-			client = make_shared<Client>();
-			client->state = LowHandshakeState::UNSET;
-			this->pending_clients.push_back(client);
-		}
-	}
+        if(!client) {
+            #ifdef POW_DEBUG
+            debugMessage(this->get_server_id(), "[POW] Got a new connection from {}", net::to_string(address));
+            #endif
+            //We've got a new client
+            client = make_shared<Client>();
+            client->state = LowHandshakeState::UNSET;
+            this->pending_clients.push_back(client);
+        }
+    }
 
-	unique_lock lock(client->handle_lock, defer_lock_t{});
-	if(!lock.try_lock_for(nanoseconds(15 * 1000))) {
-		//Failed to acquire handle lock
-		return;
-	}
+    unique_lock lock(client->handle_lock, defer_lock_t{});
+    if(!lock.try_lock_for(nanoseconds(15 * 1000))) {
+        //Failed to acquire handle lock
+        return;
+    }
 
-	if(client->state == LowHandshakeState::UNSET) { /* initialize client */
-		client->socket = socket;
-		client->client_version = be2le32(&buffer[MAC_SIZE + CLIENT_HEADER_SIZE]);
-		memcpy(&client->address, &address, sizeof(client->address));
-		io::DatagramPacket::extract_info(info, client->address_info);
+    if(client->state == LowHandshakeState::UNSET) { /* initialize client */
+        client->socket = socket;
+        client->client_version = be2le32(&buffer[MAC_SIZE + CLIENT_HEADER_SIZE]);
+        memcpy(&client->address, &address, sizeof(client->address));
+        io::DatagramPacket::extract_info(info, client->address_info);
 
-		client->state = LowHandshakeState::COOKIE_GET;
-	}
-	client->last_packet = system_clock::now();
+        client->state = LowHandshakeState::COOKIE_GET;
+    }
+    client->last_packet = system_clock::now();
 
-	/* buffer is in client packet format, but we dont need to parse because we dont need the header */
-	auto data = buffer.view(MAC_SIZE + CLIENT_HEADER_SIZE);
-	//this->crypto.client_time = be2le32((char*) packet->data().data_ptr(), 0); /* client timestamp */
-	auto packet_state = static_cast<LowHandshakeState>(data[4]);
-	#ifdef POW_DEBUG
-	debugMessage(this->get_server_id(), "[POW][{}] Received packet with state {}. length: {}", net::to_string(address), packet_state, data.length());
-	#endif
+    /* buffer is in client packet format, but we dont need to parse because we dont need the header */
+    auto data = buffer.view(MAC_SIZE + CLIENT_HEADER_SIZE);
+    //this->crypto.client_time = be2le32((char*) packet->data().data_ptr(), 0); /* client timestamp */
+    auto packet_state = static_cast<LowHandshakeState>(data[4]);
+    #ifdef POW_DEBUG
+    debugMessage(this->get_server_id(), "[POW][{}] Received packet with state {}. length: {}", net::to_string(address), packet_state, data.length());
+    #endif
 
-	if(packet_state < client->state) {
-		#ifdef POW_ERROR
-		debugMessage(this->get_server_id(), "[POW][{}] Received packet with lower state then the current state. Jumping back. Current state: {}, New state: {}", net::to_string(address), client->state, packet_state);
-		#endif
-		client->state = packet_state;
-	} else if(packet_state != client->state) {
-		if(packet_state == LowHandshakeState::PUZZLE_GET && client->state == LowHandshakeState::COOKIE_GET) {
-			if(!config::voice::enforce_coocie_handshake) {
-				#ifdef POW_DEBUG
-				debugMessage(this->get_server_id(), "[POW][{}] Client wants a puzzle, but we expected a cookie. Ignoring it and jump ahead to the puzzle.", net::to_string(address));
-				#endif
-				client->state = LowHandshakeState::PUZZLE_GET;
-				client->server_control_data[0] = 0; /* disable cookie check */
-				goto handle_packet;
-			}
-		}
-		#ifdef POW_ERROR
-		debugMessage(this->get_server_id(), "[POW][{}] Received packet an unexpected state. Expected: {}, Received: {}. Resetting client", net::to_string(address), client->state, packet_state);
-		#endif
-		this->reset_client(client);
-		return;
-	}
+    if(packet_state < client->state) {
+        #ifdef POW_ERROR
+        debugMessage(this->get_server_id(), "[POW][{}] Received packet with lower state then the current state. Jumping back. Current state: {}, New state: {}", net::to_string(address), client->state, packet_state);
+        #endif
+        client->state = packet_state;
+    } else if(packet_state != client->state) {
+        if(packet_state == LowHandshakeState::PUZZLE_GET && client->state == LowHandshakeState::COOKIE_GET) {
+            if(!config::voice::enforce_coocie_handshake) {
+                #ifdef POW_DEBUG
+                debugMessage(this->get_server_id(), "[POW][{}] Client wants a puzzle, but we expected a cookie. Ignoring it and jump ahead to the puzzle.", net::to_string(address));
+                #endif
+                client->state = LowHandshakeState::PUZZLE_GET;
+                client->server_control_data[0] = 0; /* disable cookie check */
+                goto handle_packet;
+            }
+        }
+        #ifdef POW_ERROR
+        debugMessage(this->get_server_id(), "[POW][{}] Received packet an unexpected state. Expected: {}, Received: {}. Resetting client", net::to_string(address), client->state, packet_state);
+        #endif
+        this->reset_client(client);
+        return;
+    }
 
-	handle_packet:
-	if(packet_state == LowHandshakeState::COOKIE_GET)
-		this->handle_cookie_get(client, data);
-	else if(packet_state == LowHandshakeState::PUZZLE_GET)
-		this->handle_puzzle_get(client, data);
-	else if(packet_state == LowHandshakeState::PUZZLE_SOLVE)
-		this->handle_puzzle_solve(client, data);
-	else {
-		#ifdef POW_ERROR
-		debugMessage(this->get_server_id(), "[POW][{}] Got an invalid packet state of type {}. Resetting client.", net::to_string(address), packet_state);
-		#endif
-		this->reset_client(client);
-		return;
-	}
+    handle_packet:
+    if(packet_state == LowHandshakeState::COOKIE_GET)
+        this->handle_cookie_get(client, data);
+    else if(packet_state == LowHandshakeState::PUZZLE_GET)
+        this->handle_puzzle_get(client, data);
+    else if(packet_state == LowHandshakeState::PUZZLE_SOLVE)
+        this->handle_puzzle_solve(client, data);
+    else {
+        #ifdef POW_ERROR
+        debugMessage(this->get_server_id(), "[POW][{}] Got an invalid packet state of type {}. Resetting client.", net::to_string(address), packet_state);
+        #endif
+        this->reset_client(client);
+        return;
+    }
 }
 
 void POWHandler::send_data(const std::shared_ptr<ts::server::POWHandler::Client> &client, const pipes::buffer_view &buffer) {
-	auto datagram = io::DatagramPacket::create(client->address, client->address_info, buffer.length() + MAC_SIZE + SERVER_HEADER_SIZE, nullptr);
-	if(!datagram) return; //Should never happen
+    auto datagram = io::DatagramPacket::create(client->address, client->address_info, buffer.length() + MAC_SIZE + SERVER_HEADER_SIZE, nullptr);
+    if(!datagram) return; //Should never happen
 
-	/* first 8 bytes mac */
-	memcpy(&datagram->data[0], "TS3INIT1", 8);
+    /* first 8 bytes mac */
+    memcpy(&datagram->data[0], "TS3INIT1", 8);
 
-	/* 2 bytes packet id (const 101) */
-	le2be16(101, &datagram->data[8]);
+    /* 2 bytes packet id (const 101) */
+    le2be16(101, &datagram->data[8]);
 
-	/* 1 byte flags and type */
-	datagram->data[10] = (uint8_t) (0x08 | 0x80);
+    /* 1 byte flags and type */
+    datagram->data[10] = (uint8_t) (0x08 | 0x80);
 
-	memcpy(&datagram->data[11], buffer.data_ptr(), buffer.length());
-	this->server->send_datagram(client->socket, datagram);
+    memcpy(&datagram->data[11], buffer.data_ptr(), buffer.length());
+    this->server->send_datagram(client->socket, datagram);
 }
 
 void POWHandler::reset_client(const std::shared_ptr<ts::server::POWHandler::Client> &client) {
-	uint8_t buffer[2] = {COMMAND_RESET, 0};
-	this->send_data(client, pipes::buffer_view{buffer, 2});
-	client->state = LowHandshakeState::COOKIE_GET;
+    uint8_t buffer[2] = {COMMAND_RESET, 0};
+    this->send_data(client, pipes::buffer_view{buffer, 2});
+    client->state = LowHandshakeState::COOKIE_GET;
 }
 
 inline void generate_random(uint8_t *destination, size_t length) {
-	while(length-- > 0)
-		*(destination++) = (uint8_t) rand();
+    while(length-- > 0)
+        *(destination++) = (uint8_t) rand();
 }
 
 inline void write_reversed(uint8_t* destination, uint8_t* source, size_t length) {
-	destination += length;
-	while(length-- > 0)
-		*(--destination) = *(source++);
+    destination += length;
+    while(length-- > 0)
+        *(--destination) = *(source++);
 }
 
 void POWHandler::handle_cookie_get(const std::shared_ptr<ts::server::POWHandler::Client> &client, const pipes::buffer_view &buffer) {
-	if(buffer.length() != 21) {
-		#ifdef POW_ERROR
-		debugMessage(this->get_server_id(), "[POW][{}][Cookie] Received an invalid packet with an invalid length. Expected {} bytes, but got {} bytes", net::to_string(client->address), 21, buffer.length());
-		#endif
-		return;
-	}
+    if(buffer.length() != 21) {
+        #ifdef POW_ERROR
+        debugMessage(this->get_server_id(), "[POW][{}][Cookie] Received an invalid packet with an invalid length. Expected {} bytes, but got {} bytes", net::to_string(client->address), 21, buffer.length());
+        #endif
+        return;
+    }
 
-	/* initialize data */
-	if(client->server_control_data[0] == 0) {
-		generate_random(client->server_control_data, 16);
-		client->server_control_data[0] |= 1;
-	}
+    /* initialize data */
+    if(client->server_control_data[0] == 0) {
+        generate_random(client->server_control_data, 16);
+        client->server_control_data[0] |= 1;
+    }
 
-	/* parse values */
-	memcpy(client->client_control_data, &buffer[9], 4);
+    /* parse values */
+    memcpy(client->client_control_data, &buffer[9], 4);
 
-	/* send response */
-	{
-		uint8_t response_buffer[21];
-		response_buffer[0] = LowHandshakeState::COOKIE_SET;
-		memcpy(&response_buffer[1], client->server_control_data, 16);
-		write_reversed(&response_buffer[17], client->client_control_data, 4);
+    /* send response */
+    {
+        uint8_t response_buffer[21];
+        response_buffer[0] = LowHandshakeState::COOKIE_SET;
+        memcpy(&response_buffer[1], client->server_control_data, 16);
+        write_reversed(&response_buffer[17], client->client_control_data, 4);
 
-		this->send_data(client, pipes::buffer_view{response_buffer, 21});
-	}
+        this->send_data(client, pipes::buffer_view{response_buffer, 21});
+    }
 
-	client->state = LowHandshakeState::PUZZLE_GET;
+    client->state = LowHandshakeState::PUZZLE_GET;
 }
 
 void POWHandler::handle_puzzle_get(const std::shared_ptr<ts::server::POWHandler::Client> &client, const pipes::buffer_view &buffer) {
-	if(buffer.length() != 25) {
-		#ifdef POW_ERROR
-		debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle request with an invalid length. Expected {} bytes, but got {} bytes", net::to_string(client->address), 25, buffer.length());
-		#endif
-		return;
-	}
+    if(buffer.length() != 25) {
+        #ifdef POW_ERROR
+        debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle request with an invalid length. Expected {} bytes, but got {} bytes", net::to_string(client->address), 25, buffer.length());
+        #endif
+        return;
+    }
 
-	/* verify the server cookie */
-	if(client->server_control_data[0] != 0) {
-		if(memcmp(client->server_control_data, &buffer[5], 16) != 0) {
-			#ifdef POW_ERROR
-			debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle request. Returned server cookie dosnt match! Resetting client", net::to_string(client->address));
-			#endif
-			this->reset_client(client);
-			return;
-		}
-	}
+    /* verify the server cookie */
+    if(client->server_control_data[0] != 0) {
+        if(memcmp(client->server_control_data, &buffer[5], 16) != 0) {
+            #ifdef POW_ERROR
+            debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle request. Returned server cookie dosnt match! Resetting client", net::to_string(client->address));
+            #endif
+            this->reset_client(client);
+            return;
+        }
+    }
 
-	if(!client->rsa_challenge)
-		client->rsa_challenge = serverInstance->getVoiceServerManager()->rsaPuzzles()->nextPuzzle();
+    if(!client->rsa_challenge)
+        client->rsa_challenge = serverInstance->getVoiceServerManager()->rsaPuzzles()->nextPuzzle();
 
-	/* send response */
-	{
-		size_t response_length = 1 + 64 * 2 + 4 + 100;
-		uint8_t response_buffer[response_length];
+    /* send response */
+    {
+        size_t response_length = 1 + 64 * 2 + 4 + 100;
+        uint8_t response_buffer[response_length];
 
-		/* first byte step */
-		response_buffer[0] = LowHandshakeState::PUZZLE_SET;
+        /* first byte step */
+        response_buffer[0] = LowHandshakeState::PUZZLE_SET;
 
-		/* 64 bytes x */
-		memcpy(&response_buffer[1], client->rsa_challenge->data_x, 64);
+        /* 64 bytes x */
+        memcpy(&response_buffer[1], client->rsa_challenge->data_x, 64);
 
-		/* 64 bytes n */
-		memcpy(&response_buffer[1 + 64], client->rsa_challenge->data_n, 64);
+        /* 64 bytes n */
+        memcpy(&response_buffer[1 + 64], client->rsa_challenge->data_n, 64);
 
-		/* 2 bytes exponent (level) */
-		le2be32(client->rsa_challenge->level, &response_buffer[1 + 64 + 64]);
+        /* 2 bytes exponent (level) */
+        le2be32(client->rsa_challenge->level, &response_buffer[1 + 64 + 64]);
 
-		/* custom server data (empty) */
-		memset(&response_buffer[1 + 64 * 2 + 4], 0, 100);
+        /* custom server data (empty) */
+        memset(&response_buffer[1 + 64 * 2 + 4], 0, 100);
 
-		this->send_data(client, pipes::buffer_view{response_buffer, response_length});
-	}
+        this->send_data(client, pipes::buffer_view{response_buffer, response_length});
+    }
 
-	client->state = LowHandshakeState::PUZZLE_SOLVE;
+    client->state = LowHandshakeState::PUZZLE_SOLVE;
 }
 
 void POWHandler::handle_puzzle_solve(const std::shared_ptr<ts::server::POWHandler::Client> &client, const pipes::buffer_view &buffer) {
-	if(buffer.length() < 301) {
-		#ifdef POW_ERROR
-		debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle solution with an invalid length. Expected at least {} bytes, but got {} bytes", net::to_string(client->address), 301, buffer.length());
-		#endif
-		return;
-	}
+    if(buffer.length() < 301) {
+        #ifdef POW_ERROR
+        debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle solution with an invalid length. Expected at least {} bytes, but got {} bytes", net::to_string(client->address), 301, buffer.length());
+        #endif
+        return;
+    }
 
-	if(!client->rsa_challenge) {
-		#ifdef POW_ERROR
-		debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received a puzzle solution for a puzzle which hasnt yet been decided! Resetting client", net::to_string(client->address));
-		#endif
-		this->reset_client(client);
-		return;
-	}
+    if(!client->rsa_challenge) {
+        #ifdef POW_ERROR
+        debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received a puzzle solution for a puzzle which hasnt yet been decided! Resetting client", net::to_string(client->address));
+        #endif
+        this->reset_client(client);
+        return;
+    }
 
-	/* validate data */
-	{
-		/* should we validate x,n and level as well? */
+    /* validate data */
+    {
+        /* should we validate x,n and level as well? */
 
-		if(memcmp(client->rsa_challenge->data_result, &buffer[4 + 1 + 2 * 64 + 04 + 100], 64) != 0) {
-			#ifdef POW_ERROR
-			debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle solution! Resetting client", net::to_string(client->address));
-			#endif
-			this->reset_client(client);
-			return;
-		}
-	}
+        if(memcmp(client->rsa_challenge->data_result, &buffer[4 + 1 + 2 * 64 + 04 + 100], 64) != 0) {
+            #ifdef POW_ERROR
+            debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle solution! Resetting client", net::to_string(client->address));
+            #endif
+            this->reset_client(client);
+            return;
+        }
+    }
 
-	auto command = buffer.view(301);
-	#ifdef POW_DEBUG
-	debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Puzzle solved, received command {}", net::to_string(client->address), command.string());
-	#endif
+    auto command = buffer.view(301);
+    #ifdef POW_DEBUG
+    debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Puzzle solved, received command {}", net::to_string(client->address), command.string());
+    #endif
 
-	auto voice_client = this->register_verified_client(client);
-	if(voice_client) {
-		auto& read_queue = voice_client->connection->packet_buffers()[protocol::COMMAND];
+    auto voice_client = this->register_verified_client(client);
+    if(voice_client) {
+        auto& read_queue = voice_client->connection->packet_buffers()[protocol::COMMAND];
 
-		auto packet = make_unique<protocol::ClientPacket>(protocol::PacketTypeInfo::Command, command);
-		packet->memory_state.id_branded = false;
-		packet->applyPacketId(0, 0); /* first packet */
+        auto packet = make_unique<protocol::ClientPacket>(protocol::PacketTypeInfo::Command, command);
+        packet->memory_state.id_branded = false;
+        packet->applyPacketId(0, 0); /* first packet */
 
-		{
-			unique_lock buffer_lock(read_queue.buffer_lock);
-			if(read_queue.current_index() == 0) {
-				if(!read_queue.insert_index(0, move(packet))) {
-					#ifdef POW_ERROR
-					debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Failed to insert command packet into buffer!", net::to_string(client->address));
-					#endif
-					return;
-				}
-			} else {
-				read_queue.push_front(move(packet));
-			}
-		}
+        {
+            unique_lock buffer_lock(read_queue.buffer_lock);
+            if(read_queue.current_index() == 0) {
+                if(!read_queue.insert_index(0, move(packet))) {
+                    #ifdef POW_ERROR
+                    debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Failed to insert command packet into buffer!", net::to_string(client->address));
+                    #endif
+                    return;
+                }
+            } else {
+                read_queue.push_front(move(packet));
+            }
+        }
 
-		this->server->schedule_execute(&*voice_client);
-		client->state = LowHandshakeState::COMPLETED;
-	} else {
-		#ifdef POW_ERROR
-		debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Failed to initialize client. Doing nothing, until a new packet.", net::to_string(client->address));
-		#endif
-	}
+        this->server->schedule_execute(&*voice_client);
+        client->state = LowHandshakeState::COMPLETED;
+    } else {
+        #ifdef POW_ERROR
+        debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Failed to initialize client. Doing nothing, until a new packet.", net::to_string(client->address));
+        #endif
+    }
 }
 
 shared_ptr<VoiceClient> POWHandler::register_verified_client(const std::shared_ptr <ts::server::POWHandler::Client> &client) {
-	shared_ptr<VoiceClient> voice_client;
-	{
-		lock_guard lock(this->server->connectionLock);
-		for(const auto& connection : this->server->activeConnections) {
-			if(memcmp(&connection->remote_address, &client->address, sizeof(client->address)) == 0){
-				voice_client = connection;
-				break;
-			}
-		}
-	}
+    shared_ptr<VoiceClient> voice_client;
+    {
+        lock_guard lock(this->server->connectionLock);
+        for(const auto& connection : this->server->activeConnections) {
+            if(memcmp(&connection->remote_address, &client->address, sizeof(client->address)) == 0){
+                voice_client = connection;
+                break;
+            }
+        }
+    }
 
-	if(!voice_client) {
-		voice_client = std::make_shared<VoiceClient>(this->server->get_server()->getVoiceServer(), &client->address);
-		voice_client->_this = voice_client;
-		voice_client->initialize();
+    if(!voice_client) {
+        voice_client = std::make_shared<VoiceClient>(this->server->get_server()->getVoiceServer(), &client->address);
+        voice_client->_this = voice_client;
+        voice_client->initialize();
 
-		voice_client->socket = client->socket;
-		voice_client->state = ConnectionState::INIT_HIGH;
-		memcpy(&voice_client->address_info, &client->address_info, sizeof(client->address_info));
+        voice_client->socket = client->socket;
+        voice_client->state = ConnectionState::INIT_HIGH;
+        memcpy(&voice_client->address_info, &client->address_info, sizeof(client->address_info));
 
-		{
-			lock_guard lock(this->server->connectionLock);
-			server->activeConnections.push_back(voice_client);
-		}
+        {
+            lock_guard lock(this->server->connectionLock);
+            server->activeConnections.push_back(voice_client);
+        }
 
-		debugMessage(this->get_server_id(), "Having new voice client. Remote address: {}", voice_client->getLoggingPeerIp() +":" + to_string(voice_client->getPeerPort()));
-	}
-	voice_client->crypto.client_time = client->client_version;
-	voice_client->last_packet_handshake = system_clock::now();
+        debugMessage(this->get_server_id(), "Having new voice client. Remote address: {}", voice_client->getLoggingPeerIp() +":" + to_string(voice_client->getPeerPort()));
+    }
+    voice_client->crypto.client_time = client->client_version;
+    voice_client->last_packet_handshake = system_clock::now();
 
-	return voice_client;
+    return voice_client;
 }

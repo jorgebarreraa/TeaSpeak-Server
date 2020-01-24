@@ -139,32 +139,32 @@ std::string config::music::command_prefix;
 #define WARN_SENSITIVE(path) COMMENT(path, "Do NOT TOUCH unless you're 100% sure!")
 
 class ConfigParseError : public exception {
-	public:
-		ConfigParseError(shared_ptr<EntryBinding> entry, std::string message) : binding(move(entry)), message(std::move(message)) { }
+    public:
+        ConfigParseError(shared_ptr<EntryBinding> entry, std::string message) : binding(move(entry)), message(std::move(message)) { }
 
-		const char *what() const noexcept {
-			return message.c_str();
-		}
+        const char *what() const noexcept {
+            return message.c_str();
+        }
 
-		shared_ptr<EntryBinding> entry() const { return this->binding; }
-	private:
-		shared_ptr<EntryBinding> binding;
-		std::string message;
+        shared_ptr<EntryBinding> entry() const { return this->binding; }
+    private:
+        shared_ptr<EntryBinding> binding;
+        std::string message;
 };
 
 class PathNodeError : public exception {
-	public:
-		PathNodeError(std::string path, std::string message) : _message(std::move(message)), _path(std::move(path)) { }
+    public:
+        PathNodeError(std::string path, std::string message) : _message(std::move(message)), _path(std::move(path)) { }
 
-		const char *what() const noexcept {
-			return _message.c_str();
-		}
+        const char *what() const noexcept {
+            return _message.c_str();
+        }
 
-		const std::string path() const { return this->_path; }
-		const std::string message() const { return this->_message; }
-	private:
-		std::string _path;
-		std::string _message;
+        const std::string path() const { return this->_path; }
+        const std::string message() const { return this->_message; }
+    private:
+        std::string _path;
+        std::string _message;
 };
 
 std::string escapeJsonString(const std::string& input) {
@@ -246,13 +246,13 @@ vector<YAML::Node> resolveNode(const YAML::Node &root,const string& path, bool o
 
     auto entries = split(path, '.');
     for(auto it = entries.begin(); it != entries.end(); it++) {
-	    auto& back = result.back();
-	    if(back.IsMap() || it == entries.end() || back.IsNull())
-		    result.push_back(back[*it]);
-	    else if(!back.IsDefined() || override_old)
-		    result.push_back((back = YAML::Node(YAML::NodeType::Map))[*it]);
-	    else
-	    	throw PathNodeError(path, "Node '" + *it + "' isnt a sequence");
+        auto& back = result.back();
+        if(back.IsMap() || it == entries.end() || back.IsNull())
+            result.push_back(back[*it]);
+        else if(!back.IsDefined() || override_old)
+            result.push_back((back = YAML::Node(YAML::NodeType::Map))[*it]);
+        else
+            throw PathNodeError(path, "Node '" + *it + "' isnt a sequence");
     }
     return result;
 }
@@ -272,44 +272,44 @@ void remapValue(YAML::Node& node, const string &oldPath, const string &newPath){
 }
 
 void build_comments(map<string,deque<string>>& map, const std::deque<std::shared_ptr<EntryBinding>>& bindings) {
-	for(const auto& entry : bindings) {
-		for(const auto& message : entry->description) {
-			if(message.first.empty()) {
-				for(const auto& m : message.second)
-					map[entry->key].push_back(m);
-			} else {
-				map[entry->key].push_back(message.first + ":");
-				for(const auto& m : message.second)
-					map[entry->key].push_back("  " + m);
-			}
-		}
+    for(const auto& entry : bindings) {
+        for(const auto& message : entry->description) {
+            if(message.first.empty()) {
+                for(const auto& m : message.second)
+                    map[entry->key].push_back(m);
+            } else {
+                map[entry->key].push_back(message.first + ":");
+                for(const auto& m : message.second)
+                    map[entry->key].push_back("  " + m);
+            }
+        }
 
-		if(entry->value_description)
-			map[entry->key].push_back(entry->value_description());
-	}
+        if(entry->value_description)
+            map[entry->key].push_back(entry->value_description());
+    }
 }
 
 void read_bindings(YAML::Node& root, const std::deque<std::shared_ptr<EntryBinding>>& bindings, uint8_t required_flags = 0) {
-	for(const auto& entry : bindings) {
-		if(entry->bounded_by == 2) continue;
-		if(required_flags > 0 && (entry->flags & required_flags) == 0) continue;
+    for(const auto& entry : bindings) {
+        if(entry->bounded_by == 2) continue;
+        if(required_flags > 0 && (entry->flags & required_flags) == 0) continue;
 
-		auto nodes = resolveNode(root, entry->key);
-		assert(!nodes.empty());
-		assert(entry->read_config);
+        auto nodes = resolveNode(root, entry->key);
+        assert(!nodes.empty());
+        assert(entry->read_config);
 
-		if((entry->flags & PREMIUM_ONLY) > 0 && !config::license->isPremium()) {
-			const auto default_value = entry->default_value();
-			if(nodes.back().IsNull() || !nodes.back().IsDefined())
-				entry->set_default(nodes.back());
+        if((entry->flags & PREMIUM_ONLY) > 0 && !config::license->isPremium()) {
+            const auto default_value = entry->default_value();
+            if(nodes.back().IsNull() || !nodes.back().IsDefined())
+                entry->set_default(nodes.back());
 
-			for(const auto& e : entry->default_value())
-				entry->read_argument(e);
-			continue;
-		}
+            for(const auto& e : entry->default_value())
+                entry->read_argument(e);
+            continue;
+        }
 
-		entry->read_config(nodes.back());
-	}
+        entry->read_config(nodes.back());
+    }
 }
 
 inline string apply_comments(stringstream &in, map<string, deque<string>>& comments);
@@ -318,7 +318,7 @@ std::deque<std::shared_ptr<EntryBinding>> create_local_bindings(int& version, st
 #define CURRENT_CONFIG_VERSION 14
 static std::string _config_path;
 vector<string> config::parseConfig(const std::string& path) {
-	_config_path = path;
+    _config_path = path;
 
     vector<string> errors;
     saveConfig = false;
@@ -333,21 +333,21 @@ vector<string> config::parseConfig(const std::string& path) {
     }
     cfgStream.close();
 
-	map<string,deque<string>> comments;
+    map<string,deque<string>> comments;
     try {
-    	int config_version;
-    	string teaspeak_license;
-	    {
-	    	auto bindings = create_local_bindings(config_version, teaspeak_license);
-		    read_bindings(config, bindings);
-		    build_comments(comments, bindings);
-	    }
-	    if(config_version > CURRENT_CONFIG_VERSION) {
-		    errors.push_back("Given config version is higher that currently supported config version!");
-		    errors.push_back("Decrease the version by hand to " + to_string(CURRENT_CONFIG_VERSION));
-		    errors.push_back("Attention: Decreasing the version could may lead to data loss!");
-		    return errors;
-	    }
+        int config_version;
+        string teaspeak_license;
+        {
+            auto bindings = create_local_bindings(config_version, teaspeak_license);
+            read_bindings(config, bindings);
+            build_comments(comments, bindings);
+        }
+        if(config_version > CURRENT_CONFIG_VERSION) {
+            errors.push_back("Given config version is higher that currently supported config version!");
+            errors.push_back("Decrease the version by hand to " + to_string(CURRENT_CONFIG_VERSION));
+            errors.push_back("Attention: Decreasing the version could may lead to data loss!");
+            return errors;
+        }
         {
             if(config_version != CURRENT_CONFIG_VERSION) {
                 logMessage(LOG_GENERAL, "You're using an outdated config.");
@@ -382,102 +382,102 @@ vector<string> config::parseConfig(const std::string& path) {
                         remapValue(config, "messages.mute.kick_invalid.command", "messages.kick_invalid.command");
                         remapValue(config, "messages.mute.kick_invalid.badges", "messages.kick_invalid.badges");
                         remapValue(config, "messages.level", "log.terminal_level");
-	                case 11:
-		                remapValue(config, "general.database_url", "general.database.url");
-                	case 12:
-	                {
-		                auto nodes_certificate = YAML::Clone(resolveNode(config, "web.ssl.certificate").back()); //We'll clone here because we're overriding it later
-		                auto nodes_key = resolveNode(config, "web.ssl.privatekey").back();
+                    case 11:
+                        remapValue(config, "general.database_url", "general.database.url");
+                    case 12:
+                    {
+                        auto nodes_certificate = YAML::Clone(resolveNode(config, "web.ssl.certificate").back()); //We'll clone here because we're overriding it later
+                        auto nodes_key = resolveNode(config, "web.ssl.privatekey").back();
 
-		                if(nodes_certificate.IsDefined() && nodes_key.IsDefined()) {
-			                auto node_certificates_default = resolveNode(config, "web.ssl.certificate.default", true);
-			                node_certificates_default.back() = YAML::Node(YAML::NodeType::Map);
-			                node_certificates_default.back()["certificate"] = nodes_certificate;
-			                node_certificates_default.back()["private_key"] = nodes_key;
-		                }
+                        if(nodes_certificate.IsDefined() && nodes_key.IsDefined()) {
+                            auto node_certificates_default = resolveNode(config, "web.ssl.certificate.default", true);
+                            node_certificates_default.back() = YAML::Node(YAML::NodeType::Map);
+                            node_certificates_default.back()["certificate"] = nodes_certificate;
+                            node_certificates_default.back()["private_key"] = nodes_key;
+                        }
 
-		                nodes_key = YAML::Node(YAML::NodeType::Undefined);
-	                }
-                	case 13:
-	                {
-		                auto nodes_key = resolveNode(config, "binding.query.host").back();
-		                if(nodes_key.IsDefined() && nodes_key.as<string>() == "0.0.0.0")
-			                nodes_key = nodes_key.as<string>() + ",[::]";
-		                auto node_ft = resolveNode(config, "binding.file.host").back();
-		                if(node_ft.IsDefined() && node_ft.as<string>() == "0.0.0.0")
-			                node_ft = node_ft.as<string>() + ",[::]";
-	                }
-	                default:
+                        nodes_key = YAML::Node(YAML::NodeType::Undefined);
+                    }
+                    case 13:
+                    {
+                        auto nodes_key = resolveNode(config, "binding.query.host").back();
+                        if(nodes_key.IsDefined() && nodes_key.as<string>() == "0.0.0.0")
+                            nodes_key = nodes_key.as<string>() + ",[::]";
+                        auto node_ft = resolveNode(config, "binding.file.host").back();
+                        if(node_ft.IsDefined() && node_ft.as<string>() == "0.0.0.0")
+                            node_ft = node_ft.as<string>() + ",[::]";
+                    }
+                    default:
                         break;
                 }
                 config["version"] = CURRENT_CONFIG_VERSION;
-	            config_version = CURRENT_CONFIG_VERSION;
+                config_version = CURRENT_CONFIG_VERSION;
             }
         }
 
         //License parsing
         license_parsing:
-	    {
-		    string err;
-		    if(teaspeak_license.empty() || teaspeak_license == "none") {
-			    //Due to an implementation mistake every default license looks like this:
-			    //AQA7CN26AAAAAMoLy9BIR2S9HyMeqBx7ZMUUc1rFXkt5YztwZCQRngncqtSs8hsQrzszzeNQSEcVXLtvIhm6m331OgjdugAAAADKbA25Oxab9/MK0xK3iZ8mUg+YkaZQkYS2Bj4Kcq2WFTCynv+sIfeYaei+VV8f/AJvxJDUfADJoSoGX85BIT3cTV+usRs3Adx0Ix/Wi5G4roL8Ypl0p8lYwELLGEVyEQf21rYMWOtVkQk2yoGuQikgLxr6p9sShKmAoES1lbHr8Xk=
-			    //teaspeak_license = license::createLocalLicence(license::LicenseType::DEMO, system_clock::time_point(), "TeaSpeak");
-			    teaspeak_license = strobf("AQA7CN26AAAAAMoLy9BIR2S9HyMeqBx7ZMUUc1rFXkt5YztwZCQRngncqtSs8hsQrzszzeNQSEcVXLtvIhm6m331OgjdugAAAADKbA25Oxab9/MK0xK3iZ8mUg+YkaZQkYS2Bj4Kcq2WFTCynv+sIfeYaei+VV8f/AJvxJDUfADJoSoGX85BIT3cTV+usRs3Adx0Ix/Wi5G4roL8Ypl0p8lYwELLGEVyEQf21rYMWOtVkQk2yoGuQikgLxr6p9sShKmAoES1lbHr8Xk=").string();
-			    config::license = license::readLocalLicence(teaspeak_license, err);
-		    } else {
-			    config::license_original = license::readLocalLicence(teaspeak_license, err);
-			    config::license = config::license_original;
-		    }
+        {
+            string err;
+            if(teaspeak_license.empty() || teaspeak_license == "none") {
+                //Due to an implementation mistake every default license looks like this:
+                //AQA7CN26AAAAAMoLy9BIR2S9HyMeqBx7ZMUUc1rFXkt5YztwZCQRngncqtSs8hsQrzszzeNQSEcVXLtvIhm6m331OgjdugAAAADKbA25Oxab9/MK0xK3iZ8mUg+YkaZQkYS2Bj4Kcq2WFTCynv+sIfeYaei+VV8f/AJvxJDUfADJoSoGX85BIT3cTV+usRs3Adx0Ix/Wi5G4roL8Ypl0p8lYwELLGEVyEQf21rYMWOtVkQk2yoGuQikgLxr6p9sShKmAoES1lbHr8Xk=
+                //teaspeak_license = license::createLocalLicence(license::LicenseType::DEMO, system_clock::time_point(), "TeaSpeak");
+                teaspeak_license = strobf("AQA7CN26AAAAAMoLy9BIR2S9HyMeqBx7ZMUUc1rFXkt5YztwZCQRngncqtSs8hsQrzszzeNQSEcVXLtvIhm6m331OgjdugAAAADKbA25Oxab9/MK0xK3iZ8mUg+YkaZQkYS2Bj4Kcq2WFTCynv+sIfeYaei+VV8f/AJvxJDUfADJoSoGX85BIT3cTV+usRs3Adx0Ix/Wi5G4roL8Ypl0p8lYwELLGEVyEQf21rYMWOtVkQk2yoGuQikgLxr6p9sShKmAoES1lbHr8Xk=").string();
+                config::license = license::readLocalLicence(teaspeak_license, err);
+            } else {
+                config::license_original = license::readLocalLicence(teaspeak_license, err);
+                config::license = config::license_original;
+            }
 
-		    if(!config::license){
-			    logErrorFmt(true, LOG_GENERAL, strobf("The given license isn't valid!").string());
-			    logErrorFmt(true, LOG_GENERAL, strobf("Falling back to the default license.").string());
-			    teaspeak_license = "none";
-			    goto license_parsing;
-		    }
-		    if(!config::license){
-			    errors.emplace_back(strobf("Invalid license code!").string());
-			    return errors;
-		    }
-		    if(!config::license->isValid()) {
-		    	if(config::license->data.type == license::LicenseType::INVALID) {
-				    errors.emplace_back(strobf("Give license isn't valid!").string());
-				    return errors;
-		    	}
+            if(!config::license){
+                logErrorFmt(true, LOG_GENERAL, strobf("The given license isn't valid!").string());
+                logErrorFmt(true, LOG_GENERAL, strobf("Falling back to the default license.").string());
+                teaspeak_license = "none";
+                goto license_parsing;
+            }
+            if(!config::license){
+                errors.emplace_back(strobf("Invalid license code!").string());
+                return errors;
+            }
+            if(!config::license->isValid()) {
+                if(config::license->data.type == license::LicenseType::INVALID) {
+                    errors.emplace_back(strobf("Give license isn't valid!").string());
+                    return errors;
+                }
 
-			    logErrorFmt(true, LOG_GENERAL, strobf("The given license isn't valid!").string());
-			    logErrorFmt(true, LOG_GENERAL, strobf("Falling back to the default license.").string());
-			    teaspeak_license = "none";
-			    goto license_parsing;
-		    }
-	    }
+                logErrorFmt(true, LOG_GENERAL, strobf("The given license isn't valid!").string());
+                logErrorFmt(true, LOG_GENERAL, strobf("Falling back to the default license.").string());
+                teaspeak_license = "none";
+                goto license_parsing;
+            }
+        }
 
-	    {
-		    auto bindings = create_bindings();
-		    read_bindings(config, bindings);
-		    build_comments(comments, bindings);
+        {
+            auto bindings = create_bindings();
+            read_bindings(config, bindings);
+            build_comments(comments, bindings);
 
-		    for(const auto& entry : config::web::ice_servers) {
-			    auto dp = entry.find(':');
-			    if(dp == string::npos) {
-			    	errors.emplace_back("Invalid ice server entry! Missing port");
-			    	continue;
-			    }
-			    auto host = entry.substr(0, dp);
-			    auto port = entry.substr(dp + 1);
-			    if(port.find_last_not_of("0123456789") != string::npos)  {
-				    errors.push_back("Invalid ice server entry! Invalid port (" + port + ")");
-				    continue;
-			    }
+            for(const auto& entry : config::web::ice_servers) {
+                auto dp = entry.find(':');
+                if(dp == string::npos) {
+                    errors.emplace_back("Invalid ice server entry! Missing port");
+                    continue;
+                }
+                auto host = entry.substr(0, dp);
+                auto port = entry.substr(dp + 1);
+                if(port.find_last_not_of("0123456789") != string::npos)  {
+                    errors.push_back("Invalid ice server entry! Invalid port (" + port + ")");
+                    continue;
+                }
 
-			    try {
-			    	stoi(port);
-			    } catch(std::exception& ex) {
-				    errors.push_back("Invalid ice server entry! Invalid port (" + port + ")");
-			    }
-		    }
-	    }
+                try {
+                    stoi(port);
+                } catch(std::exception& ex) {
+                    errors.push_back("Invalid ice server entry! Invalid port (" + port + ")");
+                }
+            }
+        }
 
         auto currentVersion = strobf("TeaSpeak ").string() + build::version()->string(true);
         if(currentVersion != config::server::DefaultServerVersion) {
@@ -507,81 +507,81 @@ vector<string> config::parseConfig(const std::string& path) {
         errors.push_back("Could not read config: " + ex.msg + " @" + to_string(ex.mark.line) + ":" + to_string(ex.mark.column));
         return errors;
     } catch(const ConfigParseError& ex) {
-    	errors.push_back("Failed to parse config entry \"" + ex.entry()->key + "\": " + ex.what());
-    	return errors;
+        errors.push_back("Failed to parse config entry \"" + ex.entry()->key + "\": " + ex.what());
+        return errors;
     } catch(const PathNodeError& ex) {
-    	errors.push_back("Expected sequence for path " + ex.path() + ": " + ex.message());
-	    return errors;
+        errors.push_back("Expected sequence for path " + ex.path() + ": " + ex.message());
+        return errors;
     }
     return errors;
 }
 
 std::vector<std::string> config::reload() {
 
-	vector<string> errors;
-	saveConfig = false;
+    vector<string> errors;
+    saveConfig = false;
 
-	ifstream cfgStream(_config_path);
-	YAML::Node config;
-	try {
-		config = YAML::Load(cfgStream);
-	} catch (const YAML::ParserException& ex){
-		errors.emplace_back("Could not load config file: " + ex.msg + " @" + to_string(ex.mark.line) + ":" + to_string(ex.mark.column));
-		return errors;
-	}
+    ifstream cfgStream(_config_path);
+    YAML::Node config;
+    try {
+        config = YAML::Load(cfgStream);
+    } catch (const YAML::ParserException& ex){
+        errors.emplace_back("Could not load config file: " + ex.msg + " @" + to_string(ex.mark.line) + ":" + to_string(ex.mark.column));
+        return errors;
+    }
 
-	try {
-		int config_version;
-		string teaspeak_license;
-		{
-			auto bindings = create_local_bindings(config_version, teaspeak_license);
-			read_bindings(config, bindings, 0);
-		}
-		if(config_version != CURRENT_CONFIG_VERSION) {
-			errors.emplace_back("Given config version is no equal to the initial one!");
-			return errors;
-		}
+    try {
+        int config_version;
+        string teaspeak_license;
+        {
+            auto bindings = create_local_bindings(config_version, teaspeak_license);
+            read_bindings(config, bindings, 0);
+        }
+        if(config_version != CURRENT_CONFIG_VERSION) {
+            errors.emplace_back("Given config version is no equal to the initial one!");
+            return errors;
+        }
 
-		auto bindings = create_bindings();
-		read_bindings(config, bindings, FLAG_RELOADABLE);
-	} catch(const YAML::Exception& ex) {
-		errors.emplace_back("Could not read config: " + ex.msg + " @" + to_string(ex.mark.line) + ":" + to_string(ex.mark.column));
-		return errors;
-	} catch(const ConfigParseError& ex) {
-		errors.emplace_back("Failed to parse config entry \"" + ex.entry()->key + "\": " + ex.what());
-		return errors;
-	} catch(const PathNodeError& ex) {
-		errors.emplace_back("Expected sequence for path " + ex.path() + ": " + ex.message());
-		return errors;
-	}
+        auto bindings = create_bindings();
+        read_bindings(config, bindings, FLAG_RELOADABLE);
+    } catch(const YAML::Exception& ex) {
+        errors.emplace_back("Could not read config: " + ex.msg + " @" + to_string(ex.mark.line) + ":" + to_string(ex.mark.column));
+        return errors;
+    } catch(const ConfigParseError& ex) {
+        errors.emplace_back("Failed to parse config entry \"" + ex.entry()->key + "\": " + ex.what());
+        return errors;
+    } catch(const PathNodeError& ex) {
+        errors.emplace_back("Expected sequence for path " + ex.path() + ": " + ex.message());
+        return errors;
+    }
 
-	return errors;
+    return errors;
 }
 
 void bind_string_description(const shared_ptr<EntryBinding>& _entry, std::string& target, const std::string& default_value) {
-	_entry->default_value = [default_value]() -> std::deque<std::string> { return { default_value }; };
-	_entry->value_description = [] { return "The value must be a string"; };
+    _entry->default_value = [default_value]() -> std::deque<std::string> { return { default_value }; };
+    _entry->value_description = [] { return "The value must be a string"; };
 }
 
 void bind_string_parse(const shared_ptr<EntryBinding>& _entry, std::string& target, const std::string& default_value) {
-	weak_ptr weak_entry = _entry;
+    weak_ptr weak_entry = _entry;
 
-	_entry->set_default = [weak_entry, default_value](YAML::Node& node) {
-		auto entry = weak_entry.lock();
-		if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
+    _entry->set_default = [weak_entry, default_value](YAML::Node& node) {
+        auto entry = weak_entry.lock();
+        if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
 
-		node = default_value;
-	};
+        node = default_value;
+    };
 
-	_entry->read_config = [weak_entry, default_value, &target](YAML::Node& node) {
-	    auto entry = weak_entry.lock();
-	    if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
+    _entry->read_config = [weak_entry, default_value, &target](YAML::Node& node) {
+        auto entry = weak_entry.lock();
+        if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
 
         if(!node.IsDefined() || node.IsNull()) {
             if((entry->flags & FLAG_REQUIRE) > 0)
                 throw ConfigParseError(entry, "missing required setting");
             else
-	            entry->set_default(node);
+                entry->set_default(node);
         }
         try {
             target = node.as<string>();
@@ -589,7 +589,7 @@ void bind_string_parse(const shared_ptr<EntryBinding>& _entry, std::string& targ
         } catch (const YAML::BadConversion& e) {
             throw ConfigParseError(entry, "Invalid node content. Requested was a string!");
         }
-	};
+    };
 
     _entry->read_argument = [weak_entry, &target](const std::string& value) {
         auto entry = weak_entry.lock();
@@ -602,42 +602,42 @@ void bind_string_parse(const shared_ptr<EntryBinding>& _entry, std::string& targ
 
 template<typename T>
 inline std::string type_name() {
-	int status;
-	std::string tname = typeid(T).name();
-	char *demangled_name = abi::__cxa_demangle(tname.c_str(), NULL, NULL, &status);
-	if(status == 0) {
-		tname = demangled_name;
-		std::free(demangled_name);
-	}
-	return tname;
+    int status;
+    std::string tname = typeid(T).name();
+    char *demangled_name = abi::__cxa_demangle(tname.c_str(), NULL, NULL, &status);
+    if(status == 0) {
+        tname = demangled_name;
+        std::free(demangled_name);
+    }
+    return tname;
 }
 
 template <typename type_t>
 static typename std::enable_if<std::is_unsigned<type_t>::value, type_t>::type integral_parse(const std::string& value) {
-	try {
-		auto result = std::stoull(value);
-		if(result < numeric_limits<type_t>::min()) throw std::out_of_range("");
-		if(result > numeric_limits<type_t>::max()) throw std::out_of_range("");
-		return (type_t) result;
-	} catch(std::out_of_range& ex) {
-		throw YAML::BadConversion(YAML::Mark::null_mark());
-	} catch(std::invalid_argument& ex) {
-		throw YAML::BadConversion(YAML::Mark::null_mark());
-	}
+    try {
+        auto result = std::stoull(value);
+        if(result < numeric_limits<type_t>::min()) throw std::out_of_range("");
+        if(result > numeric_limits<type_t>::max()) throw std::out_of_range("");
+        return (type_t) result;
+    } catch(std::out_of_range& ex) {
+        throw YAML::BadConversion(YAML::Mark::null_mark());
+    } catch(std::invalid_argument& ex) {
+        throw YAML::BadConversion(YAML::Mark::null_mark());
+    }
 }
 
 template <typename type_t>
 static typename std::enable_if<!std::is_unsigned<type_t>::value, type_t>::type integral_parse(const std::string& value) {
-	try {
-		auto result = std::stoll(value);
-		if(result < numeric_limits<type_t>::min()) throw std::out_of_range("");
-		if(result > numeric_limits<type_t>::max()) throw std::out_of_range("");
-		return (type_t) result;
-	} catch(std::out_of_range& ex) {
-		throw YAML::BadConversion(YAML::Mark::null_mark());
-	} catch(std::invalid_argument& ex) {
-		throw YAML::BadConversion(YAML::Mark::null_mark());
-	}
+    try {
+        auto result = std::stoll(value);
+        if(result < numeric_limits<type_t>::min()) throw std::out_of_range("");
+        if(result > numeric_limits<type_t>::max()) throw std::out_of_range("");
+        return (type_t) result;
+    } catch(std::out_of_range& ex) {
+        throw YAML::BadConversion(YAML::Mark::null_mark());
+    } catch(std::invalid_argument& ex) {
+        throw YAML::BadConversion(YAML::Mark::null_mark());
+    }
 }
 
 template <typename type_t>
@@ -663,116 +663,116 @@ static map<string, string> integral_mapping = {
 
 template <typename type_t, typename std::enable_if<std::is_integral<type_t>::value || std::is_enum<type_t>::value, int>::type = 0>
 void bind_integral_description(const shared_ptr<EntryBinding>& _entry, type_t& target, type_t default_value, type_t min_value, type_t max_value) {
-	_entry->default_value = [default_value]() -> std::deque<std::string> { return { to_string(default_value) }; };
-	_entry->value_description = [min_value, max_value] {
-		auto type_name = ::type_name<decltype(enum_number_cast<type_t>((type_t) 0))>();
-		return "The value must be a " + (integral_mapping.count(type_name) > 0 ? integral_mapping[type_name] : type_name) + " between " + to_string(min_value) + " and " + to_string(max_value);
-	};
+    _entry->default_value = [default_value]() -> std::deque<std::string> { return { to_string(default_value) }; };
+    _entry->value_description = [min_value, max_value] {
+        auto type_name = ::type_name<decltype(enum_number_cast<type_t>((type_t) 0))>();
+        return "The value must be a " + (integral_mapping.count(type_name) > 0 ? integral_mapping[type_name] : type_name) + " between " + to_string(min_value) + " and " + to_string(max_value);
+    };
 }
 
 template <typename type_t, typename std::enable_if<std::is_integral<type_t>::value || std::is_enum<type_t>::value, int>::type = 0>
 void bind_integral_parse(const shared_ptr<EntryBinding>& _entry, type_t& target, type_t default_value, type_t min_value, type_t max_value) {
-	weak_ptr weak_entry = _entry;
+    weak_ptr weak_entry = _entry;
 
-	_entry->set_default = [weak_entry, default_value](YAML::Node& node) {
-		auto entry = weak_entry.lock();
-		if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
+    _entry->set_default = [weak_entry, default_value](YAML::Node& node) {
+        auto entry = weak_entry.lock();
+        if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
 
-		node = enum_number_cast(default_value);
-	};
+        node = enum_number_cast(default_value);
+    };
 
-	_entry->read_config = [weak_entry, default_value, &target, min_value, max_value](YAML::Node& node) {
-		auto entry = weak_entry.lock();
-		if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
+    _entry->read_config = [weak_entry, default_value, &target, min_value, max_value](YAML::Node& node) {
+        auto entry = weak_entry.lock();
+        if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
 
-		if(!node.IsDefined() || node.IsNull()) {
-			if((entry->flags & FLAG_REQUIRE) > 0)
-				throw ConfigParseError(entry, "missing required setting");
-			else
-				entry->set_default(node);
-		}
-		try {
-			auto str = node.as<string>();
-			auto value = (type_t) node.as<decltype(enum_number_cast<type_t>((type_t) 0))>();
-			if(value < min_value) throw ConfigParseError(entry, "Invalid value (" + to_string(value) + "). Received value substeps boundary (" + to_string(min_value) + ")");
-			if(value > max_value) throw ConfigParseError(entry, "Invalid value (" + to_string(value) + "). Received value exceeds boundary (" + to_string(max_value) + ")");
+        if(!node.IsDefined() || node.IsNull()) {
+            if((entry->flags & FLAG_REQUIRE) > 0)
+                throw ConfigParseError(entry, "missing required setting");
+            else
+                entry->set_default(node);
+        }
+        try {
+            auto str = node.as<string>();
+            auto value = (type_t) node.as<decltype(enum_number_cast<type_t>((type_t) 0))>();
+            if(value < min_value) throw ConfigParseError(entry, "Invalid value (" + to_string(value) + "). Received value substeps boundary (" + to_string(min_value) + ")");
+            if(value > max_value) throw ConfigParseError(entry, "Invalid value (" + to_string(value) + "). Received value exceeds boundary (" + to_string(max_value) + ")");
 
-			target = value;
-			entry->bounded_by = 1;
-		} catch (const YAML::BadConversion& e) {
-			throw ConfigParseError(entry, "Invalid node content. Requested was a integral of type " + type_name<type_t>() + "!");
-		}
-	};
+            target = value;
+            entry->bounded_by = 1;
+        } catch (const YAML::BadConversion& e) {
+            throw ConfigParseError(entry, "Invalid node content. Requested was a integral of type " + type_name<type_t>() + "!");
+        }
+    };
 
-	_entry->read_argument = [weak_entry, &target, min_value, max_value](const std::string& string) {
-		auto entry = weak_entry.lock();
-		if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
-		entry->bounded_by = 2;
+    _entry->read_argument = [weak_entry, &target, min_value, max_value](const std::string& string) {
+        auto entry = weak_entry.lock();
+        if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
+        entry->bounded_by = 2;
 
-		try {
-			auto value = (type_t) integral_parse<decltype(enum_number_cast<type_t>((type_t) 0))>(string);
-			if(value < min_value) throw ConfigParseError(entry, "Invalid value (" + to_string(value) + "). Received value substeps boundary (" + to_string(min_value) + ")");
-			if(value > max_value) throw ConfigParseError(entry, "Invalid value (" + to_string(value) + "). Received value exceeds boundary (" + to_string(max_value) + ")");
+        try {
+            auto value = (type_t) integral_parse<decltype(enum_number_cast<type_t>((type_t) 0))>(string);
+            if(value < min_value) throw ConfigParseError(entry, "Invalid value (" + to_string(value) + "). Received value substeps boundary (" + to_string(min_value) + ")");
+            if(value > max_value) throw ConfigParseError(entry, "Invalid value (" + to_string(value) + "). Received value exceeds boundary (" + to_string(max_value) + ")");
 
-			target = value;
-			entry->bounded_by = 2;
-		} catch (const YAML::BadConversion& e) {
-			throw ConfigParseError(entry, "Invalid node content. Requested was a integral of type " + type_name<type_t>() + "!");
-		}
-	};
+            target = value;
+            entry->bounded_by = 2;
+        } catch (const YAML::BadConversion& e) {
+            throw ConfigParseError(entry, "Invalid node content. Requested was a integral of type " + type_name<type_t>() + "!");
+        }
+    };
 }
 
 void bind_vector_description(const shared_ptr<EntryBinding>& _entry, deque<string>&, const deque<string>& default_value) {
-	_entry->default_value = [default_value]() -> std::deque<std::string> { return default_value; };
-	_entry->value_description = [] { return "The value must be a sequence"; };
+    _entry->default_value = [default_value]() -> std::deque<std::string> { return default_value; };
+    _entry->value_description = [] { return "The value must be a sequence"; };
 }
 
 void bind_vector_parse(const shared_ptr<EntryBinding>& _entry, deque<string>& target, const deque<string>& default_value) {
-	weak_ptr weak_entry = _entry;
+    weak_ptr weak_entry = _entry;
 
 
-	_entry->set_default = [weak_entry, default_value](YAML::Node& node) {
-		auto entry = weak_entry.lock();
-		if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
+    _entry->set_default = [weak_entry, default_value](YAML::Node& node) {
+        auto entry = weak_entry.lock();
+        if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
 
-		node = YAML::Node(YAML::NodeType::Sequence);
-		for(const auto& entry : default_value)
-			node.push_back(entry);
-	};
+        node = YAML::Node(YAML::NodeType::Sequence);
+        for(const auto& entry : default_value)
+            node.push_back(entry);
+    };
 
-	_entry->read_config = [weak_entry, default_value, &target](YAML::Node& node) {
-		auto entry = weak_entry.lock();
-		if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
+    _entry->read_config = [weak_entry, default_value, &target](YAML::Node& node) {
+        auto entry = weak_entry.lock();
+        if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
 
-		if(!node.IsDefined() || node.IsNull()) {
-			if((entry->flags & FLAG_REQUIRE) > 0)
-				throw ConfigParseError(entry, "missing required setting");
-			else {
-				entry->set_default(node);
-			}
-		}
-		if(!node.IsSequence())
-			throw ConfigParseError(entry, "node requires to be a sequence");
+        if(!node.IsDefined() || node.IsNull()) {
+            if((entry->flags & FLAG_REQUIRE) > 0)
+                throw ConfigParseError(entry, "missing required setting");
+            else {
+                entry->set_default(node);
+            }
+        }
+        if(!node.IsSequence())
+            throw ConfigParseError(entry, "node requires to be a sequence");
 
-		try {
-			target.clear();
-			for(const auto& element : node) {
-				target.push_back(element.as<string>());
-			}
-		} catch (const YAML::BadConversion& e) {
-			throw ConfigParseError(entry, "Invalid node sequence content");
-		}
-	};
+        try {
+            target.clear();
+            for(const auto& element : node) {
+                target.push_back(element.as<string>());
+            }
+        } catch (const YAML::BadConversion& e) {
+            throw ConfigParseError(entry, "Invalid node sequence content");
+        }
+    };
 
-	_entry->read_argument = [weak_entry, &target](const std::string& string) {
-		auto entry = weak_entry.lock();
-		if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
-		if(entry->bounded_by != 2)
-			target.clear();
-		entry->bounded_by = 2;
+    _entry->read_argument = [weak_entry, &target](const std::string& string) {
+        auto entry = weak_entry.lock();
+        if(!entry) throw ConfigParseError(nullptr, "Entry handle got deleted!");
+        if(entry->bounded_by != 2)
+            target.clear();
+        entry->bounded_by = 2;
 
-		target.push_back(string);
-	};
+        target.push_back(string);
+    };
 }
 
 struct GroupStackEntry {
@@ -800,76 +800,76 @@ inline std::string join_path(const deque<string>& stack, const std::string& entr
 #define BIND_GROUP(name) GroupStackEntry group_ ##name(group_stack, STR(name));
 
 #define CREATE_BINDING(name, _flags) \
-	auto binding = make_shared<EntryBinding>(); \
-	binding->key = join_path(group_stack, name); \
-	binding->flags = (_flags); \
-	result.push_back(binding)
+    auto binding = make_shared<EntryBinding>(); \
+    binding->key = join_path(group_stack, name); \
+    binding->flags = (_flags); \
+    result.push_back(binding)
 
 #define BIND_STRING(target, default) \
-	bind_string_parse(binding, target, default); \
-	bind_string_description(binding, target, default)
+    bind_string_parse(binding, target, default); \
+    bind_string_description(binding, target, default)
 
 #define BIND_VECTOR(target, default) \
-	bind_vector_parse(binding, target, default); \
-	bind_vector_description(binding, target, default)
+    bind_vector_parse(binding, target, default); \
+    bind_vector_description(binding, target, default)
 
 #define BIND_INTEGRAL(target, default, min, max) \
-	bind_integral_parse<typename std::remove_reference<decltype(target)>::type>( \
-			binding, \
-			target, \
-			(typename std::remove_reference<decltype(target)>::type) default, \
-			(typename std::remove_reference<decltype(target)>::type) min, \
-			(typename std::remove_reference<decltype(target)>::type) max \
-	); \
-	bind_integral_description<typename std::remove_reference<decltype(target)>::type>( \
-			binding, \
-			target, \
-			(typename std::remove_reference<decltype(target)>::type) default, \
-			(typename std::remove_reference<decltype(target)>::type) min, \
-			(typename std::remove_reference<decltype(target)>::type) max \
-	)
+    bind_integral_parse<typename std::remove_reference<decltype(target)>::type>( \
+            binding, \
+            target, \
+            (typename std::remove_reference<decltype(target)>::type) default, \
+            (typename std::remove_reference<decltype(target)>::type) min, \
+            (typename std::remove_reference<decltype(target)>::type) max \
+    ); \
+    bind_integral_description<typename std::remove_reference<decltype(target)>::type>( \
+            binding, \
+            target, \
+            (typename std::remove_reference<decltype(target)>::type) default, \
+            (typename std::remove_reference<decltype(target)>::type) min, \
+            (typename std::remove_reference<decltype(target)>::type) max \
+    )
 
 #define BIND_BOOL(target, default) BIND_INTEGRAL(target, default, false, true)
 
 #define ADD_DESCRIPTION(desc, ...) \
-	for(const auto& entry : {desc, ##__VA_ARGS__}) \
-		binding->description["Description"].emplace_back(entry)
+    for(const auto& entry : {desc, ##__VA_ARGS__}) \
+        binding->description["Description"].emplace_back(entry)
 
 #define ADD_NOTE(desc, ...) \
-	for(const auto& entry : {desc, ##__VA_ARGS__}) \
-		binding->description["Notes"].emplace_back(entry)
+    for(const auto& entry : {desc, ##__VA_ARGS__}) \
+        binding->description["Notes"].emplace_back(entry)
 
 #define ADD_NOTE_RELOADABLE() \
-	binding->description["Notes"].emplace_back("This option could be reloaded while the instance is running.")
+    binding->description["Notes"].emplace_back("This option could be reloaded while the instance is running.")
 
 #define ADD_WARN(desc, ...) \
-	for(const auto& entry : {desc, ##__VA_ARGS__}) \
-		binding->description["Warning"].emplace_back(entry)
+    for(const auto& entry : {desc, ##__VA_ARGS__}) \
+        binding->description["Warning"].emplace_back(entry)
 
 #define ADD_SENSITIVE() ADD_WARN("Do NOT TOUCH unless you're 100% sure!")
 
 std::deque<std::shared_ptr<EntryBinding>> create_local_bindings(int& version, std::string& license) {
-	deque<shared_ptr<EntryBinding>> result;
-	deque<string> group_stack;
+    deque<shared_ptr<EntryBinding>> result;
+    deque<string> group_stack;
 
-	{
-		CREATE_BINDING("version", 0);
-		BIND_INTEGRAL(version, CURRENT_CONFIG_VERSION, 0, 10000000000);
-		ADD_DESCRIPTION("The current config version");
-		ADD_WARN("This is an auto-generated id!", "Modification could cause data loss!");
-	}
-	{
-		CREATE_BINDING("general.license", 0);
-		BIND_STRING(license, "none");
-		ADD_DESCRIPTION("Insert here your TeaSpeak license code (if you have one)");
-	}
+    {
+        CREATE_BINDING("version", 0);
+        BIND_INTEGRAL(version, CURRENT_CONFIG_VERSION, 0, 10000000000);
+        ADD_DESCRIPTION("The current config version");
+        ADD_WARN("This is an auto-generated id!", "Modification could cause data loss!");
+    }
+    {
+        CREATE_BINDING("general.license", 0);
+        BIND_STRING(license, "none");
+        ADD_DESCRIPTION("Insert here your TeaSpeak license code (if you have one)");
+    }
 
-	return result;
+    return result;
 }
 
 static std::deque<std::shared_ptr<EntryBinding>> _create_bindings;
 std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
-	if(!_create_bindings.empty()) return _create_bindings;
+    if(!_create_bindings.empty()) return _create_bindings;
 
     deque<shared_ptr<EntryBinding>> result;
     deque<string> group_stack;
@@ -877,79 +877,79 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
     {
         BIND_GROUP(general);
 
-	    //CREATE_BINDING("database_url", 0); old
-	    {
-	    	BIND_GROUP(database);
-		    {
-		    	CREATE_BINDING("url", 0);
-			    BIND_STRING(config::database::url, "sqlite://TeaData.sqlite");
-			    ADD_DESCRIPTION("Available urls:");
-			    ADD_DESCRIPTION("  sqlite://[file]");
-			    ADD_DESCRIPTION("  mysql://[host][:port]/[database][?propertyName1=propertyValue1[&propertyName2=propertyValue2]...]");
-			    ADD_DESCRIPTION("");
-			    ADD_DESCRIPTION("More info about about the mysql url could be found here: https://dev.mysql.com/doc/connector-j/5.1/en/connector-j-reference-configuration-properties.html");
-			    ADD_DESCRIPTION("There's also a new property called 'connections', which describes how many connections and queries could be executed synchronously");
-			    ADD_DESCRIPTION("MySQL example: mysql://localhost:3306/teaspeak?userName=root&password=mysecretpassword&connections=4");
-			    ADD_DESCRIPTION("Attention: If you're using MySQL you need at least 3 connections!");
-		    }
+        //CREATE_BINDING("database_url", 0); old
+        {
+            BIND_GROUP(database);
+            {
+                CREATE_BINDING("url", 0);
+                BIND_STRING(config::database::url, "sqlite://TeaData.sqlite");
+                ADD_DESCRIPTION("Available urls:");
+                ADD_DESCRIPTION("  sqlite://[file]");
+                ADD_DESCRIPTION("  mysql://[host][:port]/[database][?propertyName1=propertyValue1[&propertyName2=propertyValue2]...]");
+                ADD_DESCRIPTION("");
+                ADD_DESCRIPTION("More info about about the mysql url could be found here: https://dev.mysql.com/doc/connector-j/5.1/en/connector-j-reference-configuration-properties.html");
+                ADD_DESCRIPTION("There's also a new property called 'connections', which describes how many connections and queries could be executed synchronously");
+                ADD_DESCRIPTION("MySQL example: mysql://localhost:3306/teaspeak?userName=root&password=mysecretpassword&connections=4");
+                ADD_DESCRIPTION("Attention: If you're using MySQL you need at least 3 connections!");
+            }
 
-		    {
-			    BIND_GROUP(sqlite);
-			    {
-				    CREATE_BINDING("locking_mode", 0);
-				    BIND_STRING(config::database::sqlite::locking_mode, "EXCLUSIVE");
-				    ADD_DESCRIPTION("Sqlite database locking mode.");
-				    ADD_DESCRIPTION("Set it to nothing (\"\") to use the default driver setting");
-				    ADD_DESCRIPTION("More information could be found here: https://www.sqlite.org/lockingv3.html");
-			    }
-			    {
-				    CREATE_BINDING("sync_mode", 0);
-				    BIND_STRING(config::database::sqlite::sync_mode, "NORMAL");
-				    ADD_DESCRIPTION("Sqlite database synchronous mode.");
-				    ADD_DESCRIPTION("Set it to nothing (\"\") to use the default driver setting");
-				    ADD_DESCRIPTION("More information could be found here: https://www.sqlite.org/pragma.html#pragma_synchronous");
-			    }
-			    {
-				    CREATE_BINDING("journal_mode", 0);
-				    BIND_STRING(config::database::sqlite::journal_mode, "WAL");
-				    ADD_DESCRIPTION("Sqlite database journal  mode.");
-				    ADD_DESCRIPTION("Set it to nothing (\"\") to use the default driver setting");
-				    ADD_DESCRIPTION("More information could be found here: https://www.sqlite.org/pragma.html#pragma_journal_mode");
-			    }
-		    }
-	    }
+            {
+                BIND_GROUP(sqlite);
+                {
+                    CREATE_BINDING("locking_mode", 0);
+                    BIND_STRING(config::database::sqlite::locking_mode, "EXCLUSIVE");
+                    ADD_DESCRIPTION("Sqlite database locking mode.");
+                    ADD_DESCRIPTION("Set it to nothing (\"\") to use the default driver setting");
+                    ADD_DESCRIPTION("More information could be found here: https://www.sqlite.org/lockingv3.html");
+                }
+                {
+                    CREATE_BINDING("sync_mode", 0);
+                    BIND_STRING(config::database::sqlite::sync_mode, "NORMAL");
+                    ADD_DESCRIPTION("Sqlite database synchronous mode.");
+                    ADD_DESCRIPTION("Set it to nothing (\"\") to use the default driver setting");
+                    ADD_DESCRIPTION("More information could be found here: https://www.sqlite.org/pragma.html#pragma_synchronous");
+                }
+                {
+                    CREATE_BINDING("journal_mode", 0);
+                    BIND_STRING(config::database::sqlite::journal_mode, "WAL");
+                    ADD_DESCRIPTION("Sqlite database journal  mode.");
+                    ADD_DESCRIPTION("Set it to nothing (\"\") to use the default driver setting");
+                    ADD_DESCRIPTION("More information could be found here: https://www.sqlite.org/pragma.html#pragma_journal_mode");
+                }
+            }
+        }
         {
             CREATE_BINDING("crash_path", 0);
             BIND_STRING(config::crash_path, "crash_dumps/");
             ADD_DESCRIPTION("Define the folder where the crash dump files will be moved, when the server crashes");
         }
         {
-		    CREATE_BINDING("command_prefix", 0);
-		    BIND_STRING(config::music::command_prefix, ".");
-		    ADD_DESCRIPTION("The default channel chat command prefix");
-	    }
-	    {
-		    CREATE_BINDING("permission_mapping", 0);
-		    BIND_STRING(config::permission_mapping_file, "resources/permission_mapping.txt");
-		    ADD_DESCRIPTION("Mapping for the permission names");
-		    ADD_SENSITIVE();
-	    }
+            CREATE_BINDING("command_prefix", 0);
+            BIND_STRING(config::music::command_prefix, ".");
+            ADD_DESCRIPTION("The default channel chat command prefix");
+        }
+        {
+            CREATE_BINDING("permission_mapping", 0);
+            BIND_STRING(config::permission_mapping_file, "resources/permission_mapping.txt");
+            ADD_DESCRIPTION("Mapping for the permission names");
+            ADD_SENSITIVE();
+        }
     }
-	{
-		BIND_GROUP(log)
-		{
-			CREATE_BINDING("level", 0);
-			BIND_INTEGRAL(config::log::logfileLevel, spdlog::level::debug, spdlog::level::trace, spdlog::level::off);
-			ADD_DESCRIPTION("The log level within the log files");
-			ADD_DESCRIPTION("Available types:");
-			ADD_DESCRIPTION("  0: Trace");
-			ADD_DESCRIPTION("  1: Debug");
-			ADD_DESCRIPTION("  2: Info");
-			ADD_DESCRIPTION("  3: Warn");
-			ADD_DESCRIPTION("  4: Error");
-			ADD_DESCRIPTION("  5: Critical");
-			ADD_DESCRIPTION("  6: Off");
-		}
+    {
+        BIND_GROUP(log)
+        {
+            CREATE_BINDING("level", 0);
+            BIND_INTEGRAL(config::log::logfileLevel, spdlog::level::debug, spdlog::level::trace, spdlog::level::off);
+            ADD_DESCRIPTION("The log level within the log files");
+            ADD_DESCRIPTION("Available types:");
+            ADD_DESCRIPTION("  0: Trace");
+            ADD_DESCRIPTION("  1: Debug");
+            ADD_DESCRIPTION("  2: Info");
+            ADD_DESCRIPTION("  3: Warn");
+            ADD_DESCRIPTION("  4: Error");
+            ADD_DESCRIPTION("  5: Critical");
+            ADD_DESCRIPTION("  6: Off");
+        }
         {
             CREATE_BINDING("terminal_level", 0);
             BIND_INTEGRAL(config::log::terminalLevel, spdlog::level::info, spdlog::level::trace, spdlog::level::off);
@@ -963,57 +963,57 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             ADD_DESCRIPTION("  5: Critical");
             ADD_DESCRIPTION("  6: Off");
         }
-		{
-			CREATE_BINDING("colored", 0);
-			BIND_BOOL(config::log::logfileColored, false);
-			ADD_DESCRIPTION("Disable/enable ascii codes within the log file");
-		}
-		{
-			CREATE_BINDING("vs_size", 0);
-			BIND_INTEGRAL(config::log::vs_size, 0, 0, numeric_limits<ServerId>::max());
-			ADD_DESCRIPTION("Virtual server log chunk size");
-		}
+        {
+            CREATE_BINDING("colored", 0);
+            BIND_BOOL(config::log::logfileColored, false);
+            ADD_DESCRIPTION("Disable/enable ascii codes within the log file");
+        }
+        {
+            CREATE_BINDING("vs_size", 0);
+            BIND_INTEGRAL(config::log::vs_size, 0, 0, numeric_limits<ServerId>::max());
+            ADD_DESCRIPTION("Virtual server log chunk size");
+        }
         {
             CREATE_BINDING("path", 0);
             BIND_STRING(config::log::path, "logs/log_${time}(%Y-%m-%d_%H:%M:%S)_${group}.log");
             ADD_DESCRIPTION("The log file path");
         }
-	}
-	{
-		BIND_GROUP(binding);
-		{
-			BIND_GROUP(voice);
-			{
-				CREATE_BINDING("default_host", 0);
-				BIND_STRING(config::binding::DefaultVoiceHost, "0.0.0.0,::");
-				ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
-			}
-			{
-				CREATE_BINDING("enforce", 0);
-				BIND_BOOL(config::binding::enforce_default_voice_host, false);
-				ADD_NOTE("Enforce the default host for every virtual server. Ignoring the server specific host");
-			}
-		}
-		{
-			BIND_GROUP(web);
-			{
-				CREATE_BINDING("default_host", 0);
-				BIND_STRING(config::binding::DefaultWebHost, "0.0.0.0,[::]");
-				ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
-			}
-		}
-		{
-			BIND_GROUP(query);
-			{
-				CREATE_BINDING("port", 0);
-				BIND_INTEGRAL(config::binding::DefaultQueryPort, 10101, 1, 65535);
-			}
+    }
+    {
+        BIND_GROUP(binding);
+        {
+            BIND_GROUP(voice);
+            {
+                CREATE_BINDING("default_host", 0);
+                BIND_STRING(config::binding::DefaultVoiceHost, "0.0.0.0,::");
+                ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
+            }
+            {
+                CREATE_BINDING("enforce", 0);
+                BIND_BOOL(config::binding::enforce_default_voice_host, false);
+                ADD_NOTE("Enforce the default host for every virtual server. Ignoring the server specific host");
+            }
+        }
+        {
+            BIND_GROUP(web);
+            {
+                CREATE_BINDING("default_host", 0);
+                BIND_STRING(config::binding::DefaultWebHost, "0.0.0.0,[::]");
+                ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
+            }
+        }
+        {
+            BIND_GROUP(query);
+            {
+                CREATE_BINDING("port", 0);
+                BIND_INTEGRAL(config::binding::DefaultQueryPort, 10101, 1, 65535);
+            }
             {
                 CREATE_BINDING("host", 0);
                 BIND_STRING(config::binding::DefaultQueryHost, "0.0.0.0,[::]");
-	            ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
+                ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
             }
-		}
+        }
         {
             BIND_GROUP(file);
             {
@@ -1023,10 +1023,10 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             {
                 CREATE_BINDING("host", 0);
                 BIND_STRING(config::binding::DefaultFileHost, "0.0.0.0,[::]");
-	            ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
+                ADD_NOTE("Multibinding supported here! Host delimiter is \",\"");
             }
         }
-	}
+    }
     {
         BIND_GROUP(query);
         {
@@ -1042,7 +1042,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             ADD_NOTE("If not like TeamSpeak then some applications may not recognize the Query");
             ADD_NOTE("Default TeamSpeak 3 MOTD:");
             ADD_NOTE("TS3\r\nWelcome to the TeamSpeak 3 ServerQuery interface, type \"help\" for a list of commands and \"help <command>\" for information on a specific command.\r\n");
-	        ADD_NOTE("NOTE: Sometimes you have to append one \r\n more!");
+            ADD_NOTE("NOTE: Sometimes you have to append one \r\n more!");
         }
         {
             CREATE_BINDING("enableSSL", 0);
@@ -1087,12 +1087,12 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             BIND_BOOL(config::voice::suppress_myts_warnings, true);
             ADD_DESCRIPTION("Suppress the MyTS integration warnings");
         }
-	    {
-		    CREATE_BINDING("allow_session_reinitialize", 0);
-		    BIND_BOOL(config::voice::allow_session_reinitialize, true);
-		    ADD_DESCRIPTION("Enable/disable fast session reinitialisation.");
-		    ADD_SENSITIVE();
-	    }
+        {
+            CREATE_BINDING("allow_session_reinitialize", 0);
+            BIND_BOOL(config::voice::allow_session_reinitialize, true);
+            ADD_DESCRIPTION("Enable/disable fast session reinitialisation.");
+            ADD_SENSITIVE();
+        }
         {
             CREATE_BINDING("rsa.puzzle_pool_size", 0);
             BIND_INTEGRAL(config::voice::DefaultPuzzlePrecomputeSize, 128, 1, 65536);
@@ -1114,12 +1114,12 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
                 ADD_NOTE("This option is highly recommended!");
                 ADD_SENSITIVE();
             }
-	        {
-		        CREATE_BINDING("warn_on_permission_editor", 0);
-		        BIND_BOOL(config::voice::warn_on_permission_editor, true);
-		        ADD_DESCRIPTION("Enables/disabled the warning popup for the TeamSpeak 3 permission editor.");
-		        ADD_NOTE("This option is highly recommended!");
-	        }
+            {
+                CREATE_BINDING("warn_on_permission_editor", 0);
+                BIND_BOOL(config::voice::warn_on_permission_editor, true);
+                ADD_DESCRIPTION("Enables/disabled the warning popup for the TeamSpeak 3 permission editor.");
+                ADD_NOTE("This option is highly recommended!");
+            }
         }
         {
             CREATE_BINDING("connect_limit", 0);
@@ -1148,14 +1148,14 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             BIND_STRING(config::server::DefaultServerPlatform, strobf("Linux").string());
             ADD_DESCRIPTION("The displayed platform to the client");
             ADD_NOTE("This option is only for the premium version.");
-	        ADD_NOTE_RELOADABLE();
+            ADD_NOTE_RELOADABLE();
         }
         {
             CREATE_BINDING("version", PREMIUM_ONLY | FLAG_RELOADABLE);
             BIND_STRING(config::server::DefaultServerVersion, strobf("TeaSpeak ").string() + build::version()->string(true));
             ADD_DESCRIPTION("The displayed version to the client");
-	        ADD_NOTE("This option is only for the premium version.");
-	        ADD_NOTE_RELOADABLE();
+            ADD_NOTE("This option is only for the premium version.");
+            ADD_NOTE_RELOADABLE();
         }
         {
             CREATE_BINDING("licence", PREMIUM_ONLY | FLAG_RELOADABLE);
@@ -1171,8 +1171,8 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             ADD_DESCRIPTION("  6: Auto-License (Server based)");
             ADD_DESCRIPTION("  7: Auto-License (Instance based)");
             ADD_NOTE("This option just work for non 3.2 clients!");
-	        ADD_NOTE("This option is only for the premium version.");
-	        ADD_NOTE_RELOADABLE();
+            ADD_NOTE("This option is only for the premium version.");
+            ADD_NOTE_RELOADABLE();
         }
         {
             CREATE_BINDING("delete_old_bans", 0);
@@ -1184,57 +1184,57 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             BIND_BOOL(config::server::delete_missing_icon_permissions, true);
             ADD_DESCRIPTION("Enable/disable the deletion of invalid icon id permissions");
         }
-	    {
-		    CREATE_BINDING("allow_weblist", 0);
-		    BIND_BOOL(config::server::enable_teamspeak_weblist, true);
-		    ADD_DESCRIPTION("Enable/disable weblist reports globally! (Server setting wount be disabled, they will be just not send)");
-	    }
-	    {
-		    CREATE_BINDING("strict_ut8_mode", 0);
-		    BIND_BOOL(config::server::strict_ut8_mode, false);
-		    ADD_DESCRIPTION("If enabled an error will be throws on invalid UTF-8 characters within the protocol (Query & Client).");
-		    ADD_DESCRIPTION("Else the property pair will be dropped silently!");
-	    }
-	    {
-		    CREATE_BINDING("show_invisible_clients", 0);
-		    BIND_BOOL(config::server::show_invisible_clients_as_online, true);
-		    ADD_DESCRIPTION("Allow anybody to send text messages to clients which are in invisible channels");
-	    }
-	    {
-		    CREATE_BINDING("disable_ip_saving", 0);
-		    BIND_BOOL(config::server::disable_ip_saving, false);
-		    ADD_DESCRIPTION("Disable the saving of IP addresses within the database");
-	    }
-	    {
-		    CREATE_BINDING("max_virtual_servers",  FLAG_RELOADABLE);
-		    BIND_INTEGRAL(config::server::max_virtual_server, 16, -1, 999999);
-		    ADD_DESCRIPTION("Set the limit for maximal virtual servers. -1 means unlimited.");
-		    ADD_NOTE_RELOADABLE();
-	    }
-	    {
-	    	/*
-		    BIND_GROUP(badges);
-		    {
-			    CREATE_BINDING("badges", 0);
-			    BIND_BOOL(config::server::badges::allow_badges, true);
-			    ADD_DESCRIPTION("Allow or disallow TeamSpeak badges");
-		    }
-		    {
-			    CREATE_BINDING("overwolf", 0);
-			    BIND_BOOL(config::server::badges::allow_overwolf, true);
-			    ADD_DESCRIPTION("Allow or disallow the Overwolf badge");
-		    }
-	    	 */
-	    }
-	    {
-		    BIND_GROUP(authentication);
-		    {
-			    CREATE_BINDING("name", FLAG_RELOADABLE);
-			    BIND_BOOL(config::server::authentication::name, false);
-			    ADD_DESCRIPTION("Allow or disallow client authentication just by their name");
-			    ADD_NOTE_RELOADABLE();
-		    }
-	    }
+        {
+            CREATE_BINDING("allow_weblist", 0);
+            BIND_BOOL(config::server::enable_teamspeak_weblist, true);
+            ADD_DESCRIPTION("Enable/disable weblist reports globally! (Server setting wount be disabled, they will be just not send)");
+        }
+        {
+            CREATE_BINDING("strict_ut8_mode", 0);
+            BIND_BOOL(config::server::strict_ut8_mode, false);
+            ADD_DESCRIPTION("If enabled an error will be throws on invalid UTF-8 characters within the protocol (Query & Client).");
+            ADD_DESCRIPTION("Else the property pair will be dropped silently!");
+        }
+        {
+            CREATE_BINDING("show_invisible_clients", 0);
+            BIND_BOOL(config::server::show_invisible_clients_as_online, true);
+            ADD_DESCRIPTION("Allow anybody to send text messages to clients which are in invisible channels");
+        }
+        {
+            CREATE_BINDING("disable_ip_saving", 0);
+            BIND_BOOL(config::server::disable_ip_saving, false);
+            ADD_DESCRIPTION("Disable the saving of IP addresses within the database");
+        }
+        {
+            CREATE_BINDING("max_virtual_servers",  FLAG_RELOADABLE);
+            BIND_INTEGRAL(config::server::max_virtual_server, 16, -1, 999999);
+            ADD_DESCRIPTION("Set the limit for maximal virtual servers. -1 means unlimited.");
+            ADD_NOTE_RELOADABLE();
+        }
+        {
+            /*
+            BIND_GROUP(badges);
+            {
+                CREATE_BINDING("badges", 0);
+                BIND_BOOL(config::server::badges::allow_badges, true);
+                ADD_DESCRIPTION("Allow or disallow TeamSpeak badges");
+            }
+            {
+                CREATE_BINDING("overwolf", 0);
+                BIND_BOOL(config::server::badges::allow_overwolf, true);
+                ADD_DESCRIPTION("Allow or disallow the Overwolf badge");
+            }
+             */
+        }
+        {
+            BIND_GROUP(authentication);
+            {
+                CREATE_BINDING("name", FLAG_RELOADABLE);
+                BIND_BOOL(config::server::authentication::name, false);
+                ADD_DESCRIPTION("Allow or disallow client authentication just by their name");
+                ADD_NOTE_RELOADABLE();
+            }
+        }
     }
     {
         BIND_GROUP(web);
@@ -1244,58 +1244,58 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             ADD_DESCRIPTION("Disable/enable the possibility to connect via the TeaSpeak web client");
             ADD_NOTE("If you've disabled this feature the TeaClient wound be able to join too.");
         }
-	    {
-		    CREATE_BINDING("upnp", 0);
-		    BIND_BOOL(config::web::enable_upnp, false);
-		    ADD_DESCRIPTION("Disable/enable UPNP support");
-		    ADD_SENSITIVE();
-	    }
+        {
+            CREATE_BINDING("upnp", 0);
+            BIND_BOOL(config::web::enable_upnp, false);
+            ADD_DESCRIPTION("Disable/enable UPNP support");
+            ADD_SENSITIVE();
+        }
         {
             BIND_GROUP(ssl)
-	        {
-            	CREATE_BINDING("certificate", FLAG_RELOADABLE);
-		        ADD_NOTE_RELOADABLE();
-            	binding->type = 4;
+            {
+                CREATE_BINDING("certificate", FLAG_RELOADABLE);
+                ADD_NOTE_RELOADABLE();
+                binding->type = 4;
 
-            	/* no terminal handling */
-            	binding->read_argument = [](const std::string&) {
-            		logError(LOG_GENERAL, "Failed to parse ssl certificate. Its only possible to configure them via config!");
-            	};
-		        binding->default_value = []() -> deque<string> { return {}; };
+                /* no terminal handling */
+                binding->read_argument = [](const std::string&) {
+                    logError(LOG_GENERAL, "Failed to parse ssl certificate. Its only possible to configure them via config!");
+                };
+                binding->default_value = []() -> deque<string> { return {}; };
 
-		        //Unused :)
-		        binding->set_default = [](YAML::Node& node) {
-		        	auto default_node = node["default"];
-		        	default_node["certificate"] = "default_certificate.pem";
-			        default_node["private_key"] = "default_privatekey.pem";
-		        };
+                //Unused :)
+                binding->set_default = [](YAML::Node& node) {
+                    auto default_node = node["default"];
+                    default_node["certificate"] = "default_certificate.pem";
+                    default_node["private_key"] = "default_privatekey.pem";
+                };
 
-				weak_ptr<EntryBinding> _binding = binding;
-		        binding->read_config = [_binding](YAML::Node& node) {
-		        	auto b = _binding.lock();
-		        	if(!b) return;
-			        config::web::ssl::certificates.clear();
+                weak_ptr<EntryBinding> _binding = binding;
+                binding->read_config = [_binding](YAML::Node& node) {
+                    auto b = _binding.lock();
+                    if(!b) return;
+                    config::web::ssl::certificates.clear();
 
-			        if(!node.IsDefined() || node.IsNull())
-			        	return;
+                    if(!node.IsDefined() || node.IsNull())
+                        return;
 
-			        for(auto it = node.begin(); it != node.end(); it++) {
-			        	auto node_cert = it->second["certificate"];
-				        auto node_key = it->second["private_key"];
-				        if(!node_cert.IsDefined()) {
-					        logError(LOG_GENERAL, "Failed to parse web certificate. Missing \"certificate\" key.");
-					        continue;
-				        }
-				        if(!node_key.IsDefined()) {
-					        logError(LOG_GENERAL, "Failed to parse web certificate. Missing \"private_key\" key.");
-					        continue;
-				        }
+                    for(auto it = node.begin(); it != node.end(); it++) {
+                        auto node_cert = it->second["certificate"];
+                        auto node_key = it->second["private_key"];
+                        if(!node_cert.IsDefined()) {
+                            logError(LOG_GENERAL, "Failed to parse web certificate. Missing \"certificate\" key.");
+                            continue;
+                        }
+                        if(!node_key.IsDefined()) {
+                            logError(LOG_GENERAL, "Failed to parse web certificate. Missing \"private_key\" key.");
+                            continue;
+                        }
 
-				        config::web::ssl::certificates.emplace_back(it->first.as<string>(), node_key.as<string>(), node_cert.as<string>());
-			        }
-		        };
-	        }
-	        /*
+                        config::web::ssl::certificates.emplace_back(it->first.as<string>(), node_key.as<string>(), node_cert.as<string>());
+                    }
+                };
+            }
+            /*
             {
                 CREATE_BINDING("certificate", 0);
                 BIND_STRING(config::web::ssl::certFile, "certs/default_certificate.pem");
@@ -1309,25 +1309,25 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             */
         }
 
-	    {
-		    CREATE_BINDING("webrtc.port_min", 0);
-		    BIND_INTEGRAL(config::web::webrtc_port_min, 50000, 0, 65535);
-		    ADD_DESCRIPTION("Define the port range within the web client and TeaClient operates in");
-		    ADD_DESCRIPTION("A port of zero stands for no limit");
-		    ADD_NOTE("These ports must opened to use the voice bridge (Protocol: UDP)");
-	    }
-	    {
-		    CREATE_BINDING("webrtc.port_max", 0);
-		    BIND_INTEGRAL(config::web::webrtc_port_max, 56000, 0, 65535);
-		    ADD_DESCRIPTION("Define the port range within the web client and TeaClient operates in");
-		    ADD_DESCRIPTION("A port of zero stands for no limit");
-		    ADD_NOTE("These ports must opened to use the voice bridge (Protocol: UDP)");
-	    }
-	    {
-		    CREATE_BINDING("webrtc.ice", 0);
-		    BIND_VECTOR(config::web::ice_servers, {"stun.l.google.com:19302"});
-		    ADD_DESCRIPTION("A list of possible offered ice servers");
-	    }
+        {
+            CREATE_BINDING("webrtc.port_min", 0);
+            BIND_INTEGRAL(config::web::webrtc_port_min, 50000, 0, 65535);
+            ADD_DESCRIPTION("Define the port range within the web client and TeaClient operates in");
+            ADD_DESCRIPTION("A port of zero stands for no limit");
+            ADD_NOTE("These ports must opened to use the voice bridge (Protocol: UDP)");
+        }
+        {
+            CREATE_BINDING("webrtc.port_max", 0);
+            BIND_INTEGRAL(config::web::webrtc_port_max, 56000, 0, 65535);
+            ADD_DESCRIPTION("Define the port range within the web client and TeaClient operates in");
+            ADD_DESCRIPTION("A port of zero stands for no limit");
+            ADD_NOTE("These ports must opened to use the voice bridge (Protocol: UDP)");
+        }
+        {
+            CREATE_BINDING("webrtc.ice", 0);
+            BIND_VECTOR(config::web::ice_servers, {"stun.l.google.com:19302"});
+            ADD_DESCRIPTION("A list of possible offered ice servers");
+        }
     }
     {
         BIND_GROUP(geolocation);
@@ -1335,14 +1335,14 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             CREATE_BINDING("fallback_country", FLAG_RELOADABLE);
             BIND_STRING(config::geo::countryFlag, "DE");
             ADD_DESCRIPTION("The fallback country if lookup fails");
-	        ADD_NOTE_RELOADABLE();
+            ADD_NOTE_RELOADABLE();
         }
-	    {
-		    CREATE_BINDING("force_fallback_country", FLAG_RELOADABLE);
-		    BIND_BOOL(config::geo::staticFlag, false);
-		    ADD_DESCRIPTION("Enforce the default country and disable resolve");
-		    ADD_NOTE_RELOADABLE();
-	    }
+        {
+            CREATE_BINDING("force_fallback_country", FLAG_RELOADABLE);
+            BIND_BOOL(config::geo::staticFlag, false);
+            ADD_DESCRIPTION("Enforce the default country and disable resolve");
+            ADD_NOTE_RELOADABLE();
+        }
 
         {
             CREATE_BINDING("mapping.file", 0);
@@ -1385,39 +1385,39 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
         {
             CREATE_BINDING("voice.server_stop", FLAG_RELOADABLE);
             BIND_STRING(config::messages::serverStopped, "Server stopped");
-	        ADD_NOTE_RELOADABLE();
+            ADD_NOTE_RELOADABLE();
         }
         {
             CREATE_BINDING("application.stop", FLAG_RELOADABLE);
             BIND_STRING(config::messages::applicationStopped, "Application stopped");
-	        ADD_NOTE_RELOADABLE();
+            ADD_NOTE_RELOADABLE();
         }
         {
             CREATE_BINDING("application.crash", FLAG_RELOADABLE);
             BIND_STRING(config::messages::applicationCrashed, "Application crashed");
-	        ADD_NOTE_RELOADABLE();
+            ADD_NOTE_RELOADABLE();
         }
         {
             CREATE_BINDING("idle_time", FLAG_RELOADABLE);
             BIND_STRING(config::messages::idle_time_exceeded, "Idle time exceeded");
-	        ADD_NOTE_RELOADABLE();
+            ADD_NOTE_RELOADABLE();
         }
-	    {
-		    CREATE_BINDING("teamspeak_permission_editor", FLAG_RELOADABLE);
-		    BIND_STRING(config::messages::teamspeak_permission_editor, "\n[b][COLOR=#aa0000]ATTENTION[/COLOR][/b]:\nIt seems like you're trying to edit the TeaSpeak permissions with the TeamSpeak 3 client!\nThis is [b]really[/b] buggy due a bug within the client you're using.\n\nWe recommand to [b]use the [url=https://web.teaspeak.de/]TeaSpeak-Web[/url][/b] client or the [b][url=https://teaspeak.de/]TeaSpeak client[/url][/b].\nYatQA is a good option as well.\n\nTo disable/edit this message please edit the config.yml\nPlease note: Permission bugs, which will be reported wound be accepted.");
-		    ADD_NOTE_RELOADABLE();
-	    }
+        {
+            CREATE_BINDING("teamspeak_permission_editor", FLAG_RELOADABLE);
+            BIND_STRING(config::messages::teamspeak_permission_editor, "\n[b][COLOR=#aa0000]ATTENTION[/COLOR][/b]:\nIt seems like you're trying to edit the TeaSpeak permissions with the TeamSpeak 3 client!\nThis is [b]really[/b] buggy due a bug within the client you're using.\n\nWe recommand to [b]use the [url=https://web.teaspeak.de/]TeaSpeak-Web[/url][/b] client or the [b][url=https://teaspeak.de/]TeaSpeak client[/url][/b].\nYatQA is a good option as well.\n\nTo disable/edit this message please edit the config.yml\nPlease note: Permission bugs, which will be reported wound be accepted.");
+            ADD_NOTE_RELOADABLE();
+        }
         {
             BIND_GROUP(mute);
             {
                 CREATE_BINDING("mute_message", FLAG_RELOADABLE);
                 BIND_STRING(config::messages::mute_notify_message, "Hey!\nI muted you!");
-	            ADD_NOTE_RELOADABLE();
+                ADD_NOTE_RELOADABLE();
             }
             {
                 CREATE_BINDING("unmute_message", FLAG_RELOADABLE);
                 BIND_STRING(config::messages::unmute_notify_message, "Hey!\nI unmuted you!");
-	            ADD_NOTE_RELOADABLE();
+                ADD_NOTE_RELOADABLE();
             }
         }
         {
@@ -1425,17 +1425,17 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             {
                 CREATE_BINDING("hardware_id", FLAG_RELOADABLE);
                 BIND_STRING(config::messages::kick_invalid_hardware_id, "Invalid hardware id. Protocol hacked?");
-	            ADD_NOTE_RELOADABLE();
+                ADD_NOTE_RELOADABLE();
             }
             {
                 CREATE_BINDING("command", FLAG_RELOADABLE);
                 BIND_STRING(config::messages::kick_invalid_hardware_id, "Invalid command. Protocol hacked?");
-	            ADD_NOTE_RELOADABLE();
+                ADD_NOTE_RELOADABLE();
             }
             {
                 CREATE_BINDING("badges", FLAG_RELOADABLE);
                 BIND_STRING(config::messages::kick_invalid_hardware_id, "Invalid badges. Protocol hacked?");
-	            ADD_NOTE_RELOADABLE();
+                ADD_NOTE_RELOADABLE();
             }
         }
         {
@@ -1447,109 +1447,109 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             ADD_DESCRIPTION(" - provider.name => Contains the provider of the ip which has been flaged as vps");
             ADD_DESCRIPTION(" - provider.website => Contains the website provider of the ip which has been flaged as vps");
 
-	        ADD_NOTE_RELOADABLE();
+            ADD_NOTE_RELOADABLE();
         }
-	    {
-	    	BIND_GROUP(shutdown);
-		    {
-		    	CREATE_BINDING("scheduled", FLAG_RELOADABLE);
-		    	BIND_STRING(config::messages::shutdown::scheduled, "[b][color=#DA9100]Scheduled shutdown at ${time}(%Y-%m-%d %H:%M:%S)[/color][/b]");
-			    ADD_NOTE_RELOADABLE();
-		    }
-		    {
-			    CREATE_BINDING("interval", FLAG_RELOADABLE);
-			    BIND_STRING(config::messages::shutdown::interval, "[b][color=red]Server instance shutting down in ${interval}[/color][/b]");
-			    ADD_DESCRIPTION("${interval} is defined via map in 'intervals'");
-			    ADD_NOTE_RELOADABLE();
-		    }
-		    {
-		    	CREATE_BINDING("intervals", 0);
-		    	binding->default_value = []() { return deque<string>{}; };
-			    binding->type = 4;
+        {
+            BIND_GROUP(shutdown);
+            {
+                CREATE_BINDING("scheduled", FLAG_RELOADABLE);
+                BIND_STRING(config::messages::shutdown::scheduled, "[b][color=#DA9100]Scheduled shutdown at ${time}(%Y-%m-%d %H:%M:%S)[/color][/b]");
+                ADD_NOTE_RELOADABLE();
+            }
+            {
+                CREATE_BINDING("interval", FLAG_RELOADABLE);
+                BIND_STRING(config::messages::shutdown::interval, "[b][color=red]Server instance shutting down in ${interval}[/color][/b]");
+                ADD_DESCRIPTION("${interval} is defined via map in 'intervals'");
+                ADD_NOTE_RELOADABLE();
+            }
+            {
+                CREATE_BINDING("intervals", 0);
+                binding->default_value = []() { return deque<string>{}; };
+                binding->type = 4;
 
-			    weak_ptr weak_binding = binding;
-			    binding->read_config = [weak_binding](YAML::Node& node) {
-			    	auto bind = weak_binding.lock();
-			    	if(!bind) return;
+                weak_ptr weak_binding = binding;
+                binding->read_config = [weak_binding](YAML::Node& node) {
+                    auto bind = weak_binding.lock();
+                    if(!bind) return;
 
-			    	if(node.IsNull() || !node.IsDefined() || !node.IsMap())
-					    bind->set_default(node);
+                    if(node.IsNull() || !node.IsDefined() || !node.IsMap())
+                        bind->set_default(node);
 
-				    try {
-				    	auto intervals = node.as<map<size_t, string>>();
-				    	for(const auto& pair : intervals)
-						    config::messages::shutdown::intervals.push_back({seconds(pair.first), pair.second});
-				    } catch(YAML::Exception& ex) {
-				    	logError(LOG_GENERAL, "Failed to parse shutdown intervals! Exception: {}", ex.what());
-				    }
-			    };
+                    try {
+                        auto intervals = node.as<map<size_t, string>>();
+                        for(const auto& pair : intervals)
+                            config::messages::shutdown::intervals.push_back({seconds(pair.first), pair.second});
+                    } catch(YAML::Exception& ex) {
+                        logError(LOG_GENERAL, "Failed to parse shutdown intervals! Exception: {}", ex.what());
+                    }
+                };
 
-			    binding->set_default = [weak_binding](YAML::Node& node) {
-				    auto bind = weak_binding.lock();
-				    if(!bind) return;
+                binding->set_default = [weak_binding](YAML::Node& node) {
+                    auto bind = weak_binding.lock();
+                    if(!bind) return;
 
-				    node = YAML::Node();
+                    node = YAML::Node();
 
-				    const static vector<pair<size_t, string>> intervals = {
-						    {1, "1 second"},
-						    {2, "2 seconds"},
-						    {3, "3 seconds"},
-						    {4, "4 seconds"},
-						    {5, "5 seconds"},
-						    {10, "10 seconds"},
-						    {20, "20 seconds"},
-						    {30, "30 seconds"},
-						    {60, "1 minute"},
-						    {2 * 60, "2 minutes"},
-						    {3 * 60, "3 minutes"},
-						    {5 * 60, "5 minutes"},
-						    {10 * 60, "10 minutes"},
-						    {20 * 60, "20 minutes"},
-						    {30 * 60, "30 minutes"},
-						    {60 * 60, "1 hour"},
-						    {2 * 60 * 60, "2 hours"},
-				    };
+                    const static vector<pair<size_t, string>> intervals = {
+                            {1, "1 second"},
+                            {2, "2 seconds"},
+                            {3, "3 seconds"},
+                            {4, "4 seconds"},
+                            {5, "5 seconds"},
+                            {10, "10 seconds"},
+                            {20, "20 seconds"},
+                            {30, "30 seconds"},
+                            {60, "1 minute"},
+                            {2 * 60, "2 minutes"},
+                            {3 * 60, "3 minutes"},
+                            {5 * 60, "5 minutes"},
+                            {10 * 60, "10 minutes"},
+                            {20 * 60, "20 minutes"},
+                            {30 * 60, "30 minutes"},
+                            {60 * 60, "1 hour"},
+                            {2 * 60 * 60, "2 hours"},
+                    };
 
-				    for(const auto& pair : intervals)
-				    	node[to_string(pair.first)] = pair.second;
-			    };
-			    ADD_DESCRIPTION("Add or delete intervals as you want");
-		    }
-		    {
-		    	CREATE_BINDING("now", FLAG_RELOADABLE);
-		    	BIND_STRING(config::messages::shutdown::now, "[b][color=red]Server instance shutting down in now[/color][/b]");
-			    ADD_NOTE_RELOADABLE();
-		    }
-		    {
-			    CREATE_BINDING("canceled", FLAG_RELOADABLE);
-			    BIND_STRING(config::messages::shutdown::canceled, "[b][color=green]Scheduled instance shutdown canceled![/color][/b]");
-			    ADD_NOTE_RELOADABLE();
-		    }
-	    }
-	    {
-		    BIND_GROUP(music);
-		    {
-			    CREATE_BINDING("song_announcement", FLAG_RELOADABLE);
-			    BIND_STRING(config::messages::music::song_announcement, "Now replaying ${title} (${url}) added by ${invoker}");
-			    ADD_DESCRIPTION("${title} title of the song");
-			    ADD_DESCRIPTION("${description} description of the song");
-			    ADD_DESCRIPTION("${url} url of the song");
-			    ADD_DESCRIPTION("${invoker} link to the song adder");
-		    }
-	    }
-	    {
-		    BIND_GROUP(timeout);
-		    {
-			    CREATE_BINDING("connection_reinitialized", FLAG_RELOADABLE);
-			    BIND_STRING(config::messages::timeout::connection_reinitialized, "Connection lost");
-			    ADD_NOTE_RELOADABLE();
-		    }
-		    {
-			    CREATE_BINDING("packet_resend_failed", FLAG_RELOADABLE);
-			    BIND_STRING(config::messages::timeout::packet_resend_failed, "Packet resend failed");
-			    ADD_NOTE_RELOADABLE();
-		    }
-	    }
+                    for(const auto& pair : intervals)
+                        node[to_string(pair.first)] = pair.second;
+                };
+                ADD_DESCRIPTION("Add or delete intervals as you want");
+            }
+            {
+                CREATE_BINDING("now", FLAG_RELOADABLE);
+                BIND_STRING(config::messages::shutdown::now, "[b][color=red]Server instance shutting down in now[/color][/b]");
+                ADD_NOTE_RELOADABLE();
+            }
+            {
+                CREATE_BINDING("canceled", FLAG_RELOADABLE);
+                BIND_STRING(config::messages::shutdown::canceled, "[b][color=green]Scheduled instance shutdown canceled![/color][/b]");
+                ADD_NOTE_RELOADABLE();
+            }
+        }
+        {
+            BIND_GROUP(music);
+            {
+                CREATE_BINDING("song_announcement", FLAG_RELOADABLE);
+                BIND_STRING(config::messages::music::song_announcement, "Now replaying ${title} (${url}) added by ${invoker}");
+                ADD_DESCRIPTION("${title} title of the song");
+                ADD_DESCRIPTION("${description} description of the song");
+                ADD_DESCRIPTION("${url} url of the song");
+                ADD_DESCRIPTION("${invoker} link to the song adder");
+            }
+        }
+        {
+            BIND_GROUP(timeout);
+            {
+                CREATE_BINDING("connection_reinitialized", FLAG_RELOADABLE);
+                BIND_STRING(config::messages::timeout::connection_reinitialized, "Connection lost");
+                ADD_NOTE_RELOADABLE();
+            }
+            {
+                CREATE_BINDING("packet_resend_failed", FLAG_RELOADABLE);
+                BIND_STRING(config::messages::timeout::packet_resend_failed, "Packet resend failed");
+                ADD_NOTE_RELOADABLE();
+            }
+        }
     }
     {
         BIND_GROUP(threads);
@@ -1618,12 +1618,12 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
                 ADD_DESCRIPTION("Max IO threads");
                 ADD_SENSITIVE();
             }
-	        {
-		        CREATE_BINDING("bind_io_thread_to_kernel_thread", 0);
-		        BIND_BOOL(config::threads::voice::bind_io_thread_to_kernel_thread, false);
-		        ADD_DESCRIPTION("Bind each IO thread to one kernel thread to improve socket IO performance");
-		        ADD_SENSITIVE();
-	        }
+            {
+                CREATE_BINDING("bind_io_thread_to_kernel_thread", 0);
+                BIND_BOOL(config::threads::voice::bind_io_thread_to_kernel_thread, false);
+                ADD_DESCRIPTION("Bind each IO thread to one kernel thread to improve socket IO performance");
+                ADD_SENSITIVE();
+            }
         }
     }
     return _create_bindings = result;

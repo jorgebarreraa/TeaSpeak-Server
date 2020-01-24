@@ -17,7 +17,7 @@ namespace ts {
         class ConnectedClient;
     }
 
-	struct CachedClient;
+    struct CachedClient;
     class GroupManager;
     class Group;
 
@@ -82,7 +82,7 @@ namespace ts {
             Group(GroupManager* handle, GroupTarget target, GroupType type, GroupId groupId);
             ~Group();
 
-		    std::shared_ptr<permission::v2::PermissionManager> permissions(){ return this->_permissions; }
+            std::shared_ptr<permission::v2::PermissionManager> permissions(){ return this->_permissions; }
             Properties& properties(){ return *this->_properties; }
 
             GroupNameMode nameMode(){ return (GroupNameMode) (uint8_t) properties()[property::GROUP_NAMEMODE]; }
@@ -97,43 +97,43 @@ namespace ts {
             void apply_properties_from_permissions();
 
             inline permission::PermissionValue updateType() {
-	            auto permission_manager = this->permissions(); /* copy the manager */
-	            assert(permission_manager);
-	            const auto data = permission_manager->permission_value_flagged(permission::i_group_auto_update_type);
-	            return data.has_value ? data.value : 0;
-		    }
-
-		    inline bool permission_granted(const permission::PermissionType& permission, const permission::v2::PermissionFlaggedValue& granted_value, bool require_granted_value) {
-			    auto permission_manager = this->permissions(); /* copy the manager */
-			    assert(permission_manager);
-			    const auto data = permission_manager->permission_value_flagged(permission);
-			    if(!data.has_value) {
-				    return !require_granted_value || granted_value.has_value;
-			    }
-			    if(!granted_value.has_value) {
-				    return false;
-			    }
-			    if(data.value == -1) {
-				    return granted_value.value == -1;
-			    }
-			    return granted_value.value >= data.value;
-		    }
-
-		    inline bool is_permanent() {
-			    auto permission_manager = this->permissions(); /* copy the manager */
-			    assert(permission_manager);
-			    const auto data = permission_manager->permission_value_flagged(permission::b_group_is_permanent);
-			    return data.has_value ? data.value == 1 : false;
+                auto permission_manager = this->permissions(); /* copy the manager */
+                assert(permission_manager);
+                const auto data = permission_manager->permission_value_flagged(permission::i_group_auto_update_type);
+                return data.has_value ? data.value : 0;
             }
 
-		    inline IconId icon_id() {
-			    auto permission_manager = this->permissions(); /* copy the manager */
-			    assert(permission_manager);
-			    const auto data = permission_manager->permission_value_flagged(permission::i_icon_id);
-			    return data.has_value ? data.value : 0;
-		    }
+            inline bool permission_granted(const permission::PermissionType& permission, const permission::v2::PermissionFlaggedValue& granted_value, bool require_granted_value) {
+                auto permission_manager = this->permissions(); /* copy the manager */
+                assert(permission_manager);
+                const auto data = permission_manager->permission_value_flagged(permission);
+                if(!data.has_value) {
+                    return !require_granted_value || granted_value.has_value;
+                }
+                if(!granted_value.has_value) {
+                    return false;
+                }
+                if(data.value == -1) {
+                    return granted_value.value == -1;
+                }
+                return granted_value.value >= data.value;
+            }
+
+            inline bool is_permanent() {
+                auto permission_manager = this->permissions(); /* copy the manager */
+                assert(permission_manager);
+                const auto data = permission_manager->permission_value_flagged(permission::b_group_is_permanent);
+                return data.has_value ? data.value == 1 : false;
+            }
+
+            inline IconId icon_id() {
+                auto permission_manager = this->permissions(); /* copy the manager */
+                assert(permission_manager);
+                const auto data = permission_manager->permission_value_flagged(permission::i_icon_id);
+                return data.has_value ? data.value : 0;
+            }
         private:
-    		void setPermissionManager(const std::shared_ptr<permission::v2::PermissionManager>& manager);
+            void setPermissionManager(const std::shared_ptr<permission::v2::PermissionManager>& manager);
 
             GroupManager* handle;
             std::shared_ptr<permission::v2::PermissionManager> _permissions;
@@ -154,7 +154,7 @@ namespace ts {
 
             bool loadGroupFormDatabase(GroupId id = 0);
 
-		    std::vector<std::shared_ptr<Group>> availableGroups(bool root = true);
+            std::vector<std::shared_ptr<Group>> availableGroups(bool root = true);
             std::vector<std::shared_ptr<Group>> availableServerGroups(bool root = true);
             std::vector<std::shared_ptr<Group>> availableChannelGroups(bool root = true);
 
@@ -165,9 +165,9 @@ namespace ts {
             }
 
             std::shared_ptr<GroupAssignment> get_group_assignment(const ClientDbId& client_database_id, const std::shared_ptr<Group>& group) {
-	            for(const auto& assign : this->getAssignedServerGroups(client_database_id))
-	            	if(assign->group == group) return assign;
-	            return nullptr;
+                for(const auto& assign : this->getAssignedServerGroups(client_database_id))
+                    if(assign->group == group) return assign;
+                return nullptr;
             }
 
             std::vector<std::shared_ptr<GroupAssignment>> getServerGroups(ClientDbId cldbid, server::ClientType type);
@@ -177,13 +177,13 @@ namespace ts {
             }
 
 
-		    //Gets the channel group (may inherited)
+            //Gets the channel group (may inherited)
             std::shared_ptr<GroupAssignment> getChannelGroup(ClientDbId cldbId, const std::shared_ptr<BasicChannel> &, bool assign_default);
-		    //Gets the channel group within the channel
-		    std::shared_ptr<GroupAssignment> getChannelGroupExact(ClientDbId cldbId, const std::shared_ptr<BasicChannel>&, bool assign_default);
+            //Gets the channel group within the channel
+            std::shared_ptr<GroupAssignment> getChannelGroupExact(ClientDbId cldbId, const std::shared_ptr<BasicChannel>&, bool assign_default);
 
-		    std::vector<std::shared_ptr<GroupAssignment>> defaultServerGroupGroupAssignments(ClientDbId, server::ClientType);
-		    std::shared_ptr<GroupAssignment> defaultChannelGroupAssignment(ClientDbId cldbId, const std::shared_ptr<BasicChannel> &);
+            std::vector<std::shared_ptr<GroupAssignment>> defaultServerGroupGroupAssignments(ClientDbId, server::ClientType);
+            std::shared_ptr<GroupAssignment> defaultChannelGroupAssignment(ClientDbId cldbId, const std::shared_ptr<BasicChannel> &);
 
             void addServerGroup(ClientDbId cldbId, std::shared_ptr<Group>, std::chrono::time_point<std::chrono::system_clock> until = std::chrono::time_point<std::chrono::system_clock>());
             void removeServerGroup(ClientDbId cldbId, std::shared_ptr<Group>);
@@ -204,7 +204,7 @@ namespace ts {
             void cleanupAssignments(ClientDbId);
 
             std::shared_ptr<Group> findGroup(GroupId);
-		    std::shared_ptr<Group> findGroupLocal(GroupId);
+            std::shared_ptr<Group> findGroupLocal(GroupId);
             std::vector<std::shared_ptr<Group>> findGroup(GroupTarget target, std::string);
 
             std::shared_ptr<Group> defaultGroup(GroupTarget type, bool enforce_property = false);
@@ -221,8 +221,8 @@ namespace ts {
             void handleChannelDeleted(const ChannelId& /* channel id */);
         private:
             std::shared_ptr<GroupManager> root = nullptr;
-		    std::weak_ptr<server::TSServer> server;
-		    ServerId getServerId();
+            std::weak_ptr<server::TSServer> server;
+            ServerId getServerId();
 
             sql::SqlManager* sql;
             std::vector<std::shared_ptr<Group>> groups;

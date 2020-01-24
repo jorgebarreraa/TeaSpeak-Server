@@ -47,8 +47,8 @@ if(!var) { \
     return true; \
 } \
 if(!ignore_disabled && var->properties()[property::CLIENT_DISABLED].as<bool>()) { \
-	send_message(serverInstance->musicRoot(), strobf("This bot has been disabled. Upgrade your TeaSpeak license to use more bots.").string()); \
-	return true; \
+    send_message(serverInstance->musicRoot(), strobf("This bot has been disabled. Upgrade your TeaSpeak license to use more bots.").string()); \
+    return true; \
 }
 
 inline string filterUrl(string in){
@@ -424,11 +424,11 @@ bool ConnectedClient::handle_text_command(
                 return true;
             }
 
-	        auto max_volume = this->cached_permission_value(permission::i_client_music_create_modify_max_volume);
-	        if(max_volume != permNotGranted && !this->permission_granted(max_volume, volume, true)) {
-		        send_message(bot, "You don't have the permission to use higher volumes that " + to_string(max_volume) + "%");
-	        	return true;
-	        }
+            auto max_volume = this->cached_permission_value(permission::i_client_music_create_modify_max_volume);
+            if(max_volume != permNotGranted && !this->permission_granted(max_volume, volume, true)) {
+                send_message(bot, "You don't have the permission to use higher volumes that " + to_string(max_volume) + "%");
+                return true;
+            }
 
             bot->volume_modifier(volume / 100);
             send_message(bot, "Volume successfully changed to " + bot_volume(bot->volumeModifier()));
@@ -641,8 +641,8 @@ bool ConnectedClient::handle_text_command(
             if(!vc) return false;
 
             send_message(_this.lock(), "You'll timeout");
-	        Command cmd("notifyclientupdated");
-	        vc->sendCommand(cmd);
+            Command cmd("notifyclientupdated");
+            vc->sendCommand(cmd);
             return true;
         } else if(TARG(0, "resetip")) {
             auto vc = dynamic_pointer_cast<VoiceClient>(_this.lock());
@@ -658,9 +658,9 @@ bool ConnectedClient::handle_text_command(
             send_message(_this.lock(), "Done :)");
             return true;
         } else if(TARG(0, "binary")) {
-        	send_message(_this.lock(), "Send binary message");
-        	this->sendCommand(Command{"\02\03\04 \22"});
-        	return true;
+            send_message(_this.lock(), "Send binary message");
+            this->sendCommand(Command{"\02\03\04 \22"});
+            return true;
         }
         send_message(_this.lock(), "Invalid protocol command!");
         send_message(_this.lock(), "- generation");

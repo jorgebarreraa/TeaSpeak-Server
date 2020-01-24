@@ -25,319 +25,319 @@ extern ts::server::InstanceHandler* serverInstance;
 #define INVOKER(command, invoker)                                           \
 do {                                                                        \
     if(invoker) {                                                           \
-	    command["invokerid"] = invoker->getClientId();                      \
-	    command["invokername"] = invoker->getDisplayName();                 \
-	    command["invokeruid"] = invoker->getUid();                          \
+        command["invokerid"] = invoker->getClientId();                      \
+        command["invokername"] = invoker->getDisplayName();                 \
+        command["invokeruid"] = invoker->getUid();                          \
     } else {                                                                \
-		command["invokerid"] = 0;                                           \
-		command["invokername"] = "undefined";                               \
-		command["invokeruid"] = "undefined";                                \
-	}                                                                       \
+        command["invokerid"] = 0;                                           \
+        command["invokername"] = "undefined";                               \
+        command["invokeruid"] = "undefined";                                \
+    }                                                                       \
 } while(0)
 
 
 bool ConnectedClient::notifyServerGroupList() {
-	Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifyservergrouplist" : "");
-	int index = 0;
+    Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifyservergrouplist" : "");
+    int index = 0;
 
-	for (const auto& group : (this->server ? this->server->groups : serverInstance->getGroupManager().get())->availableServerGroups(true)) {
-		if(group->target() == GroupTarget::GROUPTARGET_CHANNEL) {
-			cmd[index]["cgid"] = group->groupId();
-		} else {
-			cmd[index]["sgid"] = group->groupId();
-		}
-		for (const auto &prop : group->properties().list_properties(property::FLAG_GROUP_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
-			cmd[index][prop.type().name] = prop.value();
+    for (const auto& group : (this->server ? this->server->groups : serverInstance->getGroupManager().get())->availableServerGroups(true)) {
+        if(group->target() == GroupTarget::GROUPTARGET_CHANNEL) {
+            cmd[index]["cgid"] = group->groupId();
+        } else {
+            cmd[index]["sgid"] = group->groupId();
+        }
+        for (const auto &prop : group->properties().list_properties(property::FLAG_GROUP_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
+            cmd[index][prop.type().name] = prop.value();
 
 
-		auto modify_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_modify_power);
-		auto add_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_add_power);
-		auto remove_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_remove_power);
-		cmd[index]["n_modifyp"] = modify_power.has_value ? modify_power.value : 0;
-		cmd[index]["n_member_addp"] = add_power.has_value ? add_power.value : 0;
-		cmd[index]["n_member_removep"] = remove_power.has_value ? remove_power.value : 0;
-		index++;
-	}
+        auto modify_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_modify_power);
+        auto add_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_add_power);
+        auto remove_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_remove_power);
+        cmd[index]["n_modifyp"] = modify_power.has_value ? modify_power.value : 0;
+        cmd[index]["n_member_addp"] = add_power.has_value ? add_power.value : 0;
+        cmd[index]["n_member_removep"] = remove_power.has_value ? remove_power.value : 0;
+        index++;
+    }
 
-	this->sendCommand(cmd);
-	return true;
+    this->sendCommand(cmd);
+    return true;
 }
 
 
 bool ConnectedClient::notifyGroupPermList(const std::shared_ptr<Group>& group, bool as_sid) {
-	Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? group->target() == GROUPTARGET_SERVER ? "notifyservergrouppermlist" : "notifychannelgrouppermlist" : "");
-	if (group->target() == GROUPTARGET_SERVER)
-		cmd["sgid"] = group->groupId();
-	else
-		cmd["cgid"] = group->groupId();
+    Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? group->target() == GROUPTARGET_SERVER ? "notifyservergrouppermlist" : "notifychannelgrouppermlist" : "");
+    if (group->target() == GROUPTARGET_SERVER)
+        cmd["sgid"] = group->groupId();
+    else
+        cmd["cgid"] = group->groupId();
 
-	int index = 0;
+    int index = 0;
 
-	auto permissions = group->permissions()->permissions();
-	auto permission_mapper = serverInstance->getPermissionMapper();
-	auto client_type = this->getType();
-	for (const auto &permission_data : permissions) {
-		auto& permission = get<1>(permission_data);
-		if(!permission.flags.value_set)
-			continue;
+    auto permissions = group->permissions()->permissions();
+    auto permission_mapper = serverInstance->getPermissionMapper();
+    auto client_type = this->getType();
+    for (const auto &permission_data : permissions) {
+        auto& permission = get<1>(permission_data);
+        if(!permission.flags.value_set)
+            continue;
 
-		if(as_sid) {
-			cmd[index]["permsid"] = permission_mapper->permission_name(client_type, get<0>(permission_data));
-		} else {
-			cmd[index]["permid"] = (uint16_t) get<0>(permission_data);
-		}
-		cmd[index]["permvalue"] = permission.values.value;
-		cmd[index]["permnegated"] = permission.flags.negate;
-		cmd[index]["permskip"] = permission.flags.skip;
-		index++;
-	}
-	for (const auto &permission_data : permissions) {
-		auto& permission = get<1>(permission_data);
-		if(!permission.flags.grant_set)
-			continue;
+        if(as_sid) {
+            cmd[index]["permsid"] = permission_mapper->permission_name(client_type, get<0>(permission_data));
+        } else {
+            cmd[index]["permid"] = (uint16_t) get<0>(permission_data);
+        }
+        cmd[index]["permvalue"] = permission.values.value;
+        cmd[index]["permnegated"] = permission.flags.negate;
+        cmd[index]["permskip"] = permission.flags.skip;
+        index++;
+    }
+    for (const auto &permission_data : permissions) {
+        auto& permission = get<1>(permission_data);
+        if(!permission.flags.grant_set)
+            continue;
 
-		if(as_sid) {
-			cmd[index]["permsid"] = permission_mapper->permission_name_grant(client_type, get<0>(permission_data));
-		} else {
-			cmd[index]["permid"] = (uint16_t) (get<0>(permission_data) | PERM_ID_GRANT);
-		}
-		cmd[index]["permvalue"] = permission.values.grant;
-		cmd[index]["permnegated"] = permission.flags.negate;
-		cmd[index]["permskip"] = permission.flags.skip;
-		index++;
-	}
+        if(as_sid) {
+            cmd[index]["permsid"] = permission_mapper->permission_name_grant(client_type, get<0>(permission_data));
+        } else {
+            cmd[index]["permid"] = (uint16_t) (get<0>(permission_data) | PERM_ID_GRANT);
+        }
+        cmd[index]["permvalue"] = permission.values.grant;
+        cmd[index]["permnegated"] = permission.flags.negate;
+        cmd[index]["permskip"] = permission.flags.skip;
+        index++;
+    }
 
-	if (index == 0)
-		return false;
+    if (index == 0)
+        return false;
 
-	this->sendCommand(cmd);
-	return true;
+    this->sendCommand(cmd);
+    return true;
 }
 
 bool ConnectedClient::notifyClientPermList(ClientDbId cldbid, const std::shared_ptr<permission::v2::PermissionManager>& mgr, bool perm_sids) {
-	Command res(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifyclientpermlist" : "");
+    Command res(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifyclientpermlist" : "");
 
-	auto permissions = mgr->permissions();
-	if(permissions.empty())
-		return false;
+    auto permissions = mgr->permissions();
+    if(permissions.empty())
+        return false;
 
-	int index = 0;
-	res[index]["cldbid"] = cldbid;
+    int index = 0;
+    res[index]["cldbid"] = cldbid;
 
-	auto permission_mapper = serverInstance->getPermissionMapper();
-	auto client_type = this->getType();
-	for (const auto &permission_data : permissions) {
-		auto& permission = std::get<1>(permission_data);
-		if(permission.flags.value_set) {
-			if (perm_sids)
-				res[index]["permsid"] = permission_mapper->permission_name(client_type, get<0>(permission_data));
-			else
-				res[index]["permid"] = get<0>(permission_data);
-			res[index]["permvalue"] = permission.values.value;
+    auto permission_mapper = serverInstance->getPermissionMapper();
+    auto client_type = this->getType();
+    for (const auto &permission_data : permissions) {
+        auto& permission = std::get<1>(permission_data);
+        if(permission.flags.value_set) {
+            if (perm_sids)
+                res[index]["permsid"] = permission_mapper->permission_name(client_type, get<0>(permission_data));
+            else
+                res[index]["permid"] = get<0>(permission_data);
+            res[index]["permvalue"] = permission.values.value;
 
-			res[index]["permnegated"] = permission.flags.negate;
-			res[index]["permskip"] = permission.flags.skip;
-			index++;
-		}
+            res[index]["permnegated"] = permission.flags.negate;
+            res[index]["permskip"] = permission.flags.skip;
+            index++;
+        }
 
 
-		if(permission.flags.grant_set) {
-			if (perm_sids)
-				res[index]["permsid"] = permission_mapper->permission_name_grant(client_type, get<0>(permission_data));
-			else
-				res[index]["permid"] = (get<0>(permission_data) | PERM_ID_GRANT);
-			res[index]["permvalue"] = permission.values.grant;
-			res[index]["permnegated"] = 0;
-			res[index]["permskip"] = 0;
-			index++;
-		}
-	}
+        if(permission.flags.grant_set) {
+            if (perm_sids)
+                res[index]["permsid"] = permission_mapper->permission_name_grant(client_type, get<0>(permission_data));
+            else
+                res[index]["permid"] = (get<0>(permission_data) | PERM_ID_GRANT);
+            res[index]["permvalue"] = permission.values.grant;
+            res[index]["permnegated"] = 0;
+            res[index]["permskip"] = 0;
+            index++;
+        }
+    }
 
-	this->sendCommand(res);
-	return true;
+    this->sendCommand(res);
+    return true;
 }
 
 bool ConnectedClient::notifyChannelGroupList() {
-	Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifychannelgrouplist" : "");
-	int index = 0;
-	for (const auto &group : (this->server ? this->server->groups : serverInstance->getGroupManager().get())->availableChannelGroups(true)) {
-		if(group->target() == GroupTarget::GROUPTARGET_CHANNEL) {
-			cmd[index]["cgid"] = group->groupId();
-		} else {
-			cmd[index]["sgid"] = group->groupId();
-		}
-		for (auto &prop : group->properties().list_properties(property::FLAG_GROUP_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
-			cmd[index][prop.type().name] = prop.value();
+    Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifychannelgrouplist" : "");
+    int index = 0;
+    for (const auto &group : (this->server ? this->server->groups : serverInstance->getGroupManager().get())->availableChannelGroups(true)) {
+        if(group->target() == GroupTarget::GROUPTARGET_CHANNEL) {
+            cmd[index]["cgid"] = group->groupId();
+        } else {
+            cmd[index]["sgid"] = group->groupId();
+        }
+        for (auto &prop : group->properties().list_properties(property::FLAG_GROUP_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
+            cmd[index][prop.type().name] = prop.value();
 
 
-		auto modify_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_modify_power);
-		auto add_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_add_power);
-		auto remove_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_remove_power);
-		cmd[index]["n_modifyp"] = modify_power.has_value ? modify_power.value : 0;
-		cmd[index]["n_member_addp"] = add_power.has_value ? add_power.value : 0;
-		cmd[index]["n_member_removep"] = remove_power.has_value ? remove_power.value : 0;
-		index++;
-	}
-	if(index == 0) return false;
-	this->sendCommand(cmd);
-	return true;
+        auto modify_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_modify_power);
+        auto add_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_add_power);
+        auto remove_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_remove_power);
+        cmd[index]["n_modifyp"] = modify_power.has_value ? modify_power.value : 0;
+        cmd[index]["n_member_addp"] = add_power.has_value ? add_power.value : 0;
+        cmd[index]["n_member_removep"] = remove_power.has_value ? remove_power.value : 0;
+        index++;
+    }
+    if(index == 0) return false;
+    this->sendCommand(cmd);
+    return true;
 }
 
 bool ConnectedClient::notifyTextMessage(ChatMessageMode mode, const shared_ptr<ConnectedClient> &invoker, uint64_t targetId, ChannelId channel_id, const std::chrono::system_clock::time_point& timestamp, const string &textMessage) {
-	//notifytextmessage targetmode=1 msg=asdasd target=2 invokerid=1 invokername=WolverinDEV invokeruid=xxjnc14LmvTk+Lyrm8OOeo4tOqw=
-	Command cmd("notifytextmessage");
-	INVOKER(cmd, invoker);
-	cmd["targetmode"] = mode;
-	cmd["target"] = targetId;
-	cmd["msg"] = textMessage;
-	cmd["timestamp"] = floor<milliseconds>(timestamp.time_since_epoch()).count();
-	if(this->getType() != ClientType::CLIENT_TEAMSPEAK)
-		cmd["cid"] = channel_id;
-	this->sendCommand(cmd);
-	return true;
+    //notifytextmessage targetmode=1 msg=asdasd target=2 invokerid=1 invokername=WolverinDEV invokeruid=xxjnc14LmvTk+Lyrm8OOeo4tOqw=
+    Command cmd("notifytextmessage");
+    INVOKER(cmd, invoker);
+    cmd["targetmode"] = mode;
+    cmd["target"] = targetId;
+    cmd["msg"] = textMessage;
+    cmd["timestamp"] = floor<milliseconds>(timestamp.time_since_epoch()).count();
+    if(this->getType() != ClientType::CLIENT_TEAMSPEAK)
+        cmd["cid"] = channel_id;
+    this->sendCommand(cmd);
+    return true;
 }
 
 bool ConnectedClient::notifyServerGroupClientAdd(const shared_ptr<ConnectedClient> &invoker, const shared_ptr<ConnectedClient> &client, const shared_ptr<Group> &group) {
-	Command cmd("notifyservergroupclientadded");
-	INVOKER(cmd, invoker);
+    Command cmd("notifyservergroupclientadded");
+    INVOKER(cmd, invoker);
 
-	cmd["sgid"] = group->groupId();
-	cmd["clid"] = client->getClientId();
-	cmd["name"] = client->getDisplayName();
-	cmd["cluid"] = client->getUid();
+    cmd["sgid"] = group->groupId();
+    cmd["clid"] = client->getClientId();
+    cmd["name"] = client->getDisplayName();
+    cmd["cluid"] = client->getUid();
 
-	this->sendCommand(cmd);
-	return true;
+    this->sendCommand(cmd);
+    return true;
 }
 
 bool ConnectedClient::notifyServerGroupClientRemove(std::shared_ptr<ConnectedClient> invoker, std::shared_ptr<ConnectedClient> client, std::shared_ptr<Group> group) {
-	Command cmd("notifyservergroupclientdeleted");
-	INVOKER(cmd, invoker);
+    Command cmd("notifyservergroupclientdeleted");
+    INVOKER(cmd, invoker);
 
-	cmd["sgid"] = group->groupId();
-	cmd["clid"] = client->getClientId();
-	cmd["name"] = client->getDisplayName();
-	cmd["cluid"] = client->getUid();
+    cmd["sgid"] = group->groupId();
+    cmd["clid"] = client->getClientId();
+    cmd["name"] = client->getDisplayName();
+    cmd["cluid"] = client->getUid();
 
-	this->sendCommand(cmd);
-	return true;
+    this->sendCommand(cmd);
+    return true;
 }
 
 bool ConnectedClient::notifyClientChannelGroupChanged(
-		const std::shared_ptr<ConnectedClient> &invoker,
-		const std::shared_ptr<ConnectedClient> &client,
-		const std::shared_ptr<BasicChannel>& channel,
-		const std::shared_ptr<BasicChannel>& inherited,
-		const std::shared_ptr<Group>& group,
-		bool lock_channel_tree) {
-	assert(!lock_channel_tree); /* not supported */
+        const std::shared_ptr<ConnectedClient> &invoker,
+        const std::shared_ptr<ConnectedClient> &client,
+        const std::shared_ptr<BasicChannel>& channel,
+        const std::shared_ptr<BasicChannel>& inherited,
+        const std::shared_ptr<Group>& group,
+        bool lock_channel_tree) {
+    assert(!lock_channel_tree); /* not supported */
 
-	if(!this->isClientVisible(client, false) && client != this) return false;
-	if(client->getChannel() != channel) return false;
+    if(!this->isClientVisible(client, false) && client != this) return false;
+    if(client->getChannel() != channel) return false;
 
-	assert(client);
-	assert(channel);
-	assert(inherited);
-	assert(group);
-	Command cmd("notifyclientchannelgroupchanged");
-	INVOKER(cmd, invoker);
+    assert(client);
+    assert(channel);
+    assert(inherited);
+    assert(group);
+    Command cmd("notifyclientchannelgroupchanged");
+    INVOKER(cmd, invoker);
 
-	cmd["cgid"] = group->groupId();
-	cmd["clid"] = client->getClientId();
-	cmd["cid"] = channel->channelId();
-	cmd["cgi"] = inherited ? inherited->channelId() : channel->channelId(); //The inherited channel
+    cmd["cgid"] = group->groupId();
+    cmd["clid"] = client->getClientId();
+    cmd["cid"] = channel->channelId();
+    cmd["cgi"] = inherited ? inherited->channelId() : channel->channelId(); //The inherited channel
 
-	this->sendCommand(cmd);
-	return true;
+    this->sendCommand(cmd);
+    return true;
 }
 
 bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &target, const shared_ptr<ConnectionInfoData> &info) {
     Command notify("notifyconnectioninfo");
     notify["clid"] = target->getClientId();
 
-	auto not_set = this->getType() == CLIENT_TEAMSPEAK ? 0 : -1;
+    auto not_set = this->getType() == CLIENT_TEAMSPEAK ? 0 : -1;
     /* we deliver data to the web client as well, because its a bit dump :D */
     if(target->getClientId() != this->getClientId()) {
-    	auto report = target->connectionStatistics->full_report();
+        auto report = target->connectionStatistics->full_report();
 
-	    /* default values which normally sets the client */
-	    notify["connection_bandwidth_received_last_minute_control"] = not_set;
-	    notify["connection_bandwidth_received_last_minute_keepalive"] = not_set;
-	    notify["connection_bandwidth_received_last_minute_speech"] = not_set;
-	    notify["connection_bandwidth_received_last_second_control"] = not_set;
-	    notify["connection_bandwidth_received_last_second_keepalive"] = not_set;
-	    notify["connection_bandwidth_received_last_second_speech"] = not_set;
+        /* default values which normally sets the client */
+        notify["connection_bandwidth_received_last_minute_control"] = not_set;
+        notify["connection_bandwidth_received_last_minute_keepalive"] = not_set;
+        notify["connection_bandwidth_received_last_minute_speech"] = not_set;
+        notify["connection_bandwidth_received_last_second_control"] = not_set;
+        notify["connection_bandwidth_received_last_second_keepalive"] = not_set;
+        notify["connection_bandwidth_received_last_second_speech"] = not_set;
 
-	    notify["connection_bandwidth_sent_last_minute_control"] = not_set;
-	    notify["connection_bandwidth_sent_last_minute_keepalive"] = not_set;
-	    notify["connection_bandwidth_sent_last_minute_speech"] = not_set;
-	    notify["connection_bandwidth_sent_last_second_control"] = not_set;
-	    notify["connection_bandwidth_sent_last_second_keepalive"] = not_set;
-	    notify["connection_bandwidth_sent_last_second_speech"] = not_set;
+        notify["connection_bandwidth_sent_last_minute_control"] = not_set;
+        notify["connection_bandwidth_sent_last_minute_keepalive"] = not_set;
+        notify["connection_bandwidth_sent_last_minute_speech"] = not_set;
+        notify["connection_bandwidth_sent_last_second_control"] = not_set;
+        notify["connection_bandwidth_sent_last_second_keepalive"] = not_set;
+        notify["connection_bandwidth_sent_last_second_speech"] = not_set;
 
-	    /* its flipped here because the report is out of the clients view */
-	    notify["connection_bytes_received_control"] = not_set;
-	    notify["connection_bytes_received_keepalive"] = not_set;
-	    notify["connection_bytes_received_speech"] = not_set;
-	    notify["connection_bytes_sent_control"] = not_set;
-	    notify["connection_bytes_sent_keepalive"] = not_set;
-	    notify["connection_bytes_sent_speech"] = not_set;
+        /* its flipped here because the report is out of the clients view */
+        notify["connection_bytes_received_control"] = not_set;
+        notify["connection_bytes_received_keepalive"] = not_set;
+        notify["connection_bytes_received_speech"] = not_set;
+        notify["connection_bytes_sent_control"] = not_set;
+        notify["connection_bytes_sent_keepalive"] = not_set;
+        notify["connection_bytes_sent_speech"] = not_set;
 
-	    /* its flipped here because the report is out of the clients view */
-	    notify["connection_packets_received_control"] = not_set;
-	    notify["connection_packets_received_keepalive"] = not_set;
-	    notify["connection_packets_received_speech"] = not_set;
-	    notify["connection_packets_sent_control"] = not_set;
-	    notify["connection_packets_sent_keepalive"] = not_set;
-	    notify["connection_packets_sent_speech"] = not_set;
+        /* its flipped here because the report is out of the clients view */
+        notify["connection_packets_received_control"] = not_set;
+        notify["connection_packets_received_keepalive"] = not_set;
+        notify["connection_packets_received_speech"] = not_set;
+        notify["connection_packets_sent_control"] = not_set;
+        notify["connection_packets_sent_keepalive"] = not_set;
+        notify["connection_packets_sent_speech"] = not_set;
 
-	    notify["connection_server2client_packetloss_control"] = not_set;
-	    notify["connection_server2client_packetloss_keepalive"] = not_set;
-	    notify["connection_server2client_packetloss_speech"] = not_set;
-	    notify["connection_server2client_packetloss_total"] = not_set;
+        notify["connection_server2client_packetloss_control"] = not_set;
+        notify["connection_server2client_packetloss_keepalive"] = not_set;
+        notify["connection_server2client_packetloss_speech"] = not_set;
+        notify["connection_server2client_packetloss_total"] = not_set;
 
-	    notify["connection_ping"] = 0;
-	    notify["connection_ping_deviation"] = 0;
+        notify["connection_ping"] = 0;
+        notify["connection_ping_deviation"] = 0;
 
-	    notify["connection_connected_time"] = 0;
-	    notify["connection_idle_time"] = 0;
+        notify["connection_connected_time"] = 0;
+        notify["connection_idle_time"] = 0;
 
-	    /* its flipped here because the report is out of the clients view */
-	    notify["connection_filetransfer_bandwidth_sent"] = report.file_bytes_received;
-	    notify["connection_filetransfer_bandwidth_received"] = report.file_bytes_sent;
+        /* its flipped here because the report is out of the clients view */
+        notify["connection_filetransfer_bandwidth_sent"] = report.file_bytes_received;
+        notify["connection_filetransfer_bandwidth_received"] = report.file_bytes_sent;
     }
 
-	if(info) {
-		for(const auto& elm : info->properties) {
-			notify[elm.first] = elm.second;
-		}
-	} else {
-		//Fill in some server stuff
-		if(dynamic_pointer_cast<VoiceClient>(target))
-			notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<VoiceClient>(target)->calculatePing()).count();
-		else if(dynamic_pointer_cast<WebClient>(target))
-			notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<WebClient>(target)->client_ping()).count();
+    if(info) {
+        for(const auto& elm : info->properties) {
+            notify[elm.first] = elm.second;
+        }
+    } else {
+        //Fill in some server stuff
+        if(dynamic_pointer_cast<VoiceClient>(target))
+            notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<VoiceClient>(target)->calculatePing()).count();
+        else if(dynamic_pointer_cast<WebClient>(target))
+            notify["connection_ping"] = floor<milliseconds>(dynamic_pointer_cast<WebClient>(target)->client_ping()).count();
 
-		if(target->getType() == ClientType::CLIENT_TEASPEAK || target->getType() == ClientType::CLIENT_TEAMSPEAK || target->getType() == ClientType::CLIENT_WEB) {
-			auto report = target->connectionStatistics->full_report();
+        if(target->getType() == ClientType::CLIENT_TEASPEAK || target->getType() == ClientType::CLIENT_TEAMSPEAK || target->getType() == ClientType::CLIENT_WEB) {
+            auto report = target->connectionStatistics->full_report();
 
-			/* its flipped here because the report is out of the clients view */
-			notify["connection_bytes_received_control"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::COMMAND];
-			notify["connection_bytes_received_keepalive"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::ACK];
-			notify["connection_bytes_received_speech"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::VOICE];
-			notify["connection_bytes_sent_control"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::COMMAND];
-			notify["connection_bytes_sent_keepalive"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::ACK];
-			notify["connection_bytes_sent_speech"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::VOICE];
+            /* its flipped here because the report is out of the clients view */
+            notify["connection_bytes_received_control"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::COMMAND];
+            notify["connection_bytes_received_keepalive"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::ACK];
+            notify["connection_bytes_received_speech"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::VOICE];
+            notify["connection_bytes_sent_control"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::COMMAND];
+            notify["connection_bytes_sent_keepalive"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::ACK];
+            notify["connection_bytes_sent_speech"] = report.connection_bytes_sent[stats::ConnectionStatistics::category::VOICE];
 
-			/* its flipped here because the report is out of the clients view */
-			notify["connection_packets_received_control"] = report.connection_packets_sent[stats::ConnectionStatistics::category::COMMAND];
-			notify["connection_packets_received_keepalive"] = report.connection_packets_sent[stats::ConnectionStatistics::category::ACK];
-			notify["connection_packets_received_speech"] = report.connection_packets_sent[stats::ConnectionStatistics::category::VOICE];
-			notify["connection_packets_sent_control"] = report.connection_packets_sent[stats::ConnectionStatistics::category::COMMAND];
-			notify["connection_packets_sent_keepalive"] = report.connection_packets_sent[stats::ConnectionStatistics::category::ACK];
-			notify["connection_packets_sent_speech"] = report.connection_packets_sent[stats::ConnectionStatistics::category::VOICE];
-		}
-	}
+            /* its flipped here because the report is out of the clients view */
+            notify["connection_packets_received_control"] = report.connection_packets_sent[stats::ConnectionStatistics::category::COMMAND];
+            notify["connection_packets_received_keepalive"] = report.connection_packets_sent[stats::ConnectionStatistics::category::ACK];
+            notify["connection_packets_received_speech"] = report.connection_packets_sent[stats::ConnectionStatistics::category::VOICE];
+            notify["connection_packets_sent_control"] = report.connection_packets_sent[stats::ConnectionStatistics::category::COMMAND];
+            notify["connection_packets_sent_keepalive"] = report.connection_packets_sent[stats::ConnectionStatistics::category::ACK];
+            notify["connection_packets_sent_speech"] = report.connection_packets_sent[stats::ConnectionStatistics::category::VOICE];
+        }
+    }
 
     if(target->getClientId() == this->getClientId() || this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_client_remoteaddress_view, 1, target->currentChannel, true)) {
         notify["connection_client_ip"] = target->getLoggingPeerIp();
@@ -345,12 +345,12 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
     }
 
     //Needs to be filled out
-	notify["connection_client2server_packetloss_speech"] = not_set;
-	notify["connection_client2server_packetloss_keepalive"] = not_set;
-	notify["connection_client2server_packetloss_control"] = not_set;
-	notify["connection_client2server_packetloss_total"] = not_set;
+    notify["connection_client2server_packetloss_speech"] = not_set;
+    notify["connection_client2server_packetloss_keepalive"] = not_set;
+    notify["connection_client2server_packetloss_control"] = not_set;
+    notify["connection_client2server_packetloss_total"] = not_set;
 
-	notify["connection_connected_time"] = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now() - target->connectTimestamp).count();
+    notify["connection_connected_time"] = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now() - target->connectTimestamp).count();
     notify["connection_idle_time"] = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now() - target->idleTimestamp).count();
     this->sendCommand(notify);
     return true;
@@ -362,11 +362,11 @@ bool ConnectedClient::notifyClientMoved(const shared_ptr<ConnectedClient> &clien
                                         std::string msg,
                                         std::shared_ptr<ConnectedClient> invoker,
                                         bool lock_channel_tree) {
-	assert(!lock_channel_tree);
-	assert(client->getClientId() > 0);
-	assert(client->currentChannel);
-	assert(target_channel);
-	assert(this->isClientVisible(client, false) || &*client == this);
+    assert(!lock_channel_tree);
+    assert(client->getClientId() > 0);
+    assert(client->currentChannel);
+    assert(target_channel);
+    assert(this->isClientVisible(client, false) || &*client == this);
 
     Command mv("notifyclientmoved");
 
@@ -384,29 +384,29 @@ bool ConnectedClient::notifyClientMoved(const shared_ptr<ConnectedClient> &clien
 }
 
 bool ConnectedClient::notifyClientUpdated(const std::shared_ptr<ConnectedClient> &client, const deque<shared_ptr<property::PropertyDescription>> &props, bool lock) {
-	shared_lock channel_lock(this->channel_lock, defer_lock);
-	if(lock)
-		channel_lock.lock();
+    shared_lock channel_lock(this->channel_lock, defer_lock);
+    if(lock)
+        channel_lock.lock();
 
-	if(!this->isClientVisible(client, false) && client != this)
-		return false;
+    if(!this->isClientVisible(client, false) && client != this)
+        return false;
 
-	auto client_id = client->getClientId();
-	if(client_id == 0) {
-		logError(this->getServerId(), "{} Attempted to send a clientupdate for client id 0. Updated client: {}", CLIENT_STR_LOG_PREFIX, CLIENT_STR_LOG_PREFIX_(client));
-		return false;
-	}
-	Command response("notifyclientupdated");
-	response["clid"] = client_id;
-	for (const auto &prop : props) {
-		if(lastOnlineTimestamp.time_since_epoch().count() > 0 && (prop->property_index == property::CLIENT_TOTAL_ONLINE_TIME || prop->property_index == property::CLIENT_MONTH_ONLINE_TIME))
-			response[prop->name] = client->properties()[prop].as<int64_t>() + duration_cast<seconds>(system_clock::now() - client->lastOnlineTimestamp).count();
-		else
-			response[prop->name] = client->properties()[prop].value();
-	}
+    auto client_id = client->getClientId();
+    if(client_id == 0) {
+        logError(this->getServerId(), "{} Attempted to send a clientupdate for client id 0. Updated client: {}", CLIENT_STR_LOG_PREFIX, CLIENT_STR_LOG_PREFIX_(client));
+        return false;
+    }
+    Command response("notifyclientupdated");
+    response["clid"] = client_id;
+    for (const auto &prop : props) {
+        if(lastOnlineTimestamp.time_since_epoch().count() > 0 && (prop->property_index == property::CLIENT_TOTAL_ONLINE_TIME || prop->property_index == property::CLIENT_MONTH_ONLINE_TIME))
+            response[prop->name] = client->properties()[prop].as<int64_t>() + duration_cast<seconds>(system_clock::now() - client->lastOnlineTimestamp).count();
+        else
+            response[prop->name] = client->properties()[prop].value();
+    }
 
-	this->sendCommand(response);
-	return true;
+    this->sendCommand(response);
+    return true;
 }
 
 bool ConnectedClient::notifyPluginCmd(std::string name, std::string msg, std::shared_ptr<ConnectedClient> sender) {
@@ -435,7 +435,7 @@ bool ConnectedClient::notifyClientChatClosed(const shared_ptr<ConnectedClient> &
 }
 
 bool ConnectedClient::notifyChannelMoved(const std::shared_ptr<BasicChannel> &channel, ChannelId order, const std::shared_ptr<ConnectedClient> &invoker) {
-	if(!channel || !this->channels->channel_visible(channel)) return false;
+    if(!channel || !this->channels->channel_visible(channel)) return false;
 
     Command notify("notifychannelmoved");
     INVOKER(notify, invoker);
@@ -453,7 +453,7 @@ bool ConnectedClient::notifyChannelCreate(const std::shared_ptr<BasicChannel> &c
         if(prop.type() == property::CHANNEL_ORDER)
             notify[prop.type().name] = orderId;
         else if(prop.type() == property::CHANNEL_DESCRIPTION)
-        	continue;
+            continue;
         else
             notify[prop.type().name] = prop.value();
     }
@@ -463,62 +463,62 @@ bool ConnectedClient::notifyChannelCreate(const std::shared_ptr<BasicChannel> &c
 }
 
 bool ConnectedClient::notifyChannelHide(const std::deque<ChannelId> &channel_ids, bool lock_channel_tree) {
-	if(channel_ids.empty()) return true;
+    if(channel_ids.empty()) return true;
 
-	if(this->getType() == ClientType::CLIENT_TEAMSPEAK) { //Voice hasnt that event
-		shared_lock server_channel_lock(this->server->channel_tree_lock, defer_lock);
-		unique_lock client_channel_lock(this->channel_lock, defer_lock);
-		if(lock_channel_tree) {
-			server_channel_lock.lock();
-			client_channel_lock.lock();
-		} else {
-			assert(mutex_locked(this->channel_lock));
-		}
+    if(this->getType() == ClientType::CLIENT_TEAMSPEAK) { //Voice hasnt that event
+        shared_lock server_channel_lock(this->server->channel_tree_lock, defer_lock);
+        unique_lock client_channel_lock(this->channel_lock, defer_lock);
+        if(lock_channel_tree) {
+            server_channel_lock.lock();
+            client_channel_lock.lock();
+        } else {
+            assert(mutex_locked(this->channel_lock));
+        }
 
-		deque<shared_ptr<ConnectedClient>> clients_to_remove;
-		{
-			for(const auto& w_client : this->visibleClients) {
-				auto client = w_client.lock();
-				if(!client) continue;
-				if(client->currentChannel) {
-					auto id = client->currentChannel->channelId();
-					for(const auto cid : channel_ids) {
-						if(cid == id) {
-							clients_to_remove.push_back(client);
-							break;
-						}
-					}
-				}
-			}
-		}
+        deque<shared_ptr<ConnectedClient>> clients_to_remove;
+        {
+            for(const auto& w_client : this->visibleClients) {
+                auto client = w_client.lock();
+                if(!client) continue;
+                if(client->currentChannel) {
+                    auto id = client->currentChannel->channelId();
+                    for(const auto cid : channel_ids) {
+                        if(cid == id) {
+                            clients_to_remove.push_back(client);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
 
-		//TODO: May send a unsubscribe and remove the clients like that?
-		this->notifyClientLeftView(clients_to_remove, "Channel gone out of view", false, ViewReasonServerLeft);
-		return this->notifyChannelDeleted(channel_ids, this->server->serverRoot);
-	} else {
-		Command notify("notifychannelhide");
-		int index = 0;
-		for(const auto& channel : channel_ids)
-			notify[index++]["cid"] = channel;
-		this->sendCommand(notify);
-	}
-	return true;
+        //TODO: May send a unsubscribe and remove the clients like that?
+        this->notifyClientLeftView(clients_to_remove, "Channel gone out of view", false, ViewReasonServerLeft);
+        return this->notifyChannelDeleted(channel_ids, this->server->serverRoot);
+    } else {
+        Command notify("notifychannelhide");
+        int index = 0;
+        for(const auto& channel : channel_ids)
+            notify[index++]["cid"] = channel;
+        this->sendCommand(notify);
+    }
+    return true;
 }
 
 bool ConnectedClient::notifyChannelShow(const std::shared_ptr<ts::BasicChannel> &channel, ts::ChannelId orderId) {
-	if(!channel)
-		return false;
+    if(!channel)
+        return false;
 
-	auto result = false;
+    auto result = false;
     if(this->getType() == ClientType::CLIENT_TEAMSPEAK) { //Voice hasn't that event
-	    result = this->notifyChannelCreate(channel, orderId, this->server->serverRoot);
+        result = this->notifyChannelCreate(channel, orderId, this->server->serverRoot);
     } else {
         Command notify("notifychannelshow");
         for (auto &prop : channel->properties().list_properties(property::FLAG_CHANNEL_VARIABLE | property::FLAG_CHANNEL_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
             if(prop.type() == property::CHANNEL_ORDER) {
-	            notify[prop.type().name] = orderId;
+                notify[prop.type().name] = orderId;
             } else if(prop.type() == property::CHANNEL_DESCRIPTION) {
-				continue;
+                continue;
             }
             else
                 notify[prop.type().name] = prop.value();
@@ -526,12 +526,12 @@ bool ConnectedClient::notifyChannelShow(const std::shared_ptr<ts::BasicChannel> 
         this->sendCommand(notify);
     }
     if(result && this->subscribeToAll)
-    	this->subscribeChannel({channel}, false, true);
+        this->subscribeChannel({channel}, false, true);
     return true;
 }
 
 bool ConnectedClient::notifyChannelDescriptionChanged(std::shared_ptr<BasicChannel> channel) {
-	if(!this->channels->channel_visible(channel)) return false;
+    if(!this->channels->channel_visible(channel)) return false;
     Command notifyDesChanges("notifychanneldescriptionchanged");
     notifyDesChanges["cid"] = channel->channelId();
     this->sendCommand(notifyDesChanges);
@@ -539,7 +539,7 @@ bool ConnectedClient::notifyChannelDescriptionChanged(std::shared_ptr<BasicChann
 }
 
 bool ConnectedClient::notifyChannelPasswordChanged(std::shared_ptr<BasicChannel> channel) {
-	if(!this->channels->channel_visible(channel)) return false;
+    if(!this->channels->channel_visible(channel)) return false;
     Command notifyDesChanges("notifychannelpasswordchanged");
     notifyDesChanges["cid"] = channel->channelId();
     this->sendCommand(notifyDesChanges);
@@ -547,147 +547,147 @@ bool ConnectedClient::notifyChannelPasswordChanged(std::shared_ptr<BasicChannel>
 }
 
 bool ConnectedClient::notifyClientEnterView(const std::shared_ptr<ConnectedClient> &client, const std::shared_ptr<ConnectedClient> &invoker, const std::string& reason, const std::shared_ptr<BasicChannel> &to, ViewReasonId reasonId, const std::shared_ptr<BasicChannel> &from, bool lock_channel_tree) {
-	sassert(client && client->getClientId() > 0);
-	sassert(to);
-	sassert(!lock_channel_tree); /* we don't support locking */
-	sassert(!this->isClientVisible(client, false) || &*client == this);
+    sassert(client && client->getClientId() > 0);
+    sassert(to);
+    sassert(!lock_channel_tree); /* we don't support locking */
+    sassert(!this->isClientVisible(client, false) || &*client == this);
 
-	switch (reasonId) {
-		case ViewReasonId::VREASON_MOVED:
-		case ViewReasonId::VREASON_BAN:
-		case ViewReasonId::VREASON_CHANNEL_KICK:
-		case ViewReasonId::VREASON_SERVER_KICK:
-			if(!invoker) {
-				logCritical(this->getServerId(), "{} ConnectedClient::notifyClientEnterView() => missing invoker for reason id {}", CLIENT_STR_LOG_PREFIX, reasonId);
-				if(this->server)
-					;//invoker = this->server->serverRoot.get();
-			}
-			break;
-		default:
-			break;
-	}
+    switch (reasonId) {
+        case ViewReasonId::VREASON_MOVED:
+        case ViewReasonId::VREASON_BAN:
+        case ViewReasonId::VREASON_CHANNEL_KICK:
+        case ViewReasonId::VREASON_SERVER_KICK:
+            if(!invoker) {
+                logCritical(this->getServerId(), "{} ConnectedClient::notifyClientEnterView() => missing invoker for reason id {}", CLIENT_STR_LOG_PREFIX, reasonId);
+                if(this->server)
+                    ;//invoker = this->server->serverRoot.get();
+            }
+            break;
+        default:
+            break;
+    }
 
-	Command cmd("notifycliententerview");
+    Command cmd("notifycliententerview");
 
-	cmd["cfid"] = from ? from->channelId() : 0;
-	cmd["ctid"] = to ? to->channelId() : 0;
-	cmd["reasonid"] = reasonId;
-	INVOKER(cmd, invoker);
-	switch (reasonId) {
-		case ViewReasonId::VREASON_MOVED:
-		case ViewReasonId::VREASON_BAN:
-		case ViewReasonId::VREASON_CHANNEL_KICK:
-		case ViewReasonId::VREASON_SERVER_KICK:
-			cmd["reasonmsg"] = reason;
-			break;
-		default:
-			break;
-	}
+    cmd["cfid"] = from ? from->channelId() : 0;
+    cmd["ctid"] = to ? to->channelId() : 0;
+    cmd["reasonid"] = reasonId;
+    INVOKER(cmd, invoker);
+    switch (reasonId) {
+        case ViewReasonId::VREASON_MOVED:
+        case ViewReasonId::VREASON_BAN:
+        case ViewReasonId::VREASON_CHANNEL_KICK:
+        case ViewReasonId::VREASON_SERVER_KICK:
+            cmd["reasonmsg"] = reason;
+            break;
+        default:
+            break;
+    }
 
-	for (const auto &elm : client->properties()->list_properties(property::FLAG_CLIENT_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
-		cmd[elm.type().name] = elm.value();
-	}
+    for (const auto &elm : client->properties()->list_properties(property::FLAG_CLIENT_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
+        cmd[elm.type().name] = elm.value();
+    }
 
-	visibleClients.emplace_back(client);
-	this->sendCommand(cmd);
+    visibleClients.emplace_back(client);
+    this->sendCommand(cmd);
 
-	return true;
+    return true;
 }
 
 bool ConnectedClient::notifyClientEnterView(const std::deque<std::shared_ptr<ConnectedClient>> &clients, const ts::ViewReasonSystemT &_vrs) {
-	if(clients.empty())
-		return true;
-	assert(mutex_locked(this->channel_lock));
+    if(clients.empty())
+        return true;
+    assert(mutex_locked(this->channel_lock));
 
-	Command cmd("notifycliententerview");
+    Command cmd("notifycliententerview");
 
-	cmd["cfid"] = 0;
-	cmd["reasonid"] = ViewReasonId::VREASON_SYSTEM;
-	ChannelId current_channel = 0;
+    cmd["cfid"] = 0;
+    cmd["reasonid"] = ViewReasonId::VREASON_SYSTEM;
+    ChannelId current_channel = 0;
 
-	size_t index = 0;
-	auto it = clients.begin();
-	while(it != clients.end()) {
-		auto client = *(it++);
+    size_t index = 0;
+    auto it = clients.begin();
+    while(it != clients.end()) {
+        auto client = *(it++);
 
-		if(this->isClientVisible(client, false))
-			continue;
+        if(this->isClientVisible(client, false))
+            continue;
 
-		auto channel = client->getChannel();
-		sassert(!channel || channel->channelId() != 0);
-		if(!channel) /* hmm suspecious */
-			continue;
+        auto channel = client->getChannel();
+        sassert(!channel || channel->channelId() != 0);
+        if(!channel) /* hmm suspecious */
+            continue;
 
-		if(current_channel != channel->channelId()) {
-			if(current_channel == 0)
-				cmd[index]["ctid"] = (current_channel = channel->channelId());
-			else {
-				it--; /* we still have to send him */
-				break;
-			}
-		}
+        if(current_channel != channel->channelId()) {
+            if(current_channel == 0)
+                cmd[index]["ctid"] = (current_channel = channel->channelId());
+            else {
+                it--; /* we still have to send him */
+                break;
+            }
+        }
 
-		this->visibleClients.push_back(client);
-		for (const auto &elm : client->properties()->list_properties(property::FLAG_CLIENT_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
-			cmd[index][elm.type().name] = elm.value();
-		}
+        this->visibleClients.push_back(client);
+        for (const auto &elm : client->properties()->list_properties(property::FLAG_CLIENT_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
+            cmd[index][elm.type().name] = elm.value();
+        }
 
-		index++;
-		if(index > 16) /* max 16 clients per packet */
-			break;
-	}
+        index++;
+        if(index > 16) /* max 16 clients per packet */
+            break;
+    }
 
-	if(index > 0)
-		this->sendCommand(cmd);
+    if(index > 0)
+        this->sendCommand(cmd);
 
-	if(it != clients.end())
-		return this->notifyClientEnterView({it, clients.end()}, _vrs);
-	return true;
+    if(it != clients.end())
+        return this->notifyClientEnterView({it, clients.end()}, _vrs);
+    return true;
 }
 
 bool ConnectedClient::notifyChannelEdited(
-		const std::shared_ptr<BasicChannel> &channel,
-		const std::vector<property::ChannelProperties> &properties,
-		const std::shared_ptr<ConnectedClient> &invoker,
-		bool) {
-	auto v_channel = this->channels->find_channel(channel->channelId());
-	if(!v_channel) return false; //Not visible? Important do not remove!
+        const std::shared_ptr<BasicChannel> &channel,
+        const std::vector<property::ChannelProperties> &properties,
+        const std::shared_ptr<ConnectedClient> &invoker,
+        bool) {
+    auto v_channel = this->channels->find_channel(channel->channelId());
+    if(!v_channel) return false; //Not visible? Important do not remove!
 
-	bool send_description_change{false};
+    bool send_description_change{false};
 
-	Command notify("notifychanneledited");
-	for(auto prop : properties) {
-		const auto& prop_info = property::impl::info(prop);
+    Command notify("notifychanneledited");
+    for(auto prop : properties) {
+        const auto& prop_info = property::impl::info(prop);
 
-		if(prop == property::CHANNEL_ORDER)
-			notify[prop_info->name] = v_channel->previous_channel;
-		else if(prop == property::CHANNEL_DESCRIPTION) {
-			send_description_change = true;
-		} else {
-			notify[prop_info->name] = channel->properties()[prop].as<string>();
-		}
-	}
+        if(prop == property::CHANNEL_ORDER)
+            notify[prop_info->name] = v_channel->previous_channel;
+        else if(prop == property::CHANNEL_DESCRIPTION) {
+            send_description_change = true;
+        } else {
+            notify[prop_info->name] = channel->properties()[prop].as<string>();
+        }
+    }
 
-	notify["cid"] = channel->channelId();
-	notify["reasonid"] = ViewReasonId::VREASON_EDITED;
+    notify["cid"] = channel->channelId();
+    notify["reasonid"] = ViewReasonId::VREASON_EDITED;
 
-	INVOKER(notify, invoker);
-	this->sendCommand(notify);
+    INVOKER(notify, invoker);
+    this->sendCommand(notify);
 
-	if(send_description_change) {
-		Command notify_dchange{"notifychanneldescriptionchanged"};
-		notify_dchange["cid"] = channel->channelId();
-		this->sendCommand(notify_dchange);
-	}
+    if(send_description_change) {
+        Command notify_dchange{"notifychanneldescriptionchanged"};
+        notify_dchange["cid"] = channel->channelId();
+        this->sendCommand(notify_dchange);
+    }
 
-	return true;
+    return true;
 }
 
 bool ConnectedClient::notifyChannelDeleted(const deque<ChannelId>& channel_ids, const std::shared_ptr<ConnectedClient>& invoker) {
-	if(channel_ids.empty())
-		return true;
+    if(channel_ids.empty())
+        return true;
 
-	Command notify("notifychanneldeleted");
+    Command notify("notifychanneldeleted");
 
     int index = 0;
     for (const auto& channel_id : channel_ids)
@@ -704,11 +704,11 @@ bool ConnectedClient::notifyServerUpdated(std::shared_ptr<ConnectedClient> invok
     Command response("notifyserverupdated");
 
     for (const auto& elm : this->server->properties().list_properties(property::FLAG_SERVER_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
-	    if(elm.type() == property::VIRTUALSERVER_MIN_WINPHONE_VERSION)
-		    continue;
+        if(elm.type() == property::VIRTUALSERVER_MIN_WINPHONE_VERSION)
+            continue;
 
-		//if(elm->type() == property::VIRTUALSERVER_RESERVED_SLOTS)
-		response[elm.type().name] = elm.value();
+        //if(elm->type() == property::VIRTUALSERVER_RESERVED_SLOTS)
+        response[elm.type().name] = elm.value();
     }
 
     if(getType() == CLIENT_QUERY)
@@ -753,71 +753,71 @@ bool ConnectedClient::notifyMusicQueueAdd(const shared_ptr<MusicClient>& bot, co
     notify["song_id"] = entry->getSongId();
     notify["url"] = entry->getUrl();
     notify["index"] = index;
-	INVOKER(notify, invoker);
+    INVOKER(notify, invoker);
     this->sendCommand(notify);
     return true;
 }
 
 bool ConnectedClient::notifyMusicQueueRemove(const std::shared_ptr<MusicClient> &bot, const std::deque<std::shared_ptr<music::SongInfo>> &entry, const std::shared_ptr<ConnectedClient>& invoker) {
-	Command notify("notifymusicqueueremove");
-	notify["bot_id"] = bot->getClientDatabaseId();
-	int index = 0;
-	for(const auto& song : entry)
-		notify[index++]["song_id"] = song->getSongId();
-	INVOKER(notify, invoker);
-	this->sendCommand(notify);
-	return true;
+    Command notify("notifymusicqueueremove");
+    notify["bot_id"] = bot->getClientDatabaseId();
+    int index = 0;
+    for(const auto& song : entry)
+        notify[index++]["song_id"] = song->getSongId();
+    INVOKER(notify, invoker);
+    this->sendCommand(notify);
+    return true;
 }
 
 bool ConnectedClient::notifyMusicQueueOrderChange(const std::shared_ptr<MusicClient> &bot, const std::shared_ptr<ts::music::SongInfo> &entry, int order, const std::shared_ptr<ConnectedClient>& invoker) {
-	Command notify("notifymusicqueueorderchange");
-	notify["bot_id"] = bot->getClientDatabaseId();
-	notify["song_id"] = entry->getSongId();
-	notify["index"] = order;
-	INVOKER(notify, invoker);
-	this->sendCommand(notify);
-	return true;
+    Command notify("notifymusicqueueorderchange");
+    notify["bot_id"] = bot->getClientDatabaseId();
+    notify["song_id"] = entry->getSongId();
+    notify["index"] = order;
+    INVOKER(notify, invoker);
+    this->sendCommand(notify);
+    return true;
 }
 
 bool ConnectedClient::notifyMusicPlayerStatusUpdate(const std::shared_ptr<ts::server::MusicClient> &bot) {
-	Command notify("notifymusicstatusupdate");
-	notify["bot_id"] = bot->getClientDatabaseId();
+    Command notify("notifymusicstatusupdate");
+    notify["bot_id"] = bot->getClientDatabaseId();
 
-	auto player = bot->current_player();
-	if(player) {
-		notify["player_buffered_index"] = player->bufferedUntil().count();
-		notify["player_replay_index"] = player->currentIndex().count();
-	} else {
-		notify["player_buffered_index"] = 0;
-		notify["player_replay_index"] = 0;
-	}
-	this->sendCommand(notify);
-	return true;
+    auto player = bot->current_player();
+    if(player) {
+        notify["player_buffered_index"] = player->bufferedUntil().count();
+        notify["player_replay_index"] = player->currentIndex().count();
+    } else {
+        notify["player_buffered_index"] = 0;
+        notify["player_replay_index"] = 0;
+    }
+    this->sendCommand(notify);
+    return true;
 }
 
 extern void apply_song(Command& command, const std::shared_ptr<ts::music::SongInfo>& element, int index = 0);
 bool ConnectedClient::notifyMusicPlayerSongChange(const std::shared_ptr<MusicClient> &bot, const shared_ptr<music::SongInfo> &newEntry) {
-	Command notify("notifymusicplayersongchange");
-	notify["bot_id"] = bot->getClientDatabaseId();
+    Command notify("notifymusicplayersongchange");
+    notify["bot_id"] = bot->getClientDatabaseId();
 
-	if(newEntry) {
-		apply_song(notify, newEntry);
-	} else {
-		notify["song_id"] = 0;
-	}
-	this->sendCommand(notify);
-	return true;
+    if(newEntry) {
+        apply_song(notify, newEntry);
+    } else {
+        notify["song_id"] = 0;
+    }
+    this->sendCommand(notify);
+    return true;
 }
 
 bool ConnectedClient::notifyConversationMessageDelete(const ts::ChannelId channel_id, const std::chrono::system_clock::time_point& begin, const std::chrono::system_clock::time_point& end, ts::ClientDbId client_id, size_t size) {
-	Command notify("notifyconversationmessagedelete");
+    Command notify("notifyconversationmessagedelete");
 
-	notify["cid"] = channel_id;
-	notify["timestamp_begin"] = floor<milliseconds>(begin.time_since_epoch()).count();
-	notify["timestamp_end"] = floor<milliseconds>(end.time_since_epoch()).count();
-	notify["cldbid"] = client_id;
-	notify["limit"] = size;
+    notify["cid"] = channel_id;
+    notify["timestamp_begin"] = floor<milliseconds>(begin.time_since_epoch()).count();
+    notify["timestamp_end"] = floor<milliseconds>(end.time_since_epoch()).count();
+    notify["cldbid"] = client_id;
+    notify["limit"] = size;
 
-	this->sendCommand(notify);
-	return true;
+    this->sendCommand(notify);
+    return true;
 }

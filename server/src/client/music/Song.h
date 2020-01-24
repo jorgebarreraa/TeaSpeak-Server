@@ -8,87 +8,87 @@
 #include <MusicPlayer.h>
 
 namespace ts {
-	namespace server {
-		class TSServer;
-	}
+    namespace server {
+        class TSServer;
+    }
 
-	namespace music {
-		using MusicPlayer = ::music::MusicPlayer;
+    namespace music {
+        using MusicPlayer = ::music::MusicPlayer;
 
-		class SongInfo {
-			public:
-				virtual ts::SongId getSongId() const = 0;
-				virtual std::string getUrl() const = 0;
-				virtual ts::ClientDbId  getInvoker() const = 0;
-		};
+        class SongInfo {
+            public:
+                virtual ts::SongId getSongId() const = 0;
+                virtual std::string getUrl() const = 0;
+                virtual ts::ClientDbId  getInvoker() const = 0;
+        };
 
-		class PlayableSong : public SongInfo {
-			public:
-				struct StaticData {
-					ts::SongId _song_id;
-					std::string _song_url;
-					ts::ClientDbId _song_invoker;
-				};
+        class PlayableSong : public SongInfo {
+            public:
+                struct StaticData {
+                    ts::SongId _song_id;
+                    std::string _song_url;
+                    ts::ClientDbId _song_invoker;
+                };
 
-				struct LoadedData {
-					std::string title;
-					std::string description;
-					std::string thumbnail;
-					::music::PlayerUnits length = ::music::PlayerUnits(0);
+                struct LoadedData {
+                    std::string title;
+                    std::string description;
+                    std::string thumbnail;
+                    ::music::PlayerUnits length = ::music::PlayerUnits(0);
 
-					std::shared_ptr<MusicPlayer> player;
-				};
+                    std::shared_ptr<MusicPlayer> player;
+                };
 
-				typedef std::function<std::shared_ptr<LoadedData>(const std::shared_ptr<server::TSServer>& /* server */, const std::shared_ptr<PlayableSong>& entry, std::string& error)> song_loader_t;
-				typedef threads::Future<std::shared_ptr<LoadedData>> song_future_t;
+                typedef std::function<std::shared_ptr<LoadedData>(const std::shared_ptr<server::TSServer>& /* server */, const std::shared_ptr<PlayableSong>& entry, std::string& error)> song_loader_t;
+                typedef threads::Future<std::shared_ptr<LoadedData>> song_future_t;
 
-			public:
-				inline static std::shared_ptr<PlayableSong> create(StaticData data, std::shared_ptr<song_loader_t> _loaderFunction) {
-					struct shared_allocator : public PlayableSong { };
+            public:
+                inline static std::shared_ptr<PlayableSong> create(StaticData data, std::shared_ptr<song_loader_t> _loaderFunction) {
+                    struct shared_allocator : public PlayableSong { };
 
-					auto object = std::make_shared<shared_allocator>();
-					object->_self = object;
-					object->_loader_function = std::move(_loaderFunction);
-					object->data_static = std::move(data);
-					return object;
-				}
+                    auto object = std::make_shared<shared_allocator>();
+                    object->_self = object;
+                    object->_loader_function = std::move(_loaderFunction);
+                    object->data_static = std::move(data);
+                    return object;
+                }
 
-				virtual ~PlayableSong();
+                virtual ~PlayableSong();
 
-				inline std::shared_ptr<song_loader_t> song_loader() { return this->_loader_function; }
-				std::shared_ptr<song_future_t> get_loader(const std::shared_ptr<server::TSServer>&, bool /* create if not exists */ = true);
-				inline std::shared_ptr<MusicPlayer> get_player() {
-					auto data = this->song_loaded_data();
-					if(!data) return nullptr;
+                inline std::shared_ptr<song_loader_t> song_loader() { return this->_loader_function; }
+                std::shared_ptr<song_future_t> get_loader(const std::shared_ptr<server::TSServer>&, bool /* create if not exists */ = true);
+                inline std::shared_ptr<MusicPlayer> get_player() {
+                    auto data = this->song_loaded_data();
+                    if(!data) return nullptr;
 
-					return data->player;
-				}
+                    return data->player;
+                }
 
-				std::string getUrl() const override { return this->data_static._song_url; }
-				ts::ClientDbId  getInvoker() const override { return this->data_static._song_invoker; }
-				ts::SongId getSongId() const override  { return this->data_static._song_id; }
+                std::string getUrl() const override { return this->data_static._song_url; }
+                ts::ClientDbId  getInvoker() const override { return this->data_static._song_invoker; }
+                ts::SongId getSongId() const override  { return this->data_static._song_id; }
 
-				inline bool song_loaded() const { return this->data_loaded != nullptr; }
-				inline std::shared_ptr<LoadedData> song_loaded_data() const { return this->data_loaded; }
-				inline std::shared_ptr<PlayableSong> ref() { return this->_self.lock(); }
+                inline bool song_loaded() const { return this->data_loaded != nullptr; }
+                inline std::shared_ptr<LoadedData> song_loaded_data() const { return this->data_loaded; }
+                inline std::shared_ptr<PlayableSong> ref() { return this->_self.lock(); }
 
-				inline void set_song_id(SongId id) {
-					this->data_static._song_id = id;
-				}
-			private:
-				PlayableSong() = default;
+                inline void set_song_id(SongId id) {
+                    this->data_static._song_id = id;
+                }
+            private:
+                PlayableSong() = default;
 
-				/* general */
-				std::weak_ptr<PlayableSong> _self;
+                /* general */
+                std::weak_ptr<PlayableSong> _self;
 
-				/* static song data */
-				StaticData data_static;
-				std::shared_ptr<LoadedData> data_loaded;
+                /* static song data */
+                StaticData data_static;
+                std::shared_ptr<LoadedData> data_loaded;
 
-				/* loader things */
-				std::shared_ptr<song_loader_t> _loader_function;
-				std::shared_ptr<song_future_t> _loader_future;
+                /* loader things */
+                std::shared_ptr<song_loader_t> _loader_function;
+                std::shared_ptr<song_future_t> _loader_future;
 
-		};
-	}
+        };
+    }
 }

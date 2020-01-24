@@ -52,10 +52,10 @@ namespace build {
             this->minor = minor;
         }
 
-	    std::string string(bool timestamp = true);
+        std::string string(bool timestamp = true);
     };
 
-	extern const std::unique_ptr<Version>& version();
+    extern const std::unique_ptr<Version>& version();
     extern BuildType type();
     extern int buildCount();
 

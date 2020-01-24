@@ -11,48 +11,48 @@
 #include "../../license/shared/License.h"
 
 namespace YAML {
-	class Node;
+    class Node;
 }
 namespace ts {
     namespace config {
         struct EntryBinding {
             std::string key;
             std::map<std::string, std::deque<std::string>> description;
-	        uint8_t flags = 0;
+            uint8_t flags = 0;
 
-	        int type = 0; /* 0 = unbound | 1 = string | 2 = number | 3 = boolean | 4 = user defined */
+            int type = 0; /* 0 = unbound | 1 = string | 2 = number | 3 = boolean | 4 = user defined */
             int bounded_by = 0; /* 0 = unbound | 1 = config | 2 = command line */
 
             std::function<std::deque<std::string>()> default_value;
             std::function<std::string()> value_description;
-	        std::function<void(YAML::Node&)> set_default;
+            std::function<void(YAML::Node&)> set_default;
             std::function<void(YAML::Node&)> read_config;
             std::function<void(const std::string&)> read_argument;
         };
 
         extern std::vector<std::string> parseConfig(const std::string& /* path */);
-	    extern std::vector<std::string> reload();
+        extern std::vector<std::string> reload();
         extern std::deque<std::shared_ptr<EntryBinding>> create_bindings();
 
         namespace database {
-        	extern std::string url;
+            extern std::string url;
             namespace sqlite {
-            	extern std::string journal_mode;
-	            extern std::string locking_mode;
-	            extern std::string sync_mode;
+                extern std::string journal_mode;
+                extern std::string locking_mode;
+                extern std::string sync_mode;
             }
         }
 
         extern std::shared_ptr<license::License> license;
-	    extern std::shared_ptr<license::License> license_original;
+        extern std::shared_ptr<license::License> license_original;
 
         extern bool experimental_31;
         extern std::string permission_mapping_file;
 
         namespace binding {
-        	extern bool enforce_default_voice_host;
-	        extern std::string DefaultVoiceHost;
-	        extern std::string DefaultWebHost;
+            extern bool enforce_default_voice_host;
+            extern std::string DefaultVoiceHost;
+            extern std::string DefaultWebHost;
             extern std::string DefaultQueryHost;
             extern std::string DefaultFileHost;
 
@@ -69,20 +69,20 @@ namespace ts {
 
             extern LicenseType DefaultServerLicense;
 
-	        extern bool strict_ut8_mode;
+            extern bool strict_ut8_mode;
 
             extern bool enable_teamspeak_weblist;
             extern bool show_invisible_clients_as_online;
             extern bool disable_ip_saving;
 
-	        namespace badges {
-		        extern bool allow_overwolf;
-		        extern bool allow_badges;
-	        }
+            namespace badges {
+                extern bool allow_overwolf;
+                extern bool allow_badges;
+            }
 
-	        namespace authentication {
-		        extern bool name;
-	        }
+            namespace authentication {
+                extern bool name;
+            }
 
             extern ssize_t max_virtual_server;
         }
@@ -98,10 +98,10 @@ namespace ts {
             extern int clientConnectLimit;
 
             extern bool suppress_myts_warnings;
-	        extern uint16_t default_voice_port;
+            extern uint16_t default_voice_port;
 
-	        extern bool warn_on_permission_editor;
-	        extern bool allow_session_reinitialize;
+            extern bool warn_on_permission_editor;
+            extern bool allow_session_reinitialize;
         }
 
         namespace geo {
@@ -119,7 +119,7 @@ namespace ts {
             extern std::string motd;
             extern std::string newlineCharacter;
 
-	        extern int sslMode;
+            extern int sslMode;
             namespace ssl {
                 extern std::string keyFile;
                 extern std::string certFile;
@@ -147,24 +147,24 @@ namespace ts {
 
             extern std::string kick_vpn;
 
-	        extern std::string teamspeak_permission_editor;
+            extern std::string teamspeak_permission_editor;
 
             namespace shutdown {
-            	extern std::string scheduled;
-	            extern std::string interval;
-	            extern std::string now;
-	            extern std::string canceled;
+                extern std::string scheduled;
+                extern std::string interval;
+                extern std::string now;
+                extern std::string canceled;
 
-	            extern std::vector<std::pair<std::chrono::seconds, std::string>> intervals;
+                extern std::vector<std::pair<std::chrono::seconds, std::string>> intervals;
             }
 
             namespace music {
-	            extern std::string song_announcement;
+                extern std::string song_announcement;
             }
 
             namespace timeout {
-            	extern std::string packet_resend_failed;
-	            extern std::string connection_reinitialized;
+                extern std::string packet_resend_failed;
+                extern std::string connection_reinitialized;
             }
         }
 
@@ -172,14 +172,14 @@ namespace ts {
             extern bool activated;
 
             namespace ssl {
-            	/* servername; private key file; public key file*/
-            	extern std::deque<std::tuple<std::string, std::string, std::string>> certificates;
+                /* servername; private key file; public key file*/
+                extern std::deque<std::tuple<std::string, std::string, std::string>> certificates;
             }
 
             extern uint16_t webrtc_port_min;
-	        extern uint16_t webrtc_port_max;
-	        extern std::deque<std::string> ice_servers;
-	        extern bool enable_upnp;
+            extern uint16_t webrtc_port_max;
+            extern std::deque<std::string> ice_servers;
+            extern bool enable_upnp;
         }
 
         namespace threads {
@@ -194,7 +194,7 @@ namespace ts {
                 extern size_t io_per_server;
                 extern size_t io_limit;
 
-	            extern bool bind_io_thread_to_kernel_thread;
+                extern bool bind_io_thread_to_kernel_thread;
             }
 
             namespace music {

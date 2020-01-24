@@ -34,18 +34,18 @@ void DatabaseHelper::tick() {
         }
     }
 
-	{
-		threads::MutexLock l(this->propsLock);
-		auto pcpy = this->cachedProperties;
-		for(const auto& mgr : pcpy){
-			if(mgr->ownLock && system_clock::now() - mgr->lastAccess > minutes(5))
-				mgr->ownLock.reset();
-			if(mgr->properties.expired()) {
-				this->cachedProperties.erase(std::find(this->cachedProperties.begin(), this->cachedProperties.end(), mgr));
-				delete mgr;
-			}
-		}
-	}
+    {
+        threads::MutexLock l(this->propsLock);
+        auto pcpy = this->cachedProperties;
+        for(const auto& mgr : pcpy){
+            if(mgr->ownLock && system_clock::now() - mgr->lastAccess > minutes(5))
+                mgr->ownLock.reset();
+            if(mgr->properties.expired()) {
+                this->cachedProperties.erase(std::find(this->cachedProperties.begin(), this->cachedProperties.end(), mgr));
+                delete mgr;
+            }
+        }
+    }
 }
 
 int collectData(deque<shared_ptr<ClientDatabaseInfo>>* list, int length, char** values, char** columns){
@@ -105,14 +105,14 @@ std::deque<std::shared_ptr<ClientDatabaseInfo>> DatabaseHelper::queryDatabaseInf
 std::deque<std::shared_ptr<ClientDatabaseInfo>> DatabaseHelper::queryDatabaseInfoByUid(const std::shared_ptr<TSServer> &server, std::deque<std::string> list) {
     if(list.empty()) return {};
 
-	deque<shared_ptr<ClientDatabaseInfo>> result;
+    deque<shared_ptr<ClientDatabaseInfo>> result;
 
     if(list.size() <= MAX_QUERY){
         std::string query = "SELECT * FROM `clients` WHERE `serverId` = :serverId AND (";
         for(const auto &elm : list)
             query += " `clientUid` = '" + elm + "' OR";
         query = query.substr(0, query.length() - 3) + ")";
-	    logTrace(server ? server->getServerId() : 0, "[SQL] queryDatabseInfoByUid(...) -> {}", query);
+        logTrace(server ? server->getServerId() : 0, "[SQL] queryDatabseInfoByUid(...) -> {}", query);
         auto state = sql::command(this->sql, query, variable{":serverId", server ? server->getServerId() : 0}).query(function<decltype(collectData)>(collectData), &result);
         auto pf = LOG_SQL_CMD;
         pf(state);
@@ -160,143 +160,143 @@ void DatabaseHelper::deleteClient(const std::shared_ptr<TSServer>& server, Clien
 }
 
 struct PermissionArguments {
-	sql::command& command;
-	PermissionManager* manager;
-	TSServer* server;
+    sql::command& command;
+    PermissionManager* manager;
+    TSServer* server;
 
-	inline int serverId() { return this->server ? this->server->getServerId() : 0; }
+    inline int serverId() { return this->server ? this->server->getServerId() : 0; }
 };
 inline sql::result load_permissions(const std::shared_ptr<TSServer>& server, PermissionManager* manager, sql::command& command) {
-	auto start = system_clock::now();
+    auto start = system_clock::now();
 
-	auto data = PermissionArguments{command, manager, server.get()};
-	return command.query([](PermissionArguments* data, int length, char** values, char** names){
-		permission::PermissionType key = permission::PermissionType::undefined;
-		permission::PermissionValue value = 0, granted = 0;
-		bool negated = false, skipped = false;
-		std::shared_ptr<BasicChannel> channel;
+    auto data = PermissionArguments{command, manager, server.get()};
+    return command.query([](PermissionArguments* data, int length, char** values, char** names){
+        permission::PermissionType key = permission::PermissionType::undefined;
+        permission::PermissionValue value = 0, granted = 0;
+        bool negated = false, skipped = false;
+        std::shared_ptr<BasicChannel> channel;
 
-		int index;
-		try {
-			for(index = 0; index < length; index++) {
-				if(strcmp(names[index], "permId") == 0) {
-					key = permission::resolvePermissionData(values[index])->type;
-					if(key == permission::unknown){
-						debugMessage(data->serverId(), "[SQL] Permission entry contains invalid permission type! Type: {} Command: {}", values[index], data->command.sqlCommand());
-						return 0;
-					}
-					if(key == permission::undefined){
-						debugMessage(data->serverId(), "[SQL] Permission entry contains undefined permission type! Type: {} Command: {}", values[index], data->command.sqlCommand());
-						return 0;
-					}
-				} else if(strcmp(names[index], "channelId") == 0) {
-					auto channelId = stoull(values[index]);
-					if(channelId > 0) {
-						if(!data->server)
-							logError(data->serverId(), "[SQL] Cant find channel for channel bound permission (No server given)! Command: {} ChannelID: {}", data->command.sqlCommand(), values[index]);
-						else {
-							channel = data->server->getChannelTree()->findChannel(channelId);
-							if(!channel)
-								logError(data->serverId(), "[SQL] Cant find channel for channel bound permission! Command: {} ChannelID: {}", data->command.sqlCommand(), values[index]);
-						}
-					}
-				} else if(strcmp(names[index], "value") == 0) {
-					value = stoi(values[index]);
-				} else if(strcmp(names[index], "grant") == 0) {
-					granted = stoi(values[index]);
-				} else if(strcmp(names[index], "flag_skip") == 0)
-					skipped = strcmp(values[index], "1") == 0;
-				else if(strcmp(names[index], "flag_negate") == 0)
-					negated = strcmp(values[index], "1") == 0;
-			}
-		} catch(std::exception& ex) {
-			logError(data->serverId(), "[SQL] Cant load permissions! Failed to parse value! Command: {} Message: {} Key: {} Value: {}", data->command.sqlCommand(), ex.what(),names[index], values[index]);
-			return 0;
-		}
+        int index;
+        try {
+            for(index = 0; index < length; index++) {
+                if(strcmp(names[index], "permId") == 0) {
+                    key = permission::resolvePermissionData(values[index])->type;
+                    if(key == permission::unknown){
+                        debugMessage(data->serverId(), "[SQL] Permission entry contains invalid permission type! Type: {} Command: {}", values[index], data->command.sqlCommand());
+                        return 0;
+                    }
+                    if(key == permission::undefined){
+                        debugMessage(data->serverId(), "[SQL] Permission entry contains undefined permission type! Type: {} Command: {}", values[index], data->command.sqlCommand());
+                        return 0;
+                    }
+                } else if(strcmp(names[index], "channelId") == 0) {
+                    auto channelId = stoull(values[index]);
+                    if(channelId > 0) {
+                        if(!data->server)
+                            logError(data->serverId(), "[SQL] Cant find channel for channel bound permission (No server given)! Command: {} ChannelID: {}", data->command.sqlCommand(), values[index]);
+                        else {
+                            channel = data->server->getChannelTree()->findChannel(channelId);
+                            if(!channel)
+                                logError(data->serverId(), "[SQL] Cant find channel for channel bound permission! Command: {} ChannelID: {}", data->command.sqlCommand(), values[index]);
+                        }
+                    }
+                } else if(strcmp(names[index], "value") == 0) {
+                    value = stoi(values[index]);
+                } else if(strcmp(names[index], "grant") == 0) {
+                    granted = stoi(values[index]);
+                } else if(strcmp(names[index], "flag_skip") == 0)
+                    skipped = strcmp(values[index], "1") == 0;
+                else if(strcmp(names[index], "flag_negate") == 0)
+                    negated = strcmp(values[index], "1") == 0;
+            }
+        } catch(std::exception& ex) {
+            logError(data->serverId(), "[SQL] Cant load permissions! Failed to parse value! Command: {} Message: {} Key: {} Value: {}", data->command.sqlCommand(), ex.what(),names[index], values[index]);
+            return 0;
+        }
 
-		if(key == permission::undefined) {
-			debugMessage(data->serverId(), "[SQL] Permission entry misses permission type! Command: {}", data->command.sqlCommand());
-			return 0;
-		}
+        if(key == permission::undefined) {
+            debugMessage(data->serverId(), "[SQL] Permission entry misses permission type! Command: {}", data->command.sqlCommand());
+            return 0;
+        }
 
-		auto permission = data->manager->registerPermission(key, value, channel);
-		permission->granted = granted;
-		permission->value = value;
-		permission->dbReference = true;
-		permission->flag_negate = negated;
-		permission->flag_skip = skipped;
-		return 0;
-	}, &data);
+        auto permission = data->manager->registerPermission(key, value, channel);
+        permission->granted = granted;
+        permission->value = value;
+        permission->dbReference = true;
+        permission->flag_negate = negated;
+        permission->flag_skip = skipped;
+        return 0;
+    }, &data);
 
-	auto end = system_clock::now();
-	auto time = end - start;
-	logTrace(server ? server->getServerId() : 0, "[SQL] load_permissions(\"{}\") took {}ms", command.sqlCommand(), duration_cast<milliseconds>(time).count());
+    auto end = system_clock::now();
+    auto time = end - start;
+    logTrace(server ? server->getServerId() : 0, "[SQL] load_permissions(\"{}\") took {}ms", command.sqlCommand(), duration_cast<milliseconds>(time).count());
 }
 inline sql::result load_permissions_v2(const std::shared_ptr<TSServer>& server, v2::PermissionManager* manager, sql::command& command, bool resolve_channel /* only used for client permissions (client channel permissions) */) {
-	auto start = system_clock::now();
+    auto start = system_clock::now();
 
-	auto server_id = server ? server->getServerId() : 0;
-	return command.query([&](int length, char** values, char** names){
-		permission::PermissionType key = permission::PermissionType::undefined;
-		permission::PermissionValue value = permNotGranted, granted = permNotGranted;
-		bool negated = false, skipped = false;
-		std::shared_ptr<BasicChannel> channel;
+    auto server_id = server ? server->getServerId() : 0;
+    return command.query([&](int length, char** values, char** names){
+        permission::PermissionType key = permission::PermissionType::undefined;
+        permission::PermissionValue value = permNotGranted, granted = permNotGranted;
+        bool negated = false, skipped = false;
+        std::shared_ptr<BasicChannel> channel;
 
-		int index;
-		try {
-			for(index = 0; index < length; index++) {
-				if(strcmp(names[index], "permId") == 0) {
-					key = permission::resolvePermissionData(values[index])->type;
-					if(key == permission::unknown){
-						debugMessage(server_id, "[SQL] Permission entry contains invalid permission type! Type: {} Command: {}", values[index], command.sqlCommand());
-						return 0;
-					}
-					if(key == permission::undefined){
-						debugMessage(server_id, "[SQL] Permission entry contains undefined permission type! Type: {} Command: {}", values[index], command.sqlCommand());
-						return 0;
-					}
-				} else if(strcmp(names[index], "channelId") == 0) {
-					if(resolve_channel) {
-						auto channelId = stoull(values[index]);
-						if(channelId > 0) {
-							if(!server)
-								logError(server_id, "[SQL] Cant find channel for channel bound permission (No server given)! Command: {} ChannelID: {}", command.sqlCommand(), values[index]);
-							else {
-								channel = server->getChannelTree()->findChannel(channelId);
-								if(!channel)
-									logError(server_id, "[SQL] Cant find channel for channel bound permission! Command: {} ChannelID: {}", command.sqlCommand(), values[index]);
-							}
-						}
-					}
-				} else if(strcmp(names[index], "value") == 0) {
-					value = stoi(values[index]);
-				} else if(strcmp(names[index], "grant") == 0) {
-					granted = stoi(values[index]);
-				} else if(strcmp(names[index], "flag_skip") == 0)
-					skipped = strcmp(values[index], "1") == 0;
-				else if(strcmp(names[index], "flag_negate") == 0)
-					negated = strcmp(values[index], "1") == 0;
-			}
-		} catch(std::exception& ex) {
-			logError(server_id, "[SQL] Cant load permissions! Failed to parse value! Command: {} Message: {} Key: {} Value: {}", command.sqlCommand(), ex.what(),names[index], values[index]);
-			return 0;
-		}
+        int index;
+        try {
+            for(index = 0; index < length; index++) {
+                if(strcmp(names[index], "permId") == 0) {
+                    key = permission::resolvePermissionData(values[index])->type;
+                    if(key == permission::unknown){
+                        debugMessage(server_id, "[SQL] Permission entry contains invalid permission type! Type: {} Command: {}", values[index], command.sqlCommand());
+                        return 0;
+                    }
+                    if(key == permission::undefined){
+                        debugMessage(server_id, "[SQL] Permission entry contains undefined permission type! Type: {} Command: {}", values[index], command.sqlCommand());
+                        return 0;
+                    }
+                } else if(strcmp(names[index], "channelId") == 0) {
+                    if(resolve_channel) {
+                        auto channelId = stoull(values[index]);
+                        if(channelId > 0) {
+                            if(!server)
+                                logError(server_id, "[SQL] Cant find channel for channel bound permission (No server given)! Command: {} ChannelID: {}", command.sqlCommand(), values[index]);
+                            else {
+                                channel = server->getChannelTree()->findChannel(channelId);
+                                if(!channel)
+                                    logError(server_id, "[SQL] Cant find channel for channel bound permission! Command: {} ChannelID: {}", command.sqlCommand(), values[index]);
+                            }
+                        }
+                    }
+                } else if(strcmp(names[index], "value") == 0) {
+                    value = stoi(values[index]);
+                } else if(strcmp(names[index], "grant") == 0) {
+                    granted = stoi(values[index]);
+                } else if(strcmp(names[index], "flag_skip") == 0)
+                    skipped = strcmp(values[index], "1") == 0;
+                else if(strcmp(names[index], "flag_negate") == 0)
+                    negated = strcmp(values[index], "1") == 0;
+            }
+        } catch(std::exception& ex) {
+            logError(server_id, "[SQL] Cant load permissions! Failed to parse value! Command: {} Message: {} Key: {} Value: {}", command.sqlCommand(), ex.what(),names[index], values[index]);
+            return 0;
+        }
 
-		if(key == permission::undefined) {
-			debugMessage(server_id, "[SQL] Permission entry misses permission type! Command: {}", command.sqlCommand());
-			return 0;
-		}
+        if(key == permission::undefined) {
+            debugMessage(server_id, "[SQL] Permission entry misses permission type! Command: {}", command.sqlCommand());
+            return 0;
+        }
 
-		if(!resolve_channel || !channel)
-			manager->load_permission(key, {value, granted}, skipped, negated, value != permNotGranted, granted != permNotGranted);
-		else
-			manager->load_permission(key, {value, granted}, channel->channelId(), skipped, negated, value != permNotGranted, granted != permNotGranted);
-		return 0;
-	});
+        if(!resolve_channel || !channel)
+            manager->load_permission(key, {value, granted}, skipped, negated, value != permNotGranted, granted != permNotGranted);
+        else
+            manager->load_permission(key, {value, granted}, channel->channelId(), skipped, negated, value != permNotGranted, granted != permNotGranted);
+        return 0;
+    });
 
-	auto end = system_clock::now();
-	auto time = end - start;
-	logTrace(server_id, "[SQL] load_permissions(\"{}\") took {}ms", command.sqlCommand(), duration_cast<milliseconds>(time).count());
+    auto end = system_clock::now();
+    auto time = end - start;
+    logTrace(server_id, "[SQL] load_permissions(\"{}\") took {}ms", command.sqlCommand(), duration_cast<milliseconds>(time).count());
 }
 
 #define UPDATE_COMMAND "UPDATE `permissions` SET `value` = :value, `grant` = :grant, `flag_skip` = :flag_skip, `flag_negate` = :flag_negate WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id AND `permId` = :permId AND `channelId` = :chId"
@@ -304,338 +304,338 @@ inline sql::result load_permissions_v2(const std::shared_ptr<TSServer>& server, 
 #define DELETE_COMMAND "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id AND `permId` = :permId AND `channelId` = :chId"
 
 std::shared_ptr<v2::PermissionManager> DatabaseHelper::loadClientPermissionManager(const std::shared_ptr<TSServer>& server, ClientDbId cldbid) {
-	auto server_id = server ? server->getServerId() : 0;
+    auto server_id = server ? server->getServerId() : 0;
 #ifndef DISABLE_CACHING
-	{
-		lock_guard<threads::Mutex> lock(permManagerLock);
-		for(auto permMgr : this->cachedPermissionManagers)
-			if(permMgr->cldbid == cldbid && permMgr->sid == (server ? server->getServerId() : 0)) {
-				auto ptr = permMgr->manager.lock();
-				if(!ptr){
-					this->cachedPermissionManagers.erase(std::find(this->cachedPermissionManagers.begin(), this->cachedPermissionManagers.end(), permMgr));
-					delete permMgr;
-					break;
-				}
-				permMgr->lastAccess = system_clock::now();
-				return ptr;
-			}
-	}
+    {
+        lock_guard<threads::Mutex> lock(permManagerLock);
+        for(auto permMgr : this->cachedPermissionManagers)
+            if(permMgr->cldbid == cldbid && permMgr->sid == (server ? server->getServerId() : 0)) {
+                auto ptr = permMgr->manager.lock();
+                if(!ptr){
+                    this->cachedPermissionManagers.erase(std::find(this->cachedPermissionManagers.begin(), this->cachedPermissionManagers.end(), permMgr));
+                    delete permMgr;
+                    break;
+                }
+                permMgr->lastAccess = system_clock::now();
+                return ptr;
+            }
+    }
 #endif
 
-	logTrace(server_id, "[Permission] Loading client permission manager for client {}", cldbid);
-	auto permission_manager = std::make_shared<v2::PermissionManager>();
-	bool loaded = false;
-	if(this->use_startup_cache && server) {
-		shared_ptr<StartupCacheEntry> entry;
-		{
-			threads::MutexLock lock(this->startup_lock);
-			for(const auto& entries : this->startup_entries) {
-				if(entries->sid == server->getServerId()) {
-					entry = entries;
-					break;
-				}
-			}
-		}
-		if(entry) {
-			for(const auto& perm : entry->permissions) {
-				if(perm->type == permission::SQL_PERM_USER && perm->id == cldbid) {
-					auto channel = perm->channelId > 0 ? server->getChannelTree()->findChannel(perm->channelId) : nullptr;
+    logTrace(server_id, "[Permission] Loading client permission manager for client {}", cldbid);
+    auto permission_manager = std::make_shared<v2::PermissionManager>();
+    bool loaded = false;
+    if(this->use_startup_cache && server) {
+        shared_ptr<StartupCacheEntry> entry;
+        {
+            threads::MutexLock lock(this->startup_lock);
+            for(const auto& entries : this->startup_entries) {
+                if(entries->sid == server->getServerId()) {
+                    entry = entries;
+                    break;
+                }
+            }
+        }
+        if(entry) {
+            for(const auto& perm : entry->permissions) {
+                if(perm->type == permission::SQL_PERM_USER && perm->id == cldbid) {
+                    auto channel = perm->channelId > 0 ? server->getChannelTree()->findChannel(perm->channelId) : nullptr;
 
-					if(channel)
-						permission_manager->load_permission(perm->permission->type, {perm->value, perm->grant}, channel->channelId(), perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
-					else
-						permission_manager->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
-				}
-			}
-			loaded = true;
-		}
-	}
+                    if(channel)
+                        permission_manager->load_permission(perm->permission->type, {perm->value, perm->grant}, channel->channelId(), perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
+                    else
+                        permission_manager->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
+                }
+            }
+            loaded = true;
+        }
+    }
 
-	if(!loaded) {
-		auto command = sql::command(this->sql, "SELECT `permId`, `value`, `channelId`, `grant`, `flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
-									variable{":serverId", server ? server->getServerId() : 0},
-									variable{":type", permission::SQL_PERM_USER},
-									variable{":id", cldbid});
-		LOG_SQL_CMD(load_permissions_v2(server, permission_manager.get(), command, true));
-	}
+    if(!loaded) {
+        auto command = sql::command(this->sql, "SELECT `permId`, `value`, `channelId`, `grant`, `flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
+                                    variable{":serverId", server ? server->getServerId() : 0},
+                                    variable{":type", permission::SQL_PERM_USER},
+                                    variable{":id", cldbid});
+        LOG_SQL_CMD(load_permissions_v2(server, permission_manager.get(), command, true));
+    }
 
 
 #ifndef DISABLE_CACHING
-	this->permManagerLock.lock();
-	auto entry = new CachedPermissionManager();
-	entry->sid = server_id;
-	entry->manager = permission_manager;
-	entry->ownLock = permission_manager;
-	entry->cldbid = cldbid;
-	entry->lastAccess = system_clock::now();
-	this->cachedPermissionManagers.push_back(entry);
-	this->permManagerLock.unlock();
+    this->permManagerLock.lock();
+    auto entry = new CachedPermissionManager();
+    entry->sid = server_id;
+    entry->manager = permission_manager;
+    entry->ownLock = permission_manager;
+    entry->cldbid = cldbid;
+    entry->lastAccess = system_clock::now();
+    this->cachedPermissionManagers.push_back(entry);
+    this->permManagerLock.unlock();
 #endif
-	return permission_manager;
+    return permission_manager;
 }
 
 
 void DatabaseHelper::saveClientPermissions(const std::shared_ptr<ts::server::TSServer> &server, ts::ClientDbId client_dbid, const std::shared_ptr<ts::permission::v2::PermissionManager> &permissions) {
-	const auto updates = permissions->flush_db_updates();
-	if(updates.empty())
-		return;
+    const auto updates = permissions->flush_db_updates();
+    if(updates.empty())
+        return;
 
-	auto server_id = server ? server->getServerId() : 0;
-	for(auto& update : updates) {
-		std::string query = update.flag_delete ? DELETE_COMMAND : (update.flag_db ? UPDATE_COMMAND : INSERT_COMMAND);
+    auto server_id = server ? server->getServerId() : 0;
+    for(auto& update : updates) {
+        std::string query = update.flag_delete ? DELETE_COMMAND : (update.flag_db ? UPDATE_COMMAND : INSERT_COMMAND);
 
-		auto permission_data = permission::resolvePermissionData(update.permission);
-		auto value = update.update_value == v2::delete_value ? permNotGranted : update.values.value;
-		auto grant = update.update_grant == v2::delete_value ? permNotGranted : update.values.grant;
-		logTrace(server_id, "[CHANNEL] Updating client permission for client {}: {}. New value: {}. New grant: {}. Query: {}",
-		         client_dbid,
-		         permission_data->name,
-		         update.values.value,
-		         update.values.grant,
-		         query
-		);
-		sql::command(this->sql, query,
-		             variable{":serverId", server ? server->getServerId() : 0},
-		             variable{":id", client_dbid},
-		             variable{":chId", update.channel_id},
-		             variable{":type", permission::SQL_PERM_USER},
+        auto permission_data = permission::resolvePermissionData(update.permission);
+        auto value = update.update_value == v2::delete_value ? permNotGranted : update.values.value;
+        auto grant = update.update_grant == v2::delete_value ? permNotGranted : update.values.grant;
+        logTrace(server_id, "[CHANNEL] Updating client permission for client {}: {}. New value: {}. New grant: {}. Query: {}",
+                 client_dbid,
+                 permission_data->name,
+                 update.values.value,
+                 update.values.grant,
+                 query
+        );
+        sql::command(this->sql, query,
+                     variable{":serverId", server ? server->getServerId() : 0},
+                     variable{":id", client_dbid},
+                     variable{":chId", update.channel_id},
+                     variable{":type", permission::SQL_PERM_USER},
 
-		             variable{":permId", permission_data->name},
-		             variable{":value", value},
-		             variable{":grant", grant},
-		             variable{":flag_skip", update.flag_skip},
-		             variable{":flag_negate", update.flag_negate})
-				.executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "future error"});
-	}
+                     variable{":permId", permission_data->name},
+                     variable{":value", value},
+                     variable{":grant", grant},
+                     variable{":flag_skip", update.flag_skip},
+                     variable{":flag_negate", update.flag_negate})
+                .executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "future error"});
+    }
 }
 
 
 std::shared_ptr<permission::v2::PermissionManager> DatabaseHelper::loadGroupPermissions(const std::shared_ptr<TSServer>& server, ts::GroupId group_id) {
-	auto result = std::make_shared<v2::PermissionManager>();
-	if(this->use_startup_cache && server) {
-		shared_ptr<StartupCacheEntry> entry;
-		{
-			threads::MutexLock lock(this->startup_lock);
-			for(const auto& entries : this->startup_entries) {
-				if(entries->sid == server->getServerId()) {
-					entry = entries;
-					break;
-				}
-			}
-		}
-		if(entry) {
-			for(const auto& perm : entry->permissions) {
-				if(perm->type == permission::SQL_PERM_GROUP && perm->id == group_id) {
-					result->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
-				}
-			}
-			return result;
-		}
-	}
+    auto result = std::make_shared<v2::PermissionManager>();
+    if(this->use_startup_cache && server) {
+        shared_ptr<StartupCacheEntry> entry;
+        {
+            threads::MutexLock lock(this->startup_lock);
+            for(const auto& entries : this->startup_entries) {
+                if(entries->sid == server->getServerId()) {
+                    entry = entries;
+                    break;
+                }
+            }
+        }
+        if(entry) {
+            for(const auto& perm : entry->permissions) {
+                if(perm->type == permission::SQL_PERM_GROUP && perm->id == group_id) {
+                    result->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
+                }
+            }
+            return result;
+        }
+    }
 
-	//7931
-	auto command = sql::command(this->sql, "SELECT `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
-	                            variable{":serverId", server ? server->getServerId() : 0},
-	                            variable{":type", permission::SQL_PERM_GROUP},
-	                            variable{":id", group_id});
-	LOG_SQL_CMD(load_permissions_v2(server, result.get(), command, false));
+    //7931
+    auto command = sql::command(this->sql, "SELECT `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
+                                variable{":serverId", server ? server->getServerId() : 0},
+                                variable{":type", permission::SQL_PERM_GROUP},
+                                variable{":id", group_id});
+    LOG_SQL_CMD(load_permissions_v2(server, result.get(), command, false));
     return result;
 }
 
 void DatabaseHelper::saveGroupPermissions(const std::shared_ptr<ts::server::TSServer> &server, ts::GroupId group_id, const std::shared_ptr<ts::permission::v2::PermissionManager> &permissions) {
-	const auto updates = permissions->flush_db_updates();
-	if(updates.empty())
-		return;
+    const auto updates = permissions->flush_db_updates();
+    if(updates.empty())
+        return;
 
-	auto server_id = server ? server->getServerId() : 0;
-	for(auto& update : updates) {
-		std::string query = update.flag_delete ? DELETE_COMMAND : (update.flag_db ? UPDATE_COMMAND : INSERT_COMMAND);
+    auto server_id = server ? server->getServerId() : 0;
+    for(auto& update : updates) {
+        std::string query = update.flag_delete ? DELETE_COMMAND : (update.flag_db ? UPDATE_COMMAND : INSERT_COMMAND);
 
-		auto permission_data = permission::resolvePermissionData(update.permission);
-		auto value = update.update_value == v2::delete_value ? permNotGranted : update.values.value;
-		auto grant = update.update_grant == v2::delete_value ? permNotGranted : update.values.grant;
-		logTrace(server_id, "[CHANNEL] Updating group permission for group {}: {}. New value: {}. New grant: {}. Query: {}",
-		         group_id,
-		         permission_data->name,
-		         value,
-		         grant,
-		         query
-		);
-		sql::command(this->sql, query,
-		             variable{":serverId", server ? server->getServerId() : 0},
-		             variable{":id", group_id},
-		             variable{":chId", 0},
-		             variable{":type", permission::SQL_PERM_GROUP},
+        auto permission_data = permission::resolvePermissionData(update.permission);
+        auto value = update.update_value == v2::delete_value ? permNotGranted : update.values.value;
+        auto grant = update.update_grant == v2::delete_value ? permNotGranted : update.values.grant;
+        logTrace(server_id, "[CHANNEL] Updating group permission for group {}: {}. New value: {}. New grant: {}. Query: {}",
+                 group_id,
+                 permission_data->name,
+                 value,
+                 grant,
+                 query
+        );
+        sql::command(this->sql, query,
+                     variable{":serverId", server ? server->getServerId() : 0},
+                     variable{":id", group_id},
+                     variable{":chId", 0},
+                     variable{":type", permission::SQL_PERM_GROUP},
 
-		             variable{":permId", permission_data->name},
-		             variable{":value", value},
-		             variable{":grant", grant},
-		             variable{":flag_skip", update.flag_skip},
-		             variable{":flag_negate", update.flag_negate})
-				.executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "future error"});
-	}
+                     variable{":permId", permission_data->name},
+                     variable{":value", value},
+                     variable{":grant", grant},
+                     variable{":flag_skip", update.flag_skip},
+                     variable{":flag_negate", update.flag_negate})
+                .executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "future error"});
+    }
 }
 
 std::shared_ptr<permission::PermissionManager> DatabaseHelper::loadPlaylistPermissions(const std::shared_ptr<ts::server::TSServer> &server, ts::PlaylistId playlist_id) {
-	shared_ptr<PermissionManager> result;
-	if(this->use_startup_cache && server) {
-		shared_ptr<StartupCacheEntry> entry;
-		{
-			threads::MutexLock lock(this->startup_lock);
-			for(const auto& entries : this->startup_entries) {
-				if(entries->sid == server->getServerId()) {
-					entry = entries;
-					break;
-				}
-			}
-		}
-		if(entry) {
-			result = std::make_shared<PermissionManager>();
+    shared_ptr<PermissionManager> result;
+    if(this->use_startup_cache && server) {
+        shared_ptr<StartupCacheEntry> entry;
+        {
+            threads::MutexLock lock(this->startup_lock);
+            for(const auto& entries : this->startup_entries) {
+                if(entries->sid == server->getServerId()) {
+                    entry = entries;
+                    break;
+                }
+            }
+        }
+        if(entry) {
+            result = std::make_shared<PermissionManager>();
 
-			for(const auto& perm : entry->permissions) {
-				if(perm->type == permission::SQL_PERM_PLAYLIST && perm->id == playlist_id) {
-					auto permission = result->registerPermission(perm->permission, perm->value, server->getChannelTree()->findChannel(perm->channelId));
-					permission->granted = perm->grant;
-					permission->value = perm->value;
-					permission->dbReference = true;
-					permission->flag_negate = perm->flag_negate;
-					permission->flag_skip = perm->flag_skip;
-				}
-			}
-		}
-	}
+            for(const auto& perm : entry->permissions) {
+                if(perm->type == permission::SQL_PERM_PLAYLIST && perm->id == playlist_id) {
+                    auto permission = result->registerPermission(perm->permission, perm->value, server->getChannelTree()->findChannel(perm->channelId));
+                    permission->granted = perm->grant;
+                    permission->value = perm->value;
+                    permission->dbReference = true;
+                    permission->flag_negate = perm->flag_negate;
+                    permission->flag_skip = perm->flag_skip;
+                }
+            }
+        }
+    }
 
-	if(!result) {
-		result = std::make_shared<PermissionManager>();
-		auto command = sql::command(this->sql, "SELECT `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
-		                            variable{":serverId", server ? server->getServerId() : 0},
-		                            variable{":type", permission::SQL_PERM_PLAYLIST},
-		                            variable{":id", playlist_id});
-		LOG_SQL_CMD(load_permissions(server, result.get(), command));
-	}
+    if(!result) {
+        result = std::make_shared<PermissionManager>();
+        auto command = sql::command(this->sql, "SELECT `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
+                                    variable{":serverId", server ? server->getServerId() : 0},
+                                    variable{":type", permission::SQL_PERM_PLAYLIST},
+                                    variable{":id", playlist_id});
+        LOG_SQL_CMD(load_permissions(server, result.get(), command));
+    }
 
-	assert(result);
-	weak_ptr<TSServer> weak_server = server;
-	auto server_id = server ? server->getServerId() : 0;
+    assert(result);
+    weak_ptr<TSServer> weak_server = server;
+    auto server_id = server ? server->getServerId() : 0;
 
-	result->registerUpdateHandler([&,  weak_server, server_id, playlist_id](std::shared_ptr<Permission> permission) {
-		auto server = weak_server.lock();
-		if(!server && server_id != 0) {
-			logError(server_id, "Tried to update a playlist permission of a expired server!");
-			return;
-		}
+    result->registerUpdateHandler([&,  weak_server, server_id, playlist_id](std::shared_ptr<Permission> permission) {
+        auto server = weak_server.lock();
+        if(!server && server_id != 0) {
+            logError(server_id, "Tried to update a playlist permission of a expired server!");
+            return;
+        }
 
-		std::string query;
+        std::string query;
 
-		/*
-		if(permission->deleted){
-			query = "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `id` = :id AND `type`= :type AND `permId`= :permId AND `channelId` = :chId";
-		} else
-		*/
-		if(permission->dbReference){
-			query = UPDATE_COMMAND;
-		} else {
-			permission->dbReference = true;
-			query = INSERT_COMMAND;
-		}
+        /*
+        if(permission->deleted){
+            query = "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `id` = :id AND `type`= :type AND `permId`= :permId AND `channelId` = :chId";
+        } else
+        */
+        if(permission->dbReference){
+            query = UPDATE_COMMAND;
+        } else {
+            permission->dbReference = true;
+            query = INSERT_COMMAND;
+        }
 
-		logTrace(server ? server->getServerId() : 0, "[SQL] Executing group permission command: {}", query);
-		sql::command(this->sql, query,
-		             variable{":serverId", server ? server->getServerId() : 0},
-		             variable{":id", playlist_id},
-		             variable{":type", permission::SQL_PERM_PLAYLIST},
-		             variable{":chId", permission->channelId()},
+        logTrace(server ? server->getServerId() : 0, "[SQL] Executing group permission command: {}", query);
+        sql::command(this->sql, query,
+                     variable{":serverId", server ? server->getServerId() : 0},
+                     variable{":id", playlist_id},
+                     variable{":type", permission::SQL_PERM_PLAYLIST},
+                     variable{":chId", permission->channelId()},
 
-		             variable{":permId", permission->type->name},
-		             variable{":value", permission->value},
-		             variable{":grant", permission->granted},
-		             variable{":flag_skip", permission->flag_skip},
-		             variable{":flag_negate", permission->flag_negate})
-				.executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "failed to save playlist permission " + to_string(playlist_id)});
-	});
+                     variable{":permId", permission->type->name},
+                     variable{":value", permission->value},
+                     variable{":grant", permission->granted},
+                     variable{":flag_skip", permission->flag_skip},
+                     variable{":flag_negate", permission->flag_negate})
+                .executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "failed to save playlist permission " + to_string(playlist_id)});
+    });
 
-	return result;
+    return result;
 }
 
 std::shared_ptr<permission::v2::PermissionManager> DatabaseHelper::loadChannelPermissions(const std::shared_ptr<TSServer>& server, ts::ChannelId channel) {
-	auto result = std::make_shared<v2::PermissionManager>();
-	if(this->use_startup_cache && server) {
-		shared_ptr<StartupCacheEntry> entry;
-		{
-			threads::MutexLock lock(this->startup_lock);
-			for(const auto& entries : this->startup_entries) {
-				if(entries->sid == server->getServerId()) {
-					entry = entries;
-					break;
-				}
-			}
-		}
-		if(entry) {
-			for(const auto& perm : entry->permissions) {
-				if(perm->type == permission::SQL_PERM_CHANNEL && perm->channelId == channel) {
-					result->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
-				}
-			}
-			return result;
-		}
-	}
+    auto result = std::make_shared<v2::PermissionManager>();
+    if(this->use_startup_cache && server) {
+        shared_ptr<StartupCacheEntry> entry;
+        {
+            threads::MutexLock lock(this->startup_lock);
+            for(const auto& entries : this->startup_entries) {
+                if(entries->sid == server->getServerId()) {
+                    entry = entries;
+                    break;
+                }
+            }
+        }
+        if(entry) {
+            for(const auto& perm : entry->permissions) {
+                if(perm->type == permission::SQL_PERM_CHANNEL && perm->channelId == channel) {
+                    result->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
+                }
+            }
+            return result;
+        }
+    }
 
-	auto command = sql::command(sql, "SELECT `permId`, `value`, `grant`, `flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :serverId AND `channelId` = :chid AND `type` = :type AND `id` = :id",
-	                            variable{":serverId", server ? server->getServerId() : 0},
-	                            variable{":chid", channel},
-	                            variable{":id", 0},
-	                            variable{":type", permission::SQL_PERM_CHANNEL});
-	LOG_SQL_CMD(load_permissions_v2(server, result.get(), command, false));
-	return result;
+    auto command = sql::command(sql, "SELECT `permId`, `value`, `grant`, `flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :serverId AND `channelId` = :chid AND `type` = :type AND `id` = :id",
+                                variable{":serverId", server ? server->getServerId() : 0},
+                                variable{":chid", channel},
+                                variable{":id", 0},
+                                variable{":type", permission::SQL_PERM_CHANNEL});
+    LOG_SQL_CMD(load_permissions_v2(server, result.get(), command, false));
+    return result;
 }
 
 void DatabaseHelper::saveChannelPermissions(const std::shared_ptr<ts::server::TSServer> &server, ts::ChannelId channel_id, const std::shared_ptr<ts::permission::v2::PermissionManager> &permissions) {
-	const auto updates = permissions->flush_db_updates();
-	if(updates.empty())
-		return;
+    const auto updates = permissions->flush_db_updates();
+    if(updates.empty())
+        return;
 
-	auto server_id = server ? server->getServerId() : 0;
-	for(auto& update : updates) {
-		std::string query = update.flag_delete ? DELETE_COMMAND : (update.flag_db ? UPDATE_COMMAND : INSERT_COMMAND);
+    auto server_id = server ? server->getServerId() : 0;
+    for(auto& update : updates) {
+        std::string query = update.flag_delete ? DELETE_COMMAND : (update.flag_db ? UPDATE_COMMAND : INSERT_COMMAND);
 
-		auto value = update.update_value == v2::delete_value ? permNotGranted : update.values.value;
-		auto grant = update.update_grant == v2::delete_value ? permNotGranted : update.values.grant;
-		auto permission_data = permission::resolvePermissionData(update.permission);
-		logTrace(server_id, "[CHANNEL] Updating channel permission for channel {}: {}. New value: {}. New grant: {}. Query: {}",
-		         channel_id,
-		         permission_data->name,
-		         value,
-		         grant,
-		         query
-		);
-		sql::command(this->sql, query,
-		             variable{":serverId", server ? server->getServerId() : 0},
-		             variable{":id", 0},
-		             variable{":chId", channel_id},
-		             variable{":type", permission::SQL_PERM_CHANNEL},
+        auto value = update.update_value == v2::delete_value ? permNotGranted : update.values.value;
+        auto grant = update.update_grant == v2::delete_value ? permNotGranted : update.values.grant;
+        auto permission_data = permission::resolvePermissionData(update.permission);
+        logTrace(server_id, "[CHANNEL] Updating channel permission for channel {}: {}. New value: {}. New grant: {}. Query: {}",
+                 channel_id,
+                 permission_data->name,
+                 value,
+                 grant,
+                 query
+        );
+        sql::command(this->sql, query,
+                     variable{":serverId", server ? server->getServerId() : 0},
+                     variable{":id", 0},
+                     variable{":chId", channel_id},
+                     variable{":type", permission::SQL_PERM_CHANNEL},
 
-		             variable{":permId", permission_data->name},
-		             variable{":value", value},
-		             variable{":grant", grant},
-		             variable{":flag_skip", update.flag_skip},
-		             variable{":flag_negate", update.flag_negate})
-				.executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "future error"});
-	}
+                     variable{":permId", permission_data->name},
+                     variable{":value", value},
+                     variable{":grant", grant},
+                     variable{":flag_skip", update.flag_skip},
+                     variable{":flag_negate", update.flag_negate})
+                .executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "future error"});
+    }
 }
 
 std::shared_ptr<Properties> DatabaseHelper::default_properties_client(std::shared_ptr<Properties> properties, ClientType type){
-	if(!properties)
-		properties = make_shared<Properties>();
+    if(!properties)
+        properties = make_shared<Properties>();
 
-	properties->register_property_type<property::ClientProperties>();
-	properties->register_property_type<property::ConnectionProperties>();
+    properties->register_property_type<property::ClientProperties>();
+    properties->register_property_type<property::ConnectionProperties>();
 
-	if(type == ClientType::CLIENT_MUSIC || type == ClientType::CLIENT_QUERY){
-		(*properties)[property::CLIENT_INPUT_HARDWARE] = true;
-		(*properties)[property::CLIENT_OUTPUT_HARDWARE] = true;
-	}
+    if(type == ClientType::CLIENT_MUSIC || type == ClientType::CLIENT_QUERY){
+        (*properties)[property::CLIENT_INPUT_HARDWARE] = true;
+        (*properties)[property::CLIENT_OUTPUT_HARDWARE] = true;
+    }
 
-	return properties;
+    return properties;
 }
 
 bool DatabaseHelper::assignDatabaseId(sql::SqlManager *sql, ServerId id, std::shared_ptr<DataClient> cl) {
@@ -664,9 +664,9 @@ bool DatabaseHelper::assignDatabaseId(sql::SqlManager *sql, ServerId id, std::sh
             res = insertTemplate.command().values(variable{":serverId", 0}, variable{":cldbid", cldbid}).execute(); //Insert global
             pf(res);
             if(!res) return false;
-	        debugMessage(id, "Having new instance user on server {}. (Database ID: {} Name: {})", id, cldbid, cl->getDisplayName());
+            debugMessage(id, "Having new instance user on server {}. (Database ID: {} Name: {})", id, cldbid, cl->getDisplayName());
         } else {
-	        debugMessage(id, "Having new server user on server {}. (Database ID: {} Name: {})", id, cldbid, cl->getDisplayName());
+            debugMessage(id, "Having new server user on server {}. (Database ID: {} Name: {})", id, cldbid, cl->getDisplayName());
         }
 
         if(id != 0){ //Else already inserted
@@ -678,29 +678,29 @@ bool DatabaseHelper::assignDatabaseId(sql::SqlManager *sql, ServerId id, std::sh
         return assignDatabaseId(sql, id, cl);
     }
 
-	logTrace(id, "Loaded client from database. Database id: {} Unique id: {}", cl->getClientDatabaseId(), cl->getUid());
+    logTrace(id, "Loaded client from database. Database id: {} Unique id: {}", cl->getClientDatabaseId(), cl->getUid());
     return true;
 }
 
 inline sql::result load_properties(ServerId sid, deque<unique_ptr<FastPropertyEntry>>& properties, sql::command& command) {
-	auto start = system_clock::now();
+    auto start = system_clock::now();
 
     auto result = command.query([&](int length, string* values, string* names) {
         string key, value;
         property::PropertyType type = property::PROP_TYPE_UNKNOWN;
 
         for(int index = 0; index < length; index++) {
-        	try {
-		        if(names[index] == "key") key = values[index];
-		        else if(names[index] == "value") value = values[index];
-		        else if(names[index] == "type") type = (property::PropertyType) stoll(values[index]);
-        	} catch(const std::exception& ex) {
-        		logError(sid, "Failed to load parse property \"{}\". key: {}, value: {}, message: {}", key,names[index],values[index],ex.what());
-        		return 0;
-        	}
+            try {
+                if(names[index] == "key") key = values[index];
+                else if(names[index] == "value") value = values[index];
+                else if(names[index] == "type") type = (property::PropertyType) stoll(values[index]);
+            } catch(const std::exception& ex) {
+                logError(sid, "Failed to load parse property \"{}\". key: {}, value: {}, message: {}", key,names[index],values[index],ex.what());
+                return 0;
+            }
         }
 
-	    const auto &info = property::impl::info_key(type, key);
+        const auto &info = property::impl::info_key(type, key);
         if(info->name == "undefined") {
             logError(sid, "Found unknown property in database! ({})", key);
             return 0;
@@ -716,95 +716,95 @@ inline sql::result load_properties(ServerId sid, deque<unique_ptr<FastPropertyEn
         auto data = make_unique<FastPropertyEntry>();
         data->value = value;
         data->type = info;
-	    properties.push_back(move(data));
+        properties.push_back(move(data));
         return 0;
     });
 
     auto end = system_clock::now();
     auto time = end - start;
-	logTrace(sid, "[SQL] load_properties(\"{}\") needs {}ms", command.sqlCommand(), duration_cast<milliseconds>(time).count());
+    logTrace(sid, "[SQL] load_properties(\"{}\") needs {}ms", command.sqlCommand(), duration_cast<milliseconds>(time).count());
     return result;
 }
 
 std::shared_ptr<Properties> DatabaseHelper::loadServerProperties(const std::shared_ptr<ts::server::TSServer>& server) {
-	auto props = std::make_shared<Properties>();
+    auto props = std::make_shared<Properties>();
 
-	props->register_property_type<property::VirtualServerProperties>();
-	(*props)[property::VIRTUALSERVER_HOST] = config::binding::DefaultVoiceHost;
-	(*props)[property::VIRTUALSERVER_WEB_HOST] = config::binding::DefaultWebHost;
+    props->register_property_type<property::VirtualServerProperties>();
+    (*props)[property::VIRTUALSERVER_HOST] = config::binding::DefaultVoiceHost;
+    (*props)[property::VIRTUALSERVER_WEB_HOST] = config::binding::DefaultWebHost;
 
-	bool loaded = false;
-	if(use_startup_cache && server) {
-		shared_ptr<StartupCacheEntry> entry;
-		{
-			threads::MutexLock lock(this->startup_lock);
-			for(const auto& entries : this->startup_entries) {
-				if(entries->sid == server->getServerId()) {
-					entry = entries;
-					break;
-				}
-			}
-		}
-		if(entry) {
-			for(const auto& prop : entry->properties) {
-				if(prop->type == property::PROP_TYPE_SERVER && prop->id == 0) {
-					auto p = (*props)[prop->info];
-					p = prop->value;
-					p.setModified(true);
-					p.setDbReference(true);
-				}
-			}
-			loaded = true;
-		}
-	}
-	if(!loaded) {
-		auto command = sql::command(this->sql, "SELECT `key`, `value`, `type` FROM properties WHERE `serverId` = :serverId AND `type` = :type", variable{":serverId", server ? server->getServerId() : 0}, variable{":type", property::PropertyType::PROP_TYPE_SERVER});
+    bool loaded = false;
+    if(use_startup_cache && server) {
+        shared_ptr<StartupCacheEntry> entry;
+        {
+            threads::MutexLock lock(this->startup_lock);
+            for(const auto& entries : this->startup_entries) {
+                if(entries->sid == server->getServerId()) {
+                    entry = entries;
+                    break;
+                }
+            }
+        }
+        if(entry) {
+            for(const auto& prop : entry->properties) {
+                if(prop->type == property::PROP_TYPE_SERVER && prop->id == 0) {
+                    auto p = (*props)[prop->info];
+                    p = prop->value;
+                    p.setModified(true);
+                    p.setDbReference(true);
+                }
+            }
+            loaded = true;
+        }
+    }
+    if(!loaded) {
+        auto command = sql::command(this->sql, "SELECT `key`, `value`, `type` FROM properties WHERE `serverId` = :serverId AND `type` = :type", variable{":serverId", server ? server->getServerId() : 0}, variable{":type", property::PropertyType::PROP_TYPE_SERVER});
 
-		deque<unique_ptr<FastPropertyEntry>> property_list;
-		LOG_SQL_CMD(load_properties(server ? server->getServerId() : 0, property_list, command));
-		for(const auto& entry : property_list) {
-			auto prop = props->operator[](entry->type);
-			prop = entry->value;
-			prop.setModified(true);
-			prop.setDbReference(true);
-		}
-	}
+        deque<unique_ptr<FastPropertyEntry>> property_list;
+        LOG_SQL_CMD(load_properties(server ? server->getServerId() : 0, property_list, command));
+        for(const auto& entry : property_list) {
+            auto prop = props->operator[](entry->type);
+            prop = entry->value;
+            prop.setModified(true);
+            prop.setDbReference(true);
+        }
+    }
 
-	weak_ptr<TSServer> weak = server;
-	ServerId serverId = server ? server->getServerId() : 0;
-	props->registerNotifyHandler([&, serverId, weak](Property& prop){
-		if((prop.type().flags & property::FLAG_SAVE) == 0) {
-			prop.setModified(false);
-			return;
-		}
-		auto weak_server = weak.lock();
-		if(!weak_server && serverId != 0) return;
+    weak_ptr<TSServer> weak = server;
+    ServerId serverId = server ? server->getServerId() : 0;
+    props->registerNotifyHandler([&, serverId, weak](Property& prop){
+        if((prop.type().flags & property::FLAG_SAVE) == 0) {
+            prop.setModified(false);
+            return;
+        }
+        auto weak_server = weak.lock();
+        if(!weak_server && serverId != 0) return;
 
-		string sql;
-		if(prop.hasDbReference())
-			sql = "UPDATE `properties` SET `value` = :value WHERE `serverId` = :sid AND `type` = :type AND `id` = :id AND `key` = :key";
-		else {
-			prop.setDbReference(true);
-			sql = "INSERT INTO `properties` (`serverId`, `type`, `id`, `key`, `value`) VALUES (:sid, :type, :id, :key, :value)";
-		}
+        string sql;
+        if(prop.hasDbReference())
+            sql = "UPDATE `properties` SET `value` = :value WHERE `serverId` = :sid AND `type` = :type AND `id` = :id AND `key` = :key";
+        else {
+            prop.setDbReference(true);
+            sql = "INSERT INTO `properties` (`serverId`, `type`, `id`, `key`, `value`) VALUES (:sid, :type, :id, :key, :value)";
+        }
 
-		logTrace(serverId, "Updating server property: " + prop.type().name + ". New value: " + prop.value() + ". Query: " + sql);
-		sql::command(this->sql, sql,
-		             variable{":sid", serverId},
-		             variable{":type", property::PropertyType::PROP_TYPE_SERVER},
-		             variable{":id", 0},
-		             variable{":key", prop.type().name},
-		             variable{":value", prop.value()}
-		).executeLater().waitAndGetLater(LOG_SQL_CMD, sql::result{1, "future failed"});
-	});
-	return props;
+        logTrace(serverId, "Updating server property: " + prop.type().name + ". New value: " + prop.value() + ". Query: " + sql);
+        sql::command(this->sql, sql,
+                     variable{":sid", serverId},
+                     variable{":type", property::PropertyType::PROP_TYPE_SERVER},
+                     variable{":id", 0},
+                     variable{":key", prop.type().name},
+                     variable{":value", prop.value()}
+        ).executeLater().waitAndGetLater(LOG_SQL_CMD, sql::result{1, "future failed"});
+    });
+    return props;
 }
 
 std::shared_ptr<Properties> DatabaseHelper::loadPlaylistProperties(const std::shared_ptr<ts::server::TSServer>& server, PlaylistId id) {
     auto props = std::make_shared<Properties>();
 
-	props->register_property_type<property::PlaylistProperties>();
-	(*props)[property::PLAYLIST_ID] = id;
+    props->register_property_type<property::PlaylistProperties>();
+    (*props)[property::PLAYLIST_ID] = id;
 
     bool loaded = false;
     if(use_startup_cache && server) {
@@ -831,16 +831,16 @@ std::shared_ptr<Properties> DatabaseHelper::loadPlaylistProperties(const std::sh
         }
     }
     if(!loaded) {
-	    auto command = sql::command(this->sql, "SELECT `key`, `value`, `type` FROM properties WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id", variable{":serverId", server ? server->getServerId() : 0}, variable{":type", property::PropertyType::PROP_TYPE_PLAYLIST}, variable{":id", id});
+        auto command = sql::command(this->sql, "SELECT `key`, `value`, `type` FROM properties WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id", variable{":serverId", server ? server->getServerId() : 0}, variable{":type", property::PropertyType::PROP_TYPE_PLAYLIST}, variable{":id", id});
 
-	    deque<unique_ptr<FastPropertyEntry>> property_list;
-	    LOG_SQL_CMD(load_properties(server ? server->getServerId() : 0, property_list, command));
-	    for(const auto& entry : property_list) {
-		    auto prop = props->operator[](entry->type);
-		    prop = entry->value;
-		    prop.setModified(true);
-		    prop.setDbReference(true);
-	    }
+        deque<unique_ptr<FastPropertyEntry>> property_list;
+        LOG_SQL_CMD(load_properties(server ? server->getServerId() : 0, property_list, command));
+        for(const auto& entry : property_list) {
+            auto prop = props->operator[](entry->type);
+            prop = entry->value;
+            prop.setModified(true);
+            prop.setDbReference(true);
+        }
     }
 
     weak_ptr<TSServer> weak = server;
@@ -861,7 +861,7 @@ std::shared_ptr<Properties> DatabaseHelper::loadPlaylistProperties(const std::sh
             sql = "INSERT INTO `properties` (`serverId`, `type`, `id`, `key`, `value`) VALUES (:sid, :type, :id, :key, :value)";
         }
 
-	    logTrace(serverId, "Updating playlist property for {}. Key: {} Value: {}", id, prop.type().name, prop.value());
+        logTrace(serverId, "Updating playlist property for {}. Key: {} Value: {}", id, prop.type().name, prop.value());
         sql::command(this->sql, sql,
                      variable{":sid", serverId},
                      variable{":type", property::PropertyType::PROP_TYPE_PLAYLIST},
@@ -877,7 +877,7 @@ std::shared_ptr<Properties> DatabaseHelper::loadChannelProperties(const shared_p
     ServerId serverId = server ? server->getServerId() : 0U;
     auto props = std::make_shared<Properties>();
 
-	props->register_property_type<property::ChannelProperties>();
+    props->register_property_type<property::ChannelProperties>();
     if(server) {
         props->operator[](property::CHANNEL_TOPIC) = server->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_TOPIC].value();
         props->operator[](property::CHANNEL_DESCRIPTION) = server->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_DESCRIPTION].value();
@@ -910,13 +910,13 @@ std::shared_ptr<Properties> DatabaseHelper::loadChannelProperties(const shared_p
     if(!loaded) {
         auto command = sql::command(this->sql, "SELECT `key`, `value`, `type` FROM properties WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id", variable{":serverId", serverId}, variable{":type", property::PropertyType::PROP_TYPE_CHANNEL}, variable{":id", channel});
 
-	    deque<unique_ptr<FastPropertyEntry>> property_list;
+        deque<unique_ptr<FastPropertyEntry>> property_list;
         LOG_SQL_CMD(load_properties(serverId, property_list, command));
         for(const auto& entry : property_list) {
-	        auto prop = props->operator[](entry->type);
-	        prop = entry->value;
-	        prop.setModified(true);
-	        prop.setDbReference(true);
+            auto prop = props->operator[](entry->type);
+            prop = entry->value;
+            prop.setModified(true);
+            prop.setDbReference(true);
         }
     }
 
@@ -924,11 +924,11 @@ std::shared_ptr<Properties> DatabaseHelper::loadChannelProperties(const shared_p
     props->registerNotifyHandler([&, weak, serverId, channel](Property& prop){
         auto weak_server = weak.lock();
         if(!weak_server && serverId != 0)
-        	return;
+            return;
         if((prop.type().flags & property::FLAG_SAVE) == 0)
-        	return;
+            return;
         if(!prop.isModified())
-        	return;
+            return;
 
         std::string query;
         if(prop.type() == property::CHANNEL_PID){
@@ -938,7 +938,7 @@ std::shared_ptr<Properties> DatabaseHelper::loadChannelProperties(const shared_p
         } else {
             query = "UPDATE `properties` SET `value` = :value WHERE `serverId` = :serverId AND `id` = :id AND `key` = :key AND `type` = :type";
         }
-	    logTrace(serverId, "[CHANNEL] Updating channel property for channel {}: {}. New value: '{}'. Query: {}", channel, prop.type().name, prop.value(), query);
+        logTrace(serverId, "[CHANNEL] Updating channel property for channel {}: {}. New value: '{}'. Query: {}", channel, prop.type().name, prop.value(), query);
 
         sql::command(this->sql, query,
                      variable{":serverId", serverId},
@@ -986,25 +986,25 @@ std::shared_ptr<Properties> DatabaseHelper::loadClientProperties(const std::shar
     if(!loaded) {
         auto command = sql::command(this->sql, "SELECT `key`, `value`, `type` FROM properties WHERE `serverId` = :serverId AND (`type` = :type1 OR `type` = :type2) AND `id` = :id", variable{":serverId", server ? server->getServerId() : 0}, variable{":type1", property::PropertyType::PROP_TYPE_CONNECTION}, variable{":type2", property::PropertyType::PROP_TYPE_CLIENT}, variable{":id", cldbid});
 
-	    deque<unique_ptr<FastPropertyEntry>> property_list;
-	    LOG_SQL_CMD(load_properties(server ? server->getServerId() : 0, property_list, command));
-	    for(const auto& entry : property_list) {
-		    auto prop = props->operator[](entry->type);
-		    prop = entry->value;
-		    prop.setModified(true);
-		    prop.setDbReference(true);
-	    }
+        deque<unique_ptr<FastPropertyEntry>> property_list;
+        LOG_SQL_CMD(load_properties(server ? server->getServerId() : 0, property_list, command));
+        for(const auto& entry : property_list) {
+            auto prop = props->operator[](entry->type);
+            prop = entry->value;
+            prop.setModified(true);
+            prop.setDbReference(true);
+        }
     }
 
 
-	weak_ptr<TSServer> weak_server = server;
-	auto server_id = server ? server->getServerId() : 0;
+    weak_ptr<TSServer> weak_server = server;
+    auto server_id = server ? server->getServerId() : 0;
     props->registerNotifyHandler([&, weak_server, server_id, cldbid, type](Property& prop){ //General save
-	    auto server = weak_server.lock();
-	    if(!server && server_id != 0) {
-		    logError(server_id, "Tried to update client permissions of a expired server!");
-		    return;
-	    }
+        auto server = weak_server.lock();
+        if(!server && server_id != 0) {
+            logError(server_id, "Tried to update client permissions of a expired server!");
+            return;
+        }
 
         if(!prop.isModified()) return;
         if((prop.type().flags & property::FLAG_SAVE) == 0 && (type != ClientType::CLIENT_MUSIC || (prop.type().flags & property::FLAG_SAVE_MUSIC) == 0)) {
@@ -1023,24 +1023,24 @@ std::shared_ptr<Properties> DatabaseHelper::loadClientProperties(const std::shar
             prop.setDbReference(true);
             sql = "INSERT INTO `properties` (`serverId`, `type`, `id`, `key`, `value`) VALUES (:serverId, :type, :id, :key, :value)";
         }
-	    logTrace(server ? server->getServerId() : 0, "[Property] Changed property in db key: " + prop.type().name + " value: " + prop.value());
+        logTrace(server ? server->getServerId() : 0, "[Property] Changed property in db key: " + prop.type().name + " value: " + prop.value());
         sql::command(this->sql, sql,
-        		variable{":serverId", server ? server->getServerId() : 0},
-        		variable{":type", prop.type().type_property},
-        		variable{":id", cldbid},
-        		variable{":key", prop.type().name},
-        		variable{":value", prop.value()}
+                variable{":serverId", server ? server->getServerId() : 0},
+                variable{":type", prop.type().type_property},
+                variable{":id", cldbid},
+                variable{":key", prop.type().name},
+                variable{":value", prop.value()}
         ).executeLater().waitAndGetLater(LOG_SQL_CMD, sql::result{1, "future failed"});
     });
 
     props->registerNotifyHandler([&, weak_server, server_id, cldbid](Property& prop){
-	    auto server = weak_server.lock();
-	    if(!server && server_id != 0) {
-		    logError(server_id, "Tried to update client permissions of a expired server!");
-		    return;
-	    }
+        auto server = weak_server.lock();
+        if(!server && server_id != 0) {
+            logError(server_id, "Tried to update client permissions of a expired server!");
+            return;
+        }
 
-	    std::string query;
+        std::string query;
         if(prop.type() == property::CLIENT_TOTALCONNECTIONS)
             query = "UPDATE `clients` SET `connections` = :value WHERE `serverId` = :serverId AND `cldbid` = :cldbid";
         else if(prop.type() == property::CLIENT_NICKNAME)
@@ -1056,10 +1056,10 @@ std::shared_ptr<Properties> DatabaseHelper::loadClientProperties(const std::shar
 }
 
 void DatabaseHelper::loadStartupCache() {
-	this->loadStartupPermissionCache();
+    this->loadStartupPermissionCache();
     this->loadStartupPropertyCache();
 
-	this->use_startup_cache = true;
+    this->use_startup_cache = true;
 }
 
 size_t DatabaseHelper::cacheBinarySize() {
@@ -1075,25 +1075,25 @@ size_t DatabaseHelper::cacheBinarySize() {
         for(const auto& e : entry->properties) {
             result += sizeof(e);
             result += sizeof(e.get());
-			result += e->value.length();
+            result += e->value.length();
         }
     }
     return result;
 }
 
 void DatabaseHelper::clearStartupCache(ts::ServerId sid) {
-	if(sid == 0) {
-		threads::MutexLock lock(this->startup_lock);
-		this->startup_entries.clear();
-		this->use_startup_cache = false;
-	} else {
-		threads::MutexLock lock(this->startup_lock);
-		/*
-		this->startup_entries.erase(std::remove_if(this->startup_entries.begin(), this->startup_entries.end(), [&](const shared_ptr<StartupCacheEntry>& entry) {
-			return entry->sid == sid;
-		}), this->startup_entries.end());
-		 */
-	}
+    if(sid == 0) {
+        threads::MutexLock lock(this->startup_lock);
+        this->startup_entries.clear();
+        this->use_startup_cache = false;
+    } else {
+        threads::MutexLock lock(this->startup_lock);
+        /*
+        this->startup_entries.erase(std::remove_if(this->startup_entries.begin(), this->startup_entries.end(), [&](const shared_ptr<StartupCacheEntry>& entry) {
+            return entry->sid == sid;
+        }), this->startup_entries.end());
+         */
+    }
 }
 
 //SELECT `serverId`, `type`, `id`, `key`, `value` FROM properties ORDER BY `serverId`
@@ -1103,82 +1103,82 @@ struct StartupPermissionArgument {
 };
 
 void DatabaseHelper::loadStartupPermissionCache() {
-	StartupPermissionArgument arg;
-	sql::command(this->sql, "SELECT `serverId`, `type`, `id`, `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate` FROM permissions ORDER BY `serverId`").query([&](StartupPermissionArgument* arg, int length, char** values, char** names) {
-		auto key = permission::PermissionTypeEntry::unknown;
-		permission::PermissionValue value = permNotGranted, granted = permNotGranted;
-		permission::PermissionSqlType type = SQL_PERM_GROUP;
-		bool negated = false, skipped = false;
-		ChannelId channel = 0;
-		uint64_t id = 0;
-		ServerId serverId = 0;
+    StartupPermissionArgument arg;
+    sql::command(this->sql, "SELECT `serverId`, `type`, `id`, `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate` FROM permissions ORDER BY `serverId`").query([&](StartupPermissionArgument* arg, int length, char** values, char** names) {
+        auto key = permission::PermissionTypeEntry::unknown;
+        permission::PermissionValue value = permNotGranted, granted = permNotGranted;
+        permission::PermissionSqlType type = SQL_PERM_GROUP;
+        bool negated = false, skipped = false;
+        ChannelId channel = 0;
+        uint64_t id = 0;
+        ServerId serverId = 0;
 
-		int index;
-		try {
-			for(index = 0; index < length; index++) {
-				if(strcmp(names[index], "permId") == 0) {
-					key = permission::resolvePermissionData(values[index]);
-					if(key->type == permission::unknown || key->type == permission::undefined) {
-						debugMessage(0, "[SQL] Permission entry contains invalid permission type! Type: {}", values[index]);
-						return 0;
-					}
-				} else if(strcmp(names[index], "channelId") == 0) {
-					channel = stoull(values[index]);
-				} else if(strcmp(names[index], "id") == 0) {
-					id = stoull(values[index]);
-				} else if(strcmp(names[index], "value") == 0) {
-					value = stoi(values[index]);
-				} else if(strcmp(names[index], "grant") == 0) {
-					granted = stoi(values[index]);
-				} else if(strcmp(names[index], "flag_skip") == 0)
-					skipped = strcmp(values[index], "1") == 0;
-				else if(strcmp(names[index], "flag_negate") == 0)
-					negated = strcmp(values[index], "1") == 0;
-				else if(strcmp(names[index], "serverId") == 0)
-					serverId = stoll(values[index]);
-				else if(strcmp(names[index], "type") == 0)
-					type = static_cast<PermissionSqlType>(stoll(values[index]));
-			}
-		} catch(std::exception& ex) {
-			logError(0, "[SQL] Cant load permissions! Failed to parse value! Message: {}. Key: {}, Value: \"{}\"", ex.what(),names[index],values[index]);
-			return 0;
-		}
+        int index;
+        try {
+            for(index = 0; index < length; index++) {
+                if(strcmp(names[index], "permId") == 0) {
+                    key = permission::resolvePermissionData(values[index]);
+                    if(key->type == permission::unknown || key->type == permission::undefined) {
+                        debugMessage(0, "[SQL] Permission entry contains invalid permission type! Type: {}", values[index]);
+                        return 0;
+                    }
+                } else if(strcmp(names[index], "channelId") == 0) {
+                    channel = stoull(values[index]);
+                } else if(strcmp(names[index], "id") == 0) {
+                    id = stoull(values[index]);
+                } else if(strcmp(names[index], "value") == 0) {
+                    value = stoi(values[index]);
+                } else if(strcmp(names[index], "grant") == 0) {
+                    granted = stoi(values[index]);
+                } else if(strcmp(names[index], "flag_skip") == 0)
+                    skipped = strcmp(values[index], "1") == 0;
+                else if(strcmp(names[index], "flag_negate") == 0)
+                    negated = strcmp(values[index], "1") == 0;
+                else if(strcmp(names[index], "serverId") == 0)
+                    serverId = stoll(values[index]);
+                else if(strcmp(names[index], "type") == 0)
+                    type = static_cast<PermissionSqlType>(stoll(values[index]));
+            }
+        } catch(std::exception& ex) {
+            logError(0, "[SQL] Cant load permissions! Failed to parse value! Message: {}. Key: {}, Value: \"{}\"", ex.what(),names[index],values[index]);
+            return 0;
+        }
 
-		if(key == permission::PermissionTypeEntry::unknown) {
-			debugMessage(0, "[SQL] Permission entry misses permission type!");
-			return 0;
-		}
-		if(serverId == 0) return 0;
+        if(key == permission::PermissionTypeEntry::unknown) {
+            debugMessage(0, "[SQL] Permission entry misses permission type!");
+            return 0;
+        }
+        if(serverId == 0) return 0;
 
-		if(!arg->current_server || arg->current_server->sid != serverId) {
+        if(!arg->current_server || arg->current_server->sid != serverId) {
             arg->current_server = nullptr;
-			{
-				threads::MutexLock lock(this->startup_lock);
-				for(const auto& entry : this->startup_entries) {
-					if(entry->sid == serverId) {
-						arg->current_server = entry;
-						break;
-					}
-				}
-				if(!arg->current_server) {
-					arg->current_server = make_shared<StartupCacheEntry>();
-					arg->current_server->sid = serverId;
-					this->startup_entries.push_back(arg->current_server);
-				}
-			}
-		}
+            {
+                threads::MutexLock lock(this->startup_lock);
+                for(const auto& entry : this->startup_entries) {
+                    if(entry->sid == serverId) {
+                        arg->current_server = entry;
+                        break;
+                    }
+                }
+                if(!arg->current_server) {
+                    arg->current_server = make_shared<StartupCacheEntry>();
+                    arg->current_server->sid = serverId;
+                    this->startup_entries.push_back(arg->current_server);
+                }
+            }
+        }
 
-		auto entry = make_unique<StartupPermissionEntry>();
-		entry->permission = key;
-		entry->type = type;
-		entry->value = value;
-		entry->grant = granted;
-		entry->flag_negate = negated;
-		entry->flag_skip = skipped;
-		entry->id = id;
-		entry->channelId = channel;
-		arg->current_server->permissions.push_back(std::move(entry));
-		return 0;
+        auto entry = make_unique<StartupPermissionEntry>();
+        entry->permission = key;
+        entry->type = type;
+        entry->value = value;
+        entry->grant = granted;
+        entry->flag_negate = negated;
+        entry->flag_skip = skipped;
+        entry->id = id;
+        entry->channelId = channel;
+        arg->current_server->permissions.push_back(std::move(entry));
+        return 0;
     }, &arg);
 }
 
@@ -1191,41 +1191,41 @@ void DatabaseHelper::loadStartupPropertyCache() {
         uint64_t id = 0;
         for(int index = 0; index < length; index++) {
             try {
-	            if(strcmp(names[index], "key") == 0) key = values[index];
-	            else if(strcmp(names[index], "value") == 0) value = values[index] == nullptr ? "" : values[index];
-	            else if(strcmp(names[index], "type") == 0) type = (property::PropertyType) stoll(values[index]);
-	            else if(strcmp(names[index], "serverId") == 0) serverId = stoll(values[index]);
-	            else if(strcmp(names[index], "id") == 0) id = stoll(values[index]);
+                if(strcmp(names[index], "key") == 0) key = values[index];
+                else if(strcmp(names[index], "value") == 0) value = values[index] == nullptr ? "" : values[index];
+                else if(strcmp(names[index], "type") == 0) type = (property::PropertyType) stoll(values[index]);
+                else if(strcmp(names[index], "serverId") == 0) serverId = stoll(values[index]);
+                else if(strcmp(names[index], "id") == 0) id = stoll(values[index]);
             } catch(const std::exception& ex) {
-	            logError(0, "[SQL] Cant load property! Failed to parse value! Message: {}. Key: {}, Value: \"{}\"", ex.what(),names[index],values[index]);
-	            return 0;
+                logError(0, "[SQL] Cant load property! Failed to parse value! Message: {}. Key: {}, Value: \"{}\"", ex.what(),names[index],values[index]);
+                return 0;
             }
         }
 
         auto info = property::impl::info_key(type, key);
         if(info == property::PropertyDescription::unknown) {
-        	logError(serverId, "Invalid property ({} | {})", key, type);
-        	return 0;
+            logError(serverId, "Invalid property ({} | {})", key, type);
+            return 0;
         }
-		if(serverId == 0) return 0;
+        if(serverId == 0) return 0;
 
-		if(!arg->current_server || arg->current_server->sid != serverId) {
+        if(!arg->current_server || arg->current_server->sid != serverId) {
             arg->current_server = nullptr;
-			{
-				threads::MutexLock lock(this->startup_lock);
-				for(const auto& entry : this->startup_entries) {
-					if(entry->sid == serverId) {
-						arg->current_server = entry;
-						break;
-					}
-				}
-				if(!arg->current_server) {
-					arg->current_server = make_shared<StartupCacheEntry>();
-					arg->current_server->sid = serverId;
-					this->startup_entries.push_back(arg->current_server);
-				}
-			}
-		}
+            {
+                threads::MutexLock lock(this->startup_lock);
+                for(const auto& entry : this->startup_entries) {
+                    if(entry->sid == serverId) {
+                        arg->current_server = entry;
+                        break;
+                    }
+                }
+                if(!arg->current_server) {
+                    arg->current_server = make_shared<StartupCacheEntry>();
+                    arg->current_server->sid = serverId;
+                    this->startup_entries.push_back(arg->current_server);
+                }
+            }
+        }
 
         auto entry = make_unique<StartupPropertyEntry>();
         entry->info = info;
@@ -1238,50 +1238,50 @@ void DatabaseHelper::loadStartupPropertyCache() {
 }
 
 bool DatabaseHelper::deleteGroupPermissions(const std::shared_ptr<ts::server::TSServer> &server, ts::GroupId group_id) {
-	auto command = sql::command(this->sql, "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
-	                            variable{":serverId", server ? server->getServerId() : 0},
-	                            variable{":type", permission::SQL_PERM_GROUP},
-	                            variable{":id", group_id}).execute();
-	LOG_SQL_CMD(command);
-	return !!command;
+    auto command = sql::command(this->sql, "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
+                                variable{":serverId", server ? server->getServerId() : 0},
+                                variable{":type", permission::SQL_PERM_GROUP},
+                                variable{":id", group_id}).execute();
+    LOG_SQL_CMD(command);
+    return !!command;
 }
 
 bool DatabaseHelper::deleteChannelPermissions(const std::shared_ptr<ts::server::TSServer> &server, ts::ChannelId channel_id) {
-	auto command = sql::command(sql, "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `channelId` = :chid",
-	                            variable{":serverId", server ? server->getServerId() : 0},
-	                            variable{":chid", channel_id}).execute();
-	LOG_SQL_CMD(command);
-	return !!command;
+    auto command = sql::command(sql, "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `channelId` = :chid",
+                                variable{":serverId", server ? server->getServerId() : 0},
+                                variable{":chid", channel_id}).execute();
+    LOG_SQL_CMD(command);
+    return !!command;
 }
 
 std::deque<std::unique_ptr<FastPropertyEntry>> DatabaseHelper::query_properties(ts::ServerId server_id, ts::property::PropertyType type, uint64_t id) {
-	deque<unique_ptr<FastPropertyEntry>> result;
+    deque<unique_ptr<FastPropertyEntry>> result;
 
-	auto command = sql::command(this->sql, "SELECT `key`, `value`, `type` FROM properties WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id", variable{":serverId", server_id}, variable{":type", type}, variable{":id", id});
-	LOG_SQL_CMD(load_properties(server_id, result, command));
+    auto command = sql::command(this->sql, "SELECT `key`, `value`, `type` FROM properties WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id", variable{":serverId", server_id}, variable{":type", type}, variable{":id", id});
+    LOG_SQL_CMD(load_properties(server_id, result, command));
 
-	return result;
+    return result;
 }
 
 bool DatabaseHelper::deletePlaylist(const std::shared_ptr<ts::server::TSServer> &server, ts::PlaylistId playlist_id) {
-	auto server_id = server ? server->getServerId() : (ServerId) 0;
+    auto server_id = server ? server->getServerId() : (ServerId) 0;
 
-	sql::command(this->sql, "DELETE FROM `playlists` WHERE `serverId` = :server_id AND `playlist_id` = :playlist_id",
-	             variable{":server_id", server_id},
-	             variable{":playlist_id", playlist_id}
-	).executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "failed to delete playlist " + to_string(playlist_id) + " from table `playlists`"});
+    sql::command(this->sql, "DELETE FROM `playlists` WHERE `serverId` = :server_id AND `playlist_id` = :playlist_id",
+                 variable{":server_id", server_id},
+                 variable{":playlist_id", playlist_id}
+    ).executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "failed to delete playlist " + to_string(playlist_id) + " from table `playlists`"});
 
-	sql::command(this->sql, "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
-	               variable{":serverId", server ? server->getServerId() : 0},
-	               variable{":type", permission::SQL_PERM_PLAYLIST},
-	               variable{":id", playlist_id}
-	).executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "failed to delete playlist permissions for playlist " + to_string(playlist_id)});
+    sql::command(this->sql, "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
+                   variable{":serverId", server ? server->getServerId() : 0},
+                   variable{":type", permission::SQL_PERM_PLAYLIST},
+                   variable{":id", playlist_id}
+    ).executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "failed to delete playlist permissions for playlist " + to_string(playlist_id)});
 
-	sql::command(this->sql, "DELETE FROM `properties` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
-	             variable{":serverId", server ? server->getServerId() : 0},
-	             variable{":type", property::PROP_TYPE_PLAYLIST},
-	             variable{":id", playlist_id}
-	).executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "failed to delete playlist properties for playlist " + to_string(playlist_id)});
+    sql::command(this->sql, "DELETE FROM `properties` WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id",
+                 variable{":serverId", server ? server->getServerId() : 0},
+                 variable{":type", property::PROP_TYPE_PLAYLIST},
+                 variable{":id", playlist_id}
+    ).executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "failed to delete playlist properties for playlist " + to_string(playlist_id)});
 
-	return true;
+    return true;
 }

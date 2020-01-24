@@ -23,9 +23,9 @@ std::shared_ptr<IOServerHandler> VoiceIOManager::enableIo(server::TSServer *serv
     this->adjustExecutors(this->servers.size() + 1);
 
     std::vector<shared_ptr<IOEventLoop>> use_list;
-	use_list.reserve(config::threads::voice::events_per_server);
+    use_list.reserve(config::threads::voice::events_per_server);
 
-	lock_guard<mutex> executor_lock(this->executorLock);
+    lock_guard<mutex> executor_lock(this->executorLock);
     for(size_t i = 0; i < config::threads::voice::events_per_server; i++){
         auto loop = this->less_used_io_loop(use_list);
         if(!loop) break; //No more loops open
@@ -38,7 +38,7 @@ std::shared_ptr<IOServerHandler> VoiceIOManager::enableIo(server::TSServer *serv
         threads::MutexLock l(this->serverLock);
         this->servers.push_back(server_io);
     }
-	this->ioExecutorNotify.notify_all();
+    this->ioExecutorNotify.notify_all();
 
     return server_io;
 }
@@ -48,10 +48,10 @@ void VoiceIOManager::disableIo(server::TSServer* server) {
     {
         threads::MutexLock l(this->serverLock);
         for(const auto& sio : this->servers) {
-	        if(sio->server == server) {
-		        server_io = sio;
-		        break;
-	        }
+            if(sio->server == server) {
+                server_io = sio;
+                break;
+            }
         }
         if(!server_io) return;
         this->servers.erase(std::find(this->servers.begin(), this->servers.end(), server_io),this->servers.end());
@@ -62,18 +62,18 @@ void VoiceIOManager::disableIo(server::TSServer* server) {
         entry->despawn();
     }
 
-	server_io->event_loop_events.clear();
+    server_io->event_loop_events.clear();
     this->adjustExecutors(this->servers.size());
 }
 
 void VoiceIOManager::shutdownGlobally() {
     /* Unregister all servers */
-	{
+    {
         lock_guard server_lock(this->serverLock);
         for(const auto& server : this->servers)
             for(const auto& loop : server->event_loop_events){
-	            loop->disable();
-	            loop->despawn();
+                loop->disable();
+                loop->despawn();
             }
     }
 
@@ -88,7 +88,7 @@ void VoiceIOManager::shutdownGlobally() {
     }
 
     /* keep a ref to all event loops so they dont despawn in their event thread */
-	unique_lock executor_lock{this->executorLock};
+    unique_lock executor_lock{this->executorLock};
     auto event_loops = this->event_loops;
     auto wait_end = system_clock::now() + chrono::seconds{5};
 
@@ -99,15 +99,15 @@ void VoiceIOManager::shutdownGlobally() {
         auto status = this->ioExecutorNotify.wait_until(executor_lock, wait_end);
         if(status == std::cv_status::timeout) {
             logCritical(LOG_GENERAL,
-            		"Failed to shutdown all event loops successfully. After timeout {} loops are left.",
-            		this->event_loops.size()
+                    "Failed to shutdown all event loops successfully. After timeout {} loops are left.",
+                    this->event_loops.size()
             );
             break;
         }
     }
 
     /* now delete all loops */
-	event_loops.clear();
+    event_loops.clear();
 }
 
 //TODO also reduce thread pool!
@@ -125,8 +125,8 @@ void VoiceIOManager::adjustExecutors(size_t size) {
 }
 
 IOEventLoop::~IOEventLoop() {
-	assert(this_thread::get_id() != this->executor.get_id());
-	assert(!this->executor.joinable());
+    assert(this_thread::get_id() != this->executor.get_id());
+    assert(!this->executor.joinable());
 }
 
 /**
@@ -226,20 +226,20 @@ int IOServerHandler::resolve_file_descriptor(const std::shared_ptr<ts::server::V
 }
 
 void IOServerHandler::invoke_write(const std::shared_ptr<ts::server::VoiceClient> &client) {
-	if(this->event_loop_events.empty())
-		return; /* TODO any kind of error or warning? */
+    if(this->event_loop_events.empty())
+        return; /* TODO any kind of error or warning? */
 
     auto socket = client->socket;
-	auto event_loop = this->event_loop_events[this->event_loop_index++ % this->event_loop_events.size()];
-	if(socket < 0 || socket > event_loop->events.size())
-		return; /* TODO any kind of error or warning? */
+    auto event_loop = this->event_loop_events[this->event_loop_index++ % this->event_loop_events.size()];
+    if(socket < 0 || socket > event_loop->events.size())
+        return; /* TODO any kind of error or warning? */
 
-	auto event = event_loop->events[socket];
-	if(!event->event_write)
-		return; /* TODO any kind of error or warning? */
+    auto event = event_loop->events[socket];
+    if(!event->event_write)
+        return; /* TODO any kind of error or warning? */
 
     event->push_voice_write_queue(client);
-	event_add(event->event_write, nullptr);
+    event_add(event->event_write, nullptr);
 }
 
 void IOServerHandler::send_datagram(ts::io::datagram_packet_t datagram, int socket) {
@@ -255,31 +255,31 @@ void IOServerHandler::send_datagram(ts::io::datagram_packet_t datagram, int sock
         return; /* TODO any kind of error or warning? */
 
     if(datagram)
-	    event->push_dg_write_queue(datagram);
+        event->push_dg_write_queue(datagram);
 
-	event_add(event->event_write, nullptr);
+    event_add(event->event_write, nullptr);
 }
 
 void IOEventLoopEvents::spawn() {
-	for(const auto& binding : this->owner->server->getVoiceServer()->activeBindings()) {
+    for(const auto& binding : this->owner->server->getVoiceServer()->activeBindings()) {
         auto entry = make_shared<IOEventLoopEntry>();
         entry->file_descriptor = binding->file_descriptor;
         entry->handle = this;
-		entry->server = this->owner->server;
+        entry->server = this->owner->server;
         entry->family = binding->address.ss_family;
-		entry->voice_server = &*this->owner->server->getVoiceServer();
+        entry->voice_server = &*this->owner->server->getVoiceServer();
 
         entry->event_read = event_new(this->event_loop->base, binding->file_descriptor, EV_READ | EV_PERSIST, VoiceServer::handleMessageRead, &*entry);
         entry->event_write = event_new(this->event_loop->base, binding->file_descriptor, EV_WRITE, VoiceServer::handleMessageWrite, &*entry);
         this->events.push_back(entry);
 
-		entry->socket_id = (int) this->events.size() - 1;
+        entry->socket_id = (int) this->events.size() - 1;
 
         {
             lock_guard lock(event_loop->events_lock);
             this->event_loop->assigned_events.push_back(entry);
         }
-	}
+    }
 }
 
 void IOEventLoopEvents::despawn() {
@@ -297,14 +297,14 @@ void IOEventLoopEvents::despawn() {
 }
 
 void VoiceIOManager::dispatchBase(shared_ptr<IOEventLoop> self) {
-	debugMessage(LOG_INSTANCE, "Dispatching io base {}", (void*) self->base);
+    debugMessage(LOG_INSTANCE, "Dispatching io base {}", (void*) self->base);
     while(true) {
-    	if(event_base_got_exit(self->base) || self->shutdown)
-    		break;
+        if(event_base_got_exit(self->base) || self->shutdown)
+            break;
 
         event_base_loop(self->base, 0);
         {
-        	/* wait until reschedule */
+            /* wait until reschedule */
             unique_lock<mutex> execute_lock(this->executorLock);
             if(event_base_get_num_events(self->base, EVENT_BASE_COUNT_ACTIVE | EVENT_BASE_COUNT_ADDED | EVENT_BASE_COUNT_VIRTUAL) == 0)
                 this->ioExecutorNotify.wait(execute_lock);
@@ -316,9 +316,9 @@ void VoiceIOManager::dispatchBase(shared_ptr<IOEventLoop> self) {
         lock_guard executor_lock(this->executorLock);
         auto found = std::find(this->event_loops.begin(), this->event_loops.end(), self);
         if(found != this->event_loops.end()) {
-	        this->event_loops.erase(found);
+            this->event_loops.erase(found);
         } else {
-	        logCritical(LOG_INSTANCE, "Could not find executor in executor registry ({})!", (void*) self->base);
+            logCritical(LOG_INSTANCE, "Could not find executor in executor registry ({})!", (void*) self->base);
         }
 
         if(!self->assigned_events.empty()) {
@@ -339,7 +339,7 @@ DatagramPacket* DatagramPacket::create(const sockaddr_storage &address, const pk
     new (&instance->self_buffer) pipes::buffer;
 
     instance->next_packet = nullptr;
-	instance->self_buffer = membuf;
+    instance->self_buffer = membuf;
     memcpy(&instance->address, &address, sizeof(address));
     if(address.ss_family == AF_INET6) {
         memcpy(&instance->address_info, &address_info, sizeof(in6_pktinfo));
@@ -355,5 +355,5 @@ DatagramPacket* DatagramPacket::create(const sockaddr_storage &address, const pk
 }
 
 void DatagramPacket::destory(ts::io::datagram_packet_t packet) {
-	packet->self_buffer.~buffer();
+    packet->self_buffer.~buffer();
 }

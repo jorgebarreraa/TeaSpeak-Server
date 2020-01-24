@@ -28,7 +28,7 @@ LicenseHelper::~LicenseHelper() {
             lock.unlock();
 
             request->abortRequest();
-	        request->callback_update_certificate = nullptr;
+            request->callback_update_certificate = nullptr;
         }
     }
 }
@@ -50,7 +50,7 @@ void LicenseHelper::tick() {
         if(this->request.current) {
             auto promise = this->request.current->requestInfo();
             if(promise.state() != threads::FutureState::WORKING){
-            	auto exception = this->request.current->exception();
+                auto exception = this->request.current->exception();
                 if(promise.state() == threads::FutureState::FAILED) {
                     this->handle_request_failed(verbose, exception ? exception->what() : strobf("unknown").c_str());
                     this->request.current = nullptr; /* connection should be already closed */
@@ -166,7 +166,7 @@ void LicenseHelper::do_request(bool verbose) {
         auto license_data = serverInstance->generateLicenseData();
         auto request = make_shared<license::LicenceRequest>(license_data, server_addr);
         request->verbose = false;
-	    request->callback_update_certificate = [&](const auto& update) { this->callback_certificate_update(update); };
+        request->callback_update_certificate = [&](const auto& update) { this->callback_certificate_update(update); };
         {
             lock_guard lock(this->request.current_lock);
             this->request.current = request;
@@ -200,5 +200,5 @@ void LicenseHelper::handle_request_failed(bool verbose, const std::string& error
 }
 
 void LicenseHelper::callback_certificate_update(const license::WebCertificate &certificate) {
-	serverInstance->setWebCertRoot(certificate.key, certificate.certificate, certificate.revision);
+    serverInstance->setWebCertRoot(certificate.key, certificate.certificate, certificate.revision);
 }

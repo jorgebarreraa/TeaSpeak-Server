@@ -51,14 +51,14 @@ namespace ts {
         };
 
         struct BanTrigger {
-        	ServerId server_id;
-        	BanId ban_id;
-	        std::chrono::system_clock::time_point timestamp;
+            ServerId server_id;
+            BanId ban_id;
+            std::chrono::system_clock::time_point timestamp;
 
-        	std::string unique_id;
-        	std::string hardware_id;
-        	std::string name;
-        	std::string ip;
+            std::string unique_id;
+            std::string hardware_id;
+            std::string name;
+            std::string ip;
         };
 
         class BanManager {
@@ -84,7 +84,7 @@ namespace ts {
 
                 void deleteAllBans(ServerId sid);
 
-		        BanId registerBan(ServerId, ClientDbId invoker, std::string reason, std::string uid, std::string ip, std::string nickName, std::string hwid, std::chrono::time_point<std::chrono::system_clock> until);
+                BanId registerBan(ServerId, ClientDbId invoker, std::string reason, std::string uid, std::string ip, std::string nickName, std::string hwid, std::chrono::time_point<std::chrono::system_clock> until);
                 void unban(ServerId, BanId);
                 void unban(std::shared_ptr<BanRecord>);
                 void updateBan(std::shared_ptr<BanRecord>);

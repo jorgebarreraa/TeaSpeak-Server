@@ -53,7 +53,7 @@ namespace ts {
                     return this->playlists_list;
                 }
                 std::shared_ptr<PlayablePlaylist> find_playlist(PlaylistId /* id */);
-		        std::deque<std::shared_ptr<PlayablePlaylist>> find_playlists_by_client(ClientDbId /* owner */);
+                std::deque<std::shared_ptr<PlayablePlaylist>> find_playlists_by_client(ClientDbId /* owner */);
                 std::shared_ptr<PlayablePlaylist> create_playlist(ClientDbId /* owner */, const std::string& /* owner name */);
                 bool delete_playlist(PlaylistId /* id */, std::string& /* error */);
 

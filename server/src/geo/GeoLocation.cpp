@@ -23,7 +23,7 @@ std::shared_ptr<void> RangedIPProviderBase::_resolveInfo(IpAddress_t address, bo
             if(entry.startAddress > beAddr)
                 continue;
             if(entry.endAddress >= entry.startAddress && enforce_range) {
-            	if(entry.endAddress < beAddr) continue;
+                if(entry.endAddress < beAddr) continue;
             }
             if(!closest || closest->startAddress < entry.startAddress)
                 closest = &entry;
@@ -37,9 +37,9 @@ std::shared_ptr<void> RangedIPProviderBase::_resolveInfo(IpAddress_t address, bo
 }
 
 void RangedIPProviderBase::_registerRange(const RangeEntryMapping<void>& entry) {
-	this->mapping[this->index(entry.startAddress)].push_back(entry);
-	if(entry.endAddress > 0 && this->index(entry.endAddress) != this->index(entry.startAddress))
-		this->mapping[this->index(entry.endAddress)].push_back(entry);
+    this->mapping[this->index(entry.startAddress)].push_back(entry);
+    if(entry.endAddress > 0 && this->index(entry.endAddress) != this->index(entry.startAddress))
+        this->mapping[this->index(entry.endAddress)].push_back(entry);
 }
 
 
@@ -64,32 +64,32 @@ bool geoloc::CVSFileBasedProviderBase::loadCVS(std::string &err) {
 }
 
 std::deque<std::string> CVSFileBasedProviderBase::parseCVSLine(const std::string& line, char sep) {
-	std::deque<std::string> result;
-	std::stringstream buffer;
+    std::deque<std::string> result;
+    std::stringstream buffer;
 
-	bool quoted = false;
-	for(const char c : line) {
-		if(quoted) {
-			if(c == '"') {
-				quoted = false;
-				continue;
-			}
-			buffer << c;
-			continue;
-		}
-		if(c == sep) {
-			result.push_back(buffer.str());
-			buffer = std::stringstream();
-			continue;
-		}
-		if(c == '"') {
-			quoted = true;
-			continue;
-		}
-		if(c == ' ' && buffer.str().empty()) continue;
+    bool quoted = false;
+    for(const char c : line) {
+        if(quoted) {
+            if(c == '"') {
+                quoted = false;
+                continue;
+            }
+            buffer << c;
+            continue;
+        }
+        if(c == sep) {
+            result.push_back(buffer.str());
+            buffer = std::stringstream();
+            continue;
+        }
+        if(c == '"') {
+            quoted = true;
+            continue;
+        }
+        if(c == ' ' && buffer.str().empty()) continue;
 
-		buffer << c;
-	}
-	result.push_back(buffer.str());
-	return result;
+        buffer << c;
+    }
+    result.push_back(buffer.str());
+    return result;
 }

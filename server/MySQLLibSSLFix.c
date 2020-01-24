@@ -19,15 +19,15 @@ const EVP_CIPHER *EVP_aes_192_cfb128(void){ return 0; }
 const EVP_CIPHER *EVP_aes_256_cfb128(void){ return 0; }
 
 int EVP_EncryptFinal(EVP_CIPHER_CTX *ctx, uint8_t *out, int *out_len) {
-	return EVP_EncryptFinal_ex(ctx, out, out_len);
+    return EVP_EncryptFinal_ex(ctx, out, out_len);
 }
 
 int EVP_DecryptFinal(EVP_CIPHER_CTX *ctx, unsigned char *out, int *out_len) {
-	return EVP_DecryptFinal_ex(ctx, out, out_len);
+    return EVP_DecryptFinal_ex(ctx, out, out_len);
 }
 
 int SSL_CTX_set_ciphersuites(SSL_CTX *ctx, const char *str) {
-	return 0;
+    return 0;
 }
 
 #define DTLSv1_get_timeout DTLSv1_get_timeout
@@ -100,7 +100,7 @@ int SSL_CTX_set_ciphersuites(SSL_CTX *ctx, const char *str) {
 #define SSL_total_renegotiations SSL_total_renegotiations
 
 long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg) {
-	return 0;
+    return 0;
 }
 
 #ifdef __cplusplus

@@ -18,7 +18,7 @@ namespace terminal {
         extern void handleCommand(std::string);
 
         extern bool handleCommandDummyCrash(TerminalCommand&);
-	    extern bool handleCommandDummyFdFlood(TerminalCommand&);
+        extern bool handleCommandDummyFdFlood(TerminalCommand&);
 
         extern bool handleCommandHelp(TerminalCommand&);
         extern bool handleCommandEnd(TerminalCommand&);
@@ -35,6 +35,6 @@ namespace terminal {
 
         extern bool handleCommandStatsReset(TerminalCommand&);
 
-	    extern bool handleCommandReload(TerminalCommand&);
+        extern bool handleCommandReload(TerminalCommand&);
     }
 }

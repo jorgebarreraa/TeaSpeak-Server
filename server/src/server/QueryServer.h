@@ -29,35 +29,35 @@ namespace ts {
             ClientUid uniqueId;
         };
 
-	    class QueryAccount {
-	    	public:
-				std::string username;
-		        std::string unique_id;
+        class QueryAccount {
+            public:
+                std::string username;
+                std::string unique_id;
 
-		        ServerId bound_server;
+                ServerId bound_server;
 
-			    QueryAccount() = default;
-			    virtual ~QueryAccount() = default;
+                QueryAccount() = default;
+                virtual ~QueryAccount() = default;
         };
 
-	    class PasswortedQueryAccount : public QueryAccount {
-		    public:
-				std::string password;
+        class PasswortedQueryAccount : public QueryAccount {
+            public:
+                std::string password;
 
-			    PasswortedQueryAccount() = default;
-			    virtual ~PasswortedQueryAccount() = default;
+                PasswortedQueryAccount() = default;
+                virtual ~PasswortedQueryAccount() = default;
         };
 
         class QueryServer {
                 friend class QueryClient;
             public:
-        		struct Binding {
-        			sockaddr_storage address{};
-        			int file_descriptor = 0;
-        			::event* event_accept = nullptr;
+                struct Binding {
+                    sockaddr_storage address{};
+                    int file_descriptor = 0;
+                    ::event* event_accept = nullptr;
 
-        			inline std::string as_string() { return net::to_string(address, true); }
-        		};
+                    inline std::string as_string() { return net::to_string(address, true); }
+                };
 
                 explicit QueryServer(sql::SqlManager*);
                 ~QueryServer();
@@ -71,36 +71,36 @@ namespace ts {
                 /*
                 std::string createQueryLogin(const std::string &name, ClientUid uid, std::string = "");
                 bool renameQueryLogin(ClientUid uid, const std::string &targetName);
-		        std::string resetQueryPassword(const  std::shared_ptr<QueryLoginCredentials>&, std::string = "");
+                std::string resetQueryPassword(const  std::shared_ptr<QueryLoginCredentials>&, std::string = "");
 
                 std::shared_ptr<QueryLoginCredentials> findQueryLoginByName(const std::string &name);
                 std::shared_ptr<QueryLoginCredentials> findQueryLoginByUid(const std::string &uid);
-				*/
+                */
 
-		        std::deque<std::shared_ptr<QueryAccount>> list_query_accounts(OptionalServerId /* server */);
-		        std::shared_ptr<QueryAccount> create_query_account(const std::string& /* name */, ServerId /* server */, const std::string& /* owner unique id */, const std::string& /* password */);
-		        std::shared_ptr<PasswortedQueryAccount> load_password(const std::shared_ptr<QueryAccount>& /* account */);
-		        bool delete_query_account(const std::shared_ptr<QueryAccount>& /* account */);
+                std::deque<std::shared_ptr<QueryAccount>> list_query_accounts(OptionalServerId /* server */);
+                std::shared_ptr<QueryAccount> create_query_account(const std::string& /* name */, ServerId /* server */, const std::string& /* owner unique id */, const std::string& /* password */);
+                std::shared_ptr<PasswortedQueryAccount> load_password(const std::shared_ptr<QueryAccount>& /* account */);
+                bool delete_query_account(const std::shared_ptr<QueryAccount>& /* account */);
 
-		        std::shared_ptr<QueryAccount> find_query_account_by_name(const std::string& /* name */);
-		        std::deque<std::shared_ptr<QueryAccount>> find_query_accounts_by_unique_id(const std::string &unique_id /* unique id */);
+                std::shared_ptr<QueryAccount> find_query_account_by_name(const std::string& /* name */);
+                std::deque<std::shared_ptr<QueryAccount>> find_query_accounts_by_unique_id(const std::string &unique_id /* unique id */);
 
-		        bool rename_query_account(const std::shared_ptr<QueryAccount>& /* account */, const std::string& /* new name */);
-		        bool change_query_password(const std::shared_ptr<QueryAccount>& /* account */, const std::string& /* new password */);
+                bool rename_query_account(const std::shared_ptr<QueryAccount>& /* account */, const std::string& /* new name */);
+                bool change_query_password(const std::shared_ptr<QueryAccount>& /* account */, const std::string& /* new password */);
 
-		        threads::ThreadPool* executePool() { return this->_executePool; }
+                threads::ThreadPool* executePool() { return this->_executePool; }
             private:
                 sql::SqlManager* sql;
 
                 bool active = false;
-		        std::deque<std::shared_ptr<Binding>> bindings;
+                std::deque<std::shared_ptr<Binding>> bindings;
                 std::vector<threads::Thread*> threads;
 
                 std::mutex server_reserve_fd_lock;
-		        int server_reserve_fd = -1; /* -1 = unset | 0 = in use | > 0 ready to use */
+                int server_reserve_fd = -1; /* -1 = unset | 0 = in use | > 0 ready to use */
 
                 std::unique_ptr<IpListManager> ip_whitelist;
-		        std::unique_ptr<IpListManager> ip_blacklist;
+                std::unique_ptr<IpListManager> ip_blacklist;
 
                 //IO stuff
                 event_base* eventLoop = nullptr;

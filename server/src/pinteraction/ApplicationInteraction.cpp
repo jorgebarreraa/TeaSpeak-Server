@@ -47,13 +47,13 @@ namespace interaction {
             info = (DefaultMemoryInfo*) SHARED_MEMORY_PTR;
 
             /* initialize the mutex */
-	        {
-		        pthread_mutexattr_t attr{};
-		        pthread_mutexattr_init(&attr);
-		        pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_NORMAL);
-		        pthread_mutexattr_setpshared(&attr, true);
-		        pthread_mutex_init(&info->memoryLock, &attr);
-	        }
+            {
+                pthread_mutexattr_t attr{};
+                pthread_mutexattr_init(&attr);
+                pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_NORMAL);
+                pthread_mutexattr_setpshared(&attr, true);
+                pthread_mutex_init(&info->memoryLock, &attr);
+            }
 
             pthread_mutex_lock(&info->memoryLock);
             memset(info->infoUsed, 0, sizeof(info->infoUsed) / sizeof(info->infoUsed[0]));
@@ -101,7 +101,7 @@ namespace interaction {
 
         if(info.shm_nattch == 0){
             shmctl(SHARED_MEMORY_ID, IPC_RMID, nullptr);
-	        logMessage(LOG_INSTANCE, "Deleting shared memory");
+            logMessage(LOG_INSTANCE, "Deleting shared memory");
         }
     }
 

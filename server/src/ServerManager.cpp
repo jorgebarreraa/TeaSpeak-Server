@@ -12,27 +12,27 @@ using namespace ts::server;
 
 ServerManager::ServerManager(InstanceHandler* handle) : handle(handle) {
     this->puzzles = new protocol::PuzzleManager();
-	this->handshakeTickers = new threads::Scheduler(1, "handshake ticker");
+    this->handshakeTickers = new threads::Scheduler(1, "handshake ticker");
     this->execute_loop = new event::EventExecutor("executor #");
-	//this->join_loop = new event::EventExecutor("joiner #");
+    //this->join_loop = new event::EventExecutor("joiner #");
     this->_ioManager = new io::VoiceIOManager();
 
-	this->handshakeTickers->schedule("ticker", [&](){ this->tickHandshakeClients(); }, seconds(1));
+    this->handshakeTickers->schedule("ticker", [&](){ this->tickHandshakeClients(); }, seconds(1));
 }
 
 ServerManager::~ServerManager() {
-	this->state = State::STOPPED;
+    this->state = State::STOPPED;
     {
         threads::MutexLock lock(this->instanceLock);
         this->instances.clear();
     }
 
-	{
-		this->acknowledge.condition.notify_all();
-		if(this->acknowledge.thread)
-			this->acknowledge.thread->join();
-		delete this->acknowledge.thread;
-	}
+    {
+        this->acknowledge.condition.notify_all();
+        if(this->acknowledge.thread)
+            this->acknowledge.thread->join();
+        delete this->acknowledge.thread;
+    }
 
     delete this->puzzles;
     this->puzzles = nullptr;
@@ -43,15 +43,15 @@ ServerManager::~ServerManager() {
     this->execute_loop = nullptr;
 
     if(this->join_loop)
-    	this->join_loop->shutdown();
+        this->join_loop->shutdown();
     delete this->join_loop;
     this->join_loop = nullptr;
 
     if(this->handshakeTickers) {
         this->handshakeTickers->shutdown();
     }
-	delete this->handshakeTickers;
-	this->handshakeTickers = nullptr;
+    delete this->handshakeTickers;
+    this->handshakeTickers = nullptr;
 
     if(this->_ioManager) this->_ioManager->shutdownGlobally();
     delete this->_ioManager;
@@ -89,33 +89,33 @@ bool ServerManager::initialize(bool autostart) {
         uint16_t port = 0;
 
         for(int index = 0; index < length; index++) {
-	        try {
-		        if(columns[index] == "serverId")
-			        id = static_cast<ServerId>(stoll(values[index]));
-		        else if(columns[index] == "host")
-			        host = values[index];
-		        else if(columns[index] == "port")
-			        port = static_cast<uint16_t>(stoul(values[index]));
-	        } catch(std::exception& ex) {
-	        	logError(LOG_INSTANCE, "Failed to parse virtual server from database. Failed to parse field {} with value {}: {}", columns[index], values[index], ex.what());
-	        	return 0;
-	        }
+            try {
+                if(columns[index] == "serverId")
+                    id = static_cast<ServerId>(stoll(values[index]));
+                else if(columns[index] == "host")
+                    host = values[index];
+                else if(columns[index] == "port")
+                    port = static_cast<uint16_t>(stoul(values[index]));
+            } catch(std::exception& ex) {
+                logError(LOG_INSTANCE, "Failed to parse virtual server from database. Failed to parse field {} with value {}: {}", columns[index], values[index], ex.what());
+                return 0;
+            }
         }
 
 
         if(id == 0) {
-        	logError(LOG_INSTANCE, "Failed to load virtual server from database. Server id is zero!");
-        	return 0;
+            logError(LOG_INSTANCE, "Failed to load virtual server from database. Server id is zero!");
+            return 0;
         }
 
         if(host.empty()) {
-		    logWarning(id, "The loaded host is empty. Using default one (from the config.yml)");
-		    host = config::binding::DefaultVoiceHost;
-	    }
+            logWarning(id, "The loaded host is empty. Using default one (from the config.yml)");
+            host = config::binding::DefaultVoiceHost;
+        }
 
         if(port == 0) {
-	        logError(LOG_INSTANCE, "Failed to load virtual server from database. Server port is zero!");
-	        return 0;
+            logError(LOG_INSTANCE, "Failed to load virtual server from database. Server port is zero!");
+            return 0;
         }
 
 
@@ -159,18 +159,18 @@ bool ServerManager::initialize(bool autostart) {
 
     {
         this->acknowledge.thread = new threads::Thread(THREAD_SAVE_OPERATIONS, [&] {
-        	system_clock::time_point next_execute = system_clock::now() + milliseconds(500);
+            system_clock::time_point next_execute = system_clock::now() + milliseconds(500);
             while(this->state == State::STARTED || this->state == State::STARTING) {
-            	unique_lock<mutex> lock(this->acknowledge.lock);
-				this->acknowledge.condition.wait_until(lock, next_execute, [&](){ return this->state != State::STARTED && this->state != State::STARTING; });
+                unique_lock<mutex> lock(this->acknowledge.lock);
+                this->acknowledge.condition.wait_until(lock, next_execute, [&](){ return this->state != State::STARTED && this->state != State::STARTING; });
 
-				auto now = system_clock::now();
-	            next_execute = now + milliseconds(500);
-	            for(const auto& server : this->serverInstances()) {
-	                auto vserver = server->getVoiceServer(); //Read this only once
-	            	if(vserver)
+                auto now = system_clock::now();
+                next_execute = now + milliseconds(500);
+                for(const auto& server : this->serverInstances()) {
+                    auto vserver = server->getVoiceServer(); //Read this only once
+                    if(vserver)
                         vserver->execute_resend(now, next_execute);
-	            }
+                }
             }
             return 0;
         });
@@ -205,9 +205,9 @@ uint16_t ServerManager::next_available_port() {
 
         auto vserver = instance->getVoiceServer();
         if(instance->running() && vserver) {
-	        for(const auto& binding : vserver->activeBindings()) {
-		        unallowed_ports.push_back(binding->address_port());
-	        }
+            for(const auto& binding : vserver->activeBindings()) {
+                unallowed_ports.push_back(binding->address_port());
+            }
         }
     }
 
@@ -323,9 +323,9 @@ shared_ptr<TSServer> ServerManager::createServer(std::string hosts, uint16_t por
 
     auto server = make_shared<TSServer>(serverId, this->handle->getSql());
     server->self = server;
-	if(!server->initialize(true)) {
-		//FIXME error handling
-	}
+    if(!server->initialize(true)) {
+        //FIXME error handling
+    }
     server->properties()[property::VIRTUALSERVER_HOST] = hosts;
     server->properties()[property::VIRTUALSERVER_PORT] = port;
 
@@ -340,16 +340,16 @@ shared_ptr<TSServer> ServerManager::createServer(std::string hosts, uint16_t por
 bool ServerManager::deleteServer(shared_ptr<TSServer> server) {
     {
         threads::MutexLock l(this->instanceLock);
-	    bool found = false;
-	    for(const auto& s : this->instances)
-		    if(s == server) {
-			    found = true;
-			    break;
-		    }
-	    if(!found) return false;
-	    this->instances.erase(std::remove_if(this->instances.begin(), this->instances.end(), [&](const shared_ptr<TSServer>& s) {
-		    return s == server;
-	    }), this->instances.end());
+        bool found = false;
+        for(const auto& s : this->instances)
+            if(s == server) {
+                found = true;
+                break;
+            }
+        if(!found) return false;
+        this->instances.erase(std::remove_if(this->instances.begin(), this->instances.end(), [&](const shared_ptr<TSServer>& s) {
+            return s == server;
+        }), this->instances.end());
     }
     this->adjust_executor_threads();
 
@@ -365,10 +365,10 @@ bool ServerManager::deleteServer(shared_ptr<TSServer> server) {
             }
         }
     }
-	{
-		threads::MutexLock locK(server->stateLock);
-		server->state = ServerState::DELETING;
-	}
+    {
+        threads::MutexLock locK(server->stateLock);
+        server->state = ServerState::DELETING;
+    }
 
     this->handle->properties()[property::SERVERINSTANCE_SPOKEN_TIME_DELETED] += server->properties()[property::VIRTUALSERVER_SPOKEN_TIME].as<uint64_t>();
     sql::command(this->handle->getSql(), "DELETE FROM `tokens` WHERE `serverId` = :sid", variable{":sid", server->getServerId()}).executeLater().waitAndGetLater(LOG_SQL_CMD, {1, "future failed"});
@@ -419,9 +419,9 @@ void ServerManager::shutdownAll(const std::string& msg) {
 }
 
 void ServerManager::tickHandshakeClients() {
-	for(const auto& server : this->serverInstances()) {
+    for(const auto& server : this->serverInstances()) {
         auto vserver = server->getVoiceServer();
         if(vserver)
             vserver->tickHandshakingClients();
-	}
+    }
 }

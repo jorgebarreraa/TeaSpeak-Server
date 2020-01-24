@@ -74,12 +74,12 @@ namespace ts {
                                                                     std::shared_ptr<TSServer> server = nullptr,
                                                                     bool server_defined = false);
 
-		        virtual permission::v2::PermissionFlaggedValue permissionValueFlagged(
-		        		                                            permission::PermissionType,
-		                                                            const std::shared_ptr<BasicChannel>& channel = nullptr,
-				                                                    std::shared_ptr<CalculateCache> cache = nullptr,
-		                                                            std::shared_ptr<TSServer> server = nullptr,
-		                                                            bool server_defined = false
+                virtual permission::v2::PermissionFlaggedValue permissionValueFlagged(
+                                                                    permission::PermissionType,
+                                                                    const std::shared_ptr<BasicChannel>& channel = nullptr,
+                                                                    std::shared_ptr<CalculateCache> cache = nullptr,
+                                                                    std::shared_ptr<TSServer> server = nullptr,
+                                                                    bool server_defined = false
                 );
 
                 virtual bool permissionGranted(permission::PermissionTestType test,
@@ -88,8 +88,8 @@ namespace ts {
                                                const std::shared_ptr<BasicChannel>& channel = nullptr,
                                                bool required = true,
                                                std::shared_ptr<CalculateCache> cache = nullptr,
-			                                   std::shared_ptr<TSServer> server = nullptr,
-			                                   bool server_defined = false);
+                                               std::shared_ptr<TSServer> server = nullptr,
+                                               bool server_defined = false);
 
                 inline permission::PermissionValue getPermissionGrantValue(permission::PermissionType type, const std::shared_ptr<BasicChannel>& targetChannel = nullptr) {
                     return this->getPermissionGrantValue(permission::PERMTEST_ORDERED, type, targetChannel);
@@ -104,22 +104,22 @@ namespace ts {
                     return DataClient::permission_granted({value, value != permNotGranted}, required, enforce_required);
                 }
 
-		        static inline bool permission_granted(ts::permission::v2::PermissionFlaggedValue value, ts::permission::PermissionValue required, bool enforce_required = true) {
-			        if(required == permNotGranted || required == 0) {
-				        if(enforce_required)
-					        return value.value == -1 || value.value > 0;
-				        else
-					        return true;
-			        } else if(!value.has_value) {
-				        return false;
-			        } else {
-				        if(value.value == -1)
-					        return true;
-				        else if(value.value >= required)
-					        return true;
-			        }
-			        return false;
-		        }
+                static inline bool permission_granted(ts::permission::v2::PermissionFlaggedValue value, ts::permission::PermissionValue required, bool enforce_required = true) {
+                    if(required == permNotGranted || required == 0) {
+                        if(enforce_required)
+                            return value.value == -1 || value.value > 0;
+                        else
+                            return true;
+                    } else if(!value.has_value) {
+                        return false;
+                    } else {
+                        if(value.value == -1)
+                            return true;
+                        else if(value.value >= required)
+                            return true;
+                    }
+                    return false;
+                }
 
                 virtual std::vector<std::shared_ptr<GroupAssignment>> assignedServerGroups();
                 virtual std::shared_ptr<GroupAssignment> assignedChannelGroup(const std::shared_ptr<BasicChannel> &);

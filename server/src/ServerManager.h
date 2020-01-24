@@ -61,7 +61,7 @@ namespace ts {
 
                 protocol::PuzzleManager* rsaPuzzles() { return this->puzzles; }
 
-		        event::EventExecutor* get_join_loop() { return this->join_loop; }
+                event::EventExecutor* get_join_loop() { return this->join_loop; }
                 event::EventExecutor* get_executor_loop() { return this->execute_loop; }
 
                 inline void adjust_executor_threads() {
@@ -85,8 +85,8 @@ namespace ts {
                 protocol::PuzzleManager* puzzles = nullptr;
 
                 event::EventExecutor* execute_loop = nullptr;
-		        event::EventExecutor* join_loop = nullptr;
-		        threads::Scheduler* handshakeTickers = nullptr;
+                event::EventExecutor* join_loop = nullptr;
+                threads::Scheduler* handshakeTickers = nullptr;
                 io::VoiceIOManager* _ioManager = nullptr;
 
                 struct {
