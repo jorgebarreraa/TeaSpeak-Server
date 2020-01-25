@@ -7,13 +7,14 @@
 # "libjemalloc.so.2"
 # "libsqlite3.so.0"
 # "libTeaMusic.so"
+# "libnice.so.10"
+# "libpcre.so.3" (only for web)
 
 [[ -z "${build_os_type}" ]] && { echo "missing build os type"; exit 1; }
 [[ -z "${build_os_arch}" ]] && { echo "missing build os arch"; exit 1; }
 build_path="out/${build_os_type}_${build_os_arch}/"
 
 function query_system_link() {
-    echo "Query for $1"
     data=$(ldd ../../../environment/TeaSpeakServer | grep "$1")
     # shellcheck disable=SC2206
     data=($data)
@@ -34,7 +35,6 @@ cd libs || { echo "failed to enter lib directory"; exit 1; }
 
 # Creating symbolic links
 library_base=$(realpath ../../../../../libraries)
-echo "$library_base"
 
 # Setting up ssl
 library_path=$(realpath "${library_base}/boringssl/${build_path}/ssl/libssl.so")
@@ -60,9 +60,17 @@ ln -s "${library_path}" . || { echo "failed to link libjemalloc.so.2"; exit 1; }
 library_path=$(realpath "../../../../MusicBot/libs/libTeaMusic.so")
 ln -s "$library_path" . || { echo "failed to link libTeaMusic.so"; exit 1; }
 
-# Setting up libnice
-library_path=$(realpath "${library_base}/libnice/${build_os_type}_${build_os_arch}/lib/libnice.so.10")
-ln -s "$library_path" . || { echo "failed to link libnice.so.10"; exit 1; }
+if ldd "../../../environment/TeaSpeakServer" | grep -q "libnice.so.10"; then
+    echo "Adding web libraries"
+
+    # Setting up libnice
+    library_path=$(realpath "${library_base}/libnice/${build_os_type}_${build_os_arch}/lib/libnice.so.10")
+    ln -s "$library_path" . || { echo "failed to link libnice.so.10"; exit 1; }
+
+    # Setting up libpcre
+    query_system_link "libpcre.so.3"
+    ln -s "${library_path}" . || { echo "failed to link libpcre.so.3"; exit 1; }
+fi
 
 # Validate setup
 broken_links=$(find . -type l ! -exec test -e {} \; -print)
