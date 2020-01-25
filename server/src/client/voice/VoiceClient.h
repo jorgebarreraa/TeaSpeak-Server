@@ -85,7 +85,7 @@ namespace ts {
                 void send_voice_whisper_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;
 
             protected:
-                virtual CommandResult handleCommand(Command &command) override;
+                virtual command_result handleCommand(Command &command) override;
 
                 //Some helper method
                 void sendPingRequest();
@@ -106,10 +106,10 @@ namespace ts {
                 bool final_disconnected = false;
 
                 //General TS3 manager commands
-                CommandResult handleCommandClientInitIv(Command&);
-                CommandResult handleCommandClientEk(const std::unique_ptr<protocol::ClientPacket>&, Command&);
-                CommandResult handleCommandClientInit(Command&) override;
-                CommandResult handleCommandClientDisconnect(Command&);
+                command_result handleCommandClientInitIv(Command&);
+                command_result handleCommandClientEk(const std::unique_ptr<protocol::ClientPacket>&, Command&);
+                command_result handleCommandClientInit(Command&) override;
+                command_result handleCommandClientDisconnect(Command&);
 
                 //Locked by finalDisconnect, disconnect and close connection
                 std::shared_ptr<threads::Thread> flushing_thread;

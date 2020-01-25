@@ -59,7 +59,7 @@ namespace ts {
                 void updateChannelClientProperties(bool channel_lock, bool notify) override;
 
             protected:
-                CommandResult handleCommand(Command &command) override;
+                command_result handleCommand(Command &command) override;
 
             public:
                 void handlePacketVoice(const pipes::buffer_view&, bool head, bool fragmented);
@@ -68,9 +68,9 @@ namespace ts {
                 void processJoin();
                 void processLeave();
 
-                virtual CommandResult handleCommandHandshakeBegin(Command&);
-                virtual CommandResult handleCommandHandshakeIdentityProof(Command &);
-                virtual CommandResult handleCommandClientInit(Command&);
+                virtual command_result handleCommandHandshakeBegin(Command&);
+                virtual command_result handleCommandHandshakeIdentityProof(Command &);
+                virtual command_result handleCommandClientInit(Command&);
 
                 void triggerVoiceEnd();
                 inline void updateSpeak(bool onlyUpdate, const std::chrono::system_clock::time_point &time);

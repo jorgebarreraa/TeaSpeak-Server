@@ -16,10 +16,10 @@ using namespace ts::protocol;
 using namespace ts;
 
 
-CommandResult VoiceClient::handleCommand(ts::Command &command) {
+command_result VoiceClient::handleCommand(ts::Command &command) {
     threads::MutexLock l2(this->command_lock);
-    if(this->state == ConnectionState::DISCONNECTED) return CommandResult::NotImplemented;
-    if(!this->voice_server) return CommandResult::NotImplemented;
+    if(this->state == ConnectionState::DISCONNECTED) return command_result{error::client_not_logged_in};
+    if(!this->voice_server) return command_result{error::server_unbound};
 
     if(this->state == ConnectionState::INIT_HIGH && this->handshake.state == HandshakeState::SUCCEEDED) {
         if(command.command() == "clientinit")
@@ -55,7 +55,7 @@ inline bool calculate_security_level(int& result, ecc_key* pubKey, size_t offset
     return true;
 }
 
-CommandResult VoiceClient::handleCommandClientInit(Command &cmd) {
+command_result VoiceClient::handleCommandClientInit(Command &cmd) {
     this->crypto.client_init = true;
     this->connection->acknowledge_handler.reset();
 
@@ -63,22 +63,22 @@ CommandResult VoiceClient::handleCommandClientInit(Command &cmd) {
         int securityLevel;
         if(!calculate_security_level(securityLevel, this->crypto.remote_key.get(), cmd["client_key_offset"])) {
             logError(this->getServerId(), "[{}] Failed to calculate security level. Error code: {}", CLIENT_STR_LOG_PREFIX, securityLevel);
-            return {ErrorType::VSError};
+            return command_result{error::vs_critical};
         }
         if(securityLevel < 8)
-            return {findError("channel_invalid_security_hash"), "cant calculate security level"};
+            return command_result{error::client_could_not_validate_identity};
 
         auto requiredLevel = this->getServer()->properties()[property::VIRTUALSERVER_NEEDED_IDENTITY_SECURITY_LEVEL].as<uint8_t>();
-        if(securityLevel < requiredLevel) return {findError("client_could_not_validate_identity"), to_string(requiredLevel)};
+        if(securityLevel < requiredLevel) return command_result{error::client_could_not_validate_identity, to_string(requiredLevel)};
     }
 
     this->lastPingResponse = std::chrono::system_clock::now();
     return SpeakingClient::handleCommandClientInit(cmd);
 }
 
-CommandResult VoiceClient::handleCommandClientDisconnect(Command& cmd) {
+command_result VoiceClient::handleCommandClientDisconnect(Command& cmd) {
     auto reason = cmd["reasonmsg"].size() > 0 ? cmd["reasonmsg"].as<string>() : "";
     this->disconnect(VREASON_SERVER_LEFT, reason, nullptr, true);
     logMessage(this->getServerId(), "{} Got remote disconnect with the reason '{}'", CLIENT_STR_LOG_PREFIX, reason);
-    return CommandResult::Success;
+    return command_result{error::ok};
 }

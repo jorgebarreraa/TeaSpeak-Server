@@ -7,22 +7,19 @@
 #include "../channel/ClientChannelView.h"
 #include "DataClient.h"
 
-#define CLIENT_LOG_PREFIX_(this) "[" << this->getLoggingPeerIp() << ":" << this->getPeerPort() << "/" << this->getDisplayName() << "]"
-#define CLIENT_LOG_PREFIX CLIENT_LOG_PREFIX_(this)
-
 #define CLIENT_STR_LOG_PREFIX_(this) (std::string("[") + this->getLoggingPeerIp() + ":" + std::to_string(this->getPeerPort()) + "/" + this->getDisplayName() + " | " + std::to_string(this->getClientId()) + "]")
 #define CLIENT_STR_LOG_PREFIX CLIENT_STR_LOG_PREFIX_(this)
 
 #define CMD_REQ_SERVER   \
-if(!this->server) return {findError("server_invalid_id"), "invalid bound server"}
+if(!this->server) return command_result{error::server_invalid_id};
 
 /* TODO: Play lock the server here with read? So the client dosn't get kicked within that moment */
 #define CMD_REF_SERVER(variable_name)   \
 std::shared_ptr<TSServer> variable_name = this->getServer(); \
-if(!variable_name) return {findError("server_invalid_id"), "invalid bound server"}
+if(!variable_name) return command_result{error::server_invalid_id};
 
 #define CMD_REQ_CHANNEL  \
-if(!this->currentChannel) return {findError("channel_invalid_id"), "invalid bound channel"}
+if(!this->currentChannel) return command_result{error::channel_invalid_id};
 
 #define CMD_RESET_IDLE \
 do { \
@@ -30,22 +27,22 @@ do { \
 } while(false)
 
 #define CMD_REQ_PARM(parm) \
-if(!cmd[0].has(parm)) return {findError("parameter_not_found"), parm}
+if(!cmd[0].has(parm)) return command_result{error::parameter_not_found};
 
 //the message here is show to the manager!
 #define CMD_CHK_AND_INC_FLOOD_POINTS(num) \
 this->increaseFloodPoints(num); \
-if(this->shouldFloodBlock()) return {findError("ban_flooding"), "You reached the flood limit"};
+if(this->shouldFloodBlock()) return command_result{error::ban_flooding};
 
 #define CMD_CHK_PARM_COUNT(count) \
-if(cmd.bulkCount() != count) return {findError("parameter_invalid_count"), ""};
+if(cmd.bulkCount() != count) return command_result{error::parameter_invalid_count};
 
 
 
 #define PERM_CHECK_CHANNEL_CR(pr, required, channel, req, cache) \
 do { \
     if(!this->permissionGranted(permission::PERMTEST_ORDERED, pr, required, channel, req, cache)) {\
-        return ts::CommandResultPermissionError(pr); \
+        return command_result{pr}; \
     }\
 } while(false)
 
@@ -62,7 +59,7 @@ do { \
 #define CACHED_PERM_CHECK(permission_type, required, ...) \
 do { \
     if(!this->permission_granted(this->cached_permission_value(permission_type), required, #__VA_ARGS__)) \
-        return CommandResultPermissionError{permission_type}; \
+        return command_result{permission_type}; \
 } while(0)
 
 //p = permission | target_permission = channel permission | channel = target channel | requires a power
@@ -148,7 +145,7 @@ namespace ts {
                 }
 
                 /** Notifies general stuff **/
-                virtual bool notifyError(const CommandResult&, const std::string& retCode = "");
+                virtual bool notifyError(const command_result&, const std::string& retCode = "");
 
                 /** Notifies (after request) */
                 bool sendNeededPermissions(bool /* force an update */); /* invoke this because it dosn't spam the client */
@@ -387,189 +384,189 @@ namespace ts {
                 threads::Mutex command_lock; /* Note: This mutex must be recursive! */
                 std::vector<std::function<void()>> postCommandHandler;
                 virtual bool handleCommandFull(Command&, bool disconnectOnFail = false);
-                virtual CommandResult handleCommand(Command&);
+                virtual command_result handleCommand(Command&);
 
-                CommandResult handleCommandServerGetVariables(Command&);
-                CommandResult handleCommandServerEdit(Command&);
+                command_result handleCommandServerGetVariables(Command&);
+                command_result handleCommandServerEdit(Command&);
 
-                CommandResult handleCommandGetConnectionInfo(Command&);
-                CommandResult handleCommandSetConnectionInfo(Command&);
-                CommandResult handleCommandServerRequestConnectionInfo(Command&);
-                CommandResult handleCommandConnectionInfoAutoUpdate(Command&);
-                CommandResult handleCommandPermissionList(Command&);
-                CommandResult handleCommandPropertyList(Command&);
+                command_result handleCommandGetConnectionInfo(Command&);
+                command_result handleCommandSetConnectionInfo(Command&);
+                command_result handleCommandServerRequestConnectionInfo(Command&);
+                command_result handleCommandConnectionInfoAutoUpdate(Command&);
+                command_result handleCommandPermissionList(Command&);
+                command_result handleCommandPropertyList(Command&);
 
-                CommandResult handleCommandServerGroupList(Command&);
+                command_result handleCommandServerGroupList(Command&);
 
-                CommandResult handleCommandClientGetIds(Command&);
-                CommandResult handleCommandClientUpdate(Command&);
-                CommandResult handleCommandClientEdit(Command&);
-                CommandResult handleCommandClientEdit(Command&, const std::shared_ptr<ConnectedClient>& /* target */);
-                CommandResult handleCommandClientMove(Command&);
-                CommandResult handleCommandClientGetVariables(Command&);
-                CommandResult handleCommandClientKick(Command&);
-                CommandResult handleCommandClientPoke(Command&);
+                command_result handleCommandClientGetIds(Command&);
+                command_result handleCommandClientUpdate(Command&);
+                command_result handleCommandClientEdit(Command&);
+                command_result handleCommandClientEdit(Command&, const std::shared_ptr<ConnectedClient>& /* target */);
+                command_result handleCommandClientMove(Command&);
+                command_result handleCommandClientGetVariables(Command&);
+                command_result handleCommandClientKick(Command&);
+                command_result handleCommandClientPoke(Command&);
 
-                CommandResult handleCommandChannelSubscribe(Command&);
-                CommandResult handleCommandChannelSubscribeAll(Command&);
-                CommandResult handleCommandChannelUnsubscribe(Command&);
-                CommandResult handleCommandChannelUnsubscribeAll(Command&);
-                CommandResult handleCommandChannelCreate(Command&);
-                CommandResult handleCommandChannelDelete(Command&);
-                CommandResult handleCommandChannelEdit(Command&);
-                CommandResult handleCommandChannelGetDescription(Command&);
-                CommandResult handleCommandChannelMove(Command&);
-                CommandResult handleCommandChannelPermList(Command&);
-                CommandResult handleCommandChannelAddPerm(Command&);
-                CommandResult handleCommandChannelDelPerm(Command&);
+                command_result handleCommandChannelSubscribe(Command&);
+                command_result handleCommandChannelSubscribeAll(Command&);
+                command_result handleCommandChannelUnsubscribe(Command&);
+                command_result handleCommandChannelUnsubscribeAll(Command&);
+                command_result handleCommandChannelCreate(Command&);
+                command_result handleCommandChannelDelete(Command&);
+                command_result handleCommandChannelEdit(Command&);
+                command_result handleCommandChannelGetDescription(Command&);
+                command_result handleCommandChannelMove(Command&);
+                command_result handleCommandChannelPermList(Command&);
+                command_result handleCommandChannelAddPerm(Command&);
+                command_result handleCommandChannelDelPerm(Command&);
 
                 //Server group manager management
-                CommandResult handleCommandServerGroupCopy(Command&);
-                CommandResult handleCommandServerGroupAdd(Command&);
-                CommandResult handleCommandServerGroupRename(Command&);
-                CommandResult handleCommandServerGroupDel(Command&);
-                CommandResult handleCommandServerGroupClientList(Command&);
-                CommandResult handleCommandServerGroupDelClient(Command&);
-                CommandResult handleCommandServerGroupAddClient(Command&);
-                CommandResult handleCommandServerGroupPermList(Command&);
-                CommandResult handleCommandServerGroupAddPerm(Command&);
-                CommandResult handleCommandServerGroupDelPerm(Command&);
+                command_result handleCommandServerGroupCopy(Command&);
+                command_result handleCommandServerGroupAdd(Command&);
+                command_result handleCommandServerGroupRename(Command&);
+                command_result handleCommandServerGroupDel(Command&);
+                command_result handleCommandServerGroupClientList(Command&);
+                command_result handleCommandServerGroupDelClient(Command&);
+                command_result handleCommandServerGroupAddClient(Command&);
+                command_result handleCommandServerGroupPermList(Command&);
+                command_result handleCommandServerGroupAddPerm(Command&);
+                command_result handleCommandServerGroupDelPerm(Command&);
 
-                CommandResult handleCommandServerGroupAutoAddPerm(Command&);
-                CommandResult handleCommandServerGroupAutoDelPerm(Command&);
+                command_result handleCommandServerGroupAutoAddPerm(Command&);
+                command_result handleCommandServerGroupAutoDelPerm(Command&);
 
-                CommandResult handleCommandClientAddPerm(Command&);  //TODO: Use cached permission values
-                CommandResult handleCommandClientDelPerm(Command&);  //TODO: Use cached permission values
-                CommandResult handleCommandClientPermList(Command&);  //TODO: Use cached permission values
+                command_result handleCommandClientAddPerm(Command&);  //TODO: Use cached permission values
+                command_result handleCommandClientDelPerm(Command&);  //TODO: Use cached permission values
+                command_result handleCommandClientPermList(Command&);  //TODO: Use cached permission values
 
-                CommandResult handleCommandChannelClientAddPerm(Command&);  //TODO: Use cached permission values
-                CommandResult handleCommandChannelClientDelPerm(Command&);  //TODO: Use cached permission values
-                CommandResult handleCommandChannelClientPermList(Command&);  //TODO: Use cached permission values
+                command_result handleCommandChannelClientAddPerm(Command&);  //TODO: Use cached permission values
+                command_result handleCommandChannelClientDelPerm(Command&);  //TODO: Use cached permission values
+                command_result handleCommandChannelClientPermList(Command&);  //TODO: Use cached permission values
 
-                CommandResult handleCommandChannelGroupAdd(Command&);
-                CommandResult handleCommandChannelGroupCopy(Command&);
-                CommandResult handleCommandChannelGroupRename(Command&);
-                CommandResult handleCommandChannelGroupDel(Command&);
-                CommandResult handleCommandChannelGroupList(Command&);
-                CommandResult handleCommandChannelGroupClientList(Command&);
-                CommandResult handleCommandChannelGroupPermList(Command&);
-                CommandResult handleCommandChannelGroupAddPerm(Command&);
-                CommandResult handleCommandChannelGroupDelPerm(Command&);
-                CommandResult handleCommandSetClientChannelGroup(Command&);
+                command_result handleCommandChannelGroupAdd(Command&);
+                command_result handleCommandChannelGroupCopy(Command&);
+                command_result handleCommandChannelGroupRename(Command&);
+                command_result handleCommandChannelGroupDel(Command&);
+                command_result handleCommandChannelGroupList(Command&);
+                command_result handleCommandChannelGroupClientList(Command&);
+                command_result handleCommandChannelGroupPermList(Command&);
+                command_result handleCommandChannelGroupAddPerm(Command&);
+                command_result handleCommandChannelGroupDelPerm(Command&);
+                command_result handleCommandSetClientChannelGroup(Command&);
 
-                CommandResult handleCommandSendTextMessage(Command&);
-                CommandResult handleCommandClientChatComposing(Command&);
-                CommandResult handleCommandClientChatClosed(Command&);
+                command_result handleCommandSendTextMessage(Command&);
+                command_result handleCommandClientChatComposing(Command&);
+                command_result handleCommandClientChatClosed(Command&);
 
                 //File transfare commands
-                CommandResult handleCommandFTGetFileList(Command&);  //TODO: Use cached permission values
-                CommandResult handleCommandFTCreateDir(Command&);  //TODO: Use cached permission values
-                CommandResult handleCommandFTDeleteFile(Command&);  //TODO: Use cached permission values
-                CommandResult handleCommandFTInitUpload(Command&);  //TODO: Use cached permission values
-                CommandResult handleCommandFTInitDownload(Command&); //TODO: Use cached permission values
-                CommandResult handleCommandFTGetFileInfo(Command&); //TODO: Use cached permission values
+                command_result handleCommandFTGetFileList(Command&);  //TODO: Use cached permission values
+                command_result handleCommandFTCreateDir(Command&);  //TODO: Use cached permission values
+                command_result handleCommandFTDeleteFile(Command&);  //TODO: Use cached permission values
+                command_result handleCommandFTInitUpload(Command&);  //TODO: Use cached permission values
+                command_result handleCommandFTInitDownload(Command&); //TODO: Use cached permission values
+                command_result handleCommandFTGetFileInfo(Command&); //TODO: Use cached permission values
                 //CMD_TODO handleCommandFTGetFileInfo -> 5 points
                 //CMD_TODO handleCommandFTStop -> 5 points
                 //CMD_TODO handleCommandFTRenameFile -> 5 points
                 //CMD_TODO handleCommandFTList -> 5 points
 
-                CommandResult handleCommandBanList(Command&);
-                CommandResult handleCommandBanAdd(Command&);
-                CommandResult handleCommandBanEdit(Command&);
-                CommandResult handleCommandBanClient(Command&);
-                CommandResult handleCommandBanDel(Command&);
-                CommandResult handleCommandBanDelAll(Command&);
-                CommandResult handleCommandBanTriggerList(Command&);
+                command_result handleCommandBanList(Command&);
+                command_result handleCommandBanAdd(Command&);
+                command_result handleCommandBanEdit(Command&);
+                command_result handleCommandBanClient(Command&);
+                command_result handleCommandBanDel(Command&);
+                command_result handleCommandBanDelAll(Command&);
+                command_result handleCommandBanTriggerList(Command&);
 
-                CommandResult handleCommandTokenList(Command&);
-                CommandResult handleCommandTokenAdd(Command&);
-                CommandResult handleCommandTokenUse(Command&);
-                CommandResult handleCommandTokenDelete(Command&);
+                command_result handleCommandTokenList(Command&);
+                command_result handleCommandTokenAdd(Command&);
+                command_result handleCommandTokenUse(Command&);
+                command_result handleCommandTokenDelete(Command&);
 
-                CommandResult handleCommandClientDbList(Command&);
-                CommandResult handleCommandClientDBEdit(Command&);
-                CommandResult handleCommandClientDbInfo(Command&);
-                CommandResult handleCommandClientDBDelete(Command&);
-                CommandResult handleCommandClientDBFind(Command&);
+                command_result handleCommandClientDbList(Command&);
+                command_result handleCommandClientDBEdit(Command&);
+                command_result handleCommandClientDbInfo(Command&);
+                command_result handleCommandClientDBDelete(Command&);
+                command_result handleCommandClientDBFind(Command&);
 
-                CommandResult handleCommandPluginCmd(Command&);
+                command_result handleCommandPluginCmd(Command&);
 
-                CommandResult handleCommandClientMute(Command&);
-                CommandResult handleCommandClientUnmute(Command&);
+                command_result handleCommandClientMute(Command&);
+                command_result handleCommandClientUnmute(Command&);
 
-                CommandResult handleCommandComplainAdd(Command&);
-                CommandResult handleCommandComplainList(Command&);
-                CommandResult handleCommandComplainDel(Command&);
-                CommandResult handleCommandComplainDelAll(Command&);
+                command_result handleCommandComplainAdd(Command&);
+                command_result handleCommandComplainList(Command&);
+                command_result handleCommandComplainDel(Command&);
+                command_result handleCommandComplainDelAll(Command&);
 
-                CommandResult handleCommandClientGetDBIDfromUID(Command&);
-                CommandResult handleCommandClientGetNameFromDBID(Command&);
-                CommandResult handleCommandClientGetNameFromUid(Command&);
-                CommandResult handleCommandClientGetUidFromClid(Command&);
+                command_result handleCommandClientGetDBIDfromUID(Command&);
+                command_result handleCommandClientGetNameFromDBID(Command&);
+                command_result handleCommandClientGetNameFromUid(Command&);
+                command_result handleCommandClientGetUidFromClid(Command&);
 
                 //Original from query but still reachable for all
-                CommandResult handleCommandClientList(Command&);
-                CommandResult handleCommandWhoAmI(Command&);
-                CommandResult handleCommandServerGroupsByClientId(Command &); //Maybe not query?
+                command_result handleCommandClientList(Command&);
+                command_result handleCommandWhoAmI(Command&);
+                command_result handleCommandServerGroupsByClientId(Command &); //Maybe not query?
 
-                CommandResult handleCommandClientFind(Command&);
-                CommandResult handleCommandClientInfo(Command&);
-                CommandResult handleCommandVersion(Command&);
+                command_result handleCommandClientFind(Command&);
+                command_result handleCommandClientInfo(Command&);
+                command_result handleCommandVersion(Command&);
 
-                CommandResult handleCommandVerifyChannelPassword(Command&);
-                CommandResult handleCommandVerifyServerPassword(Command&);
+                command_result handleCommandVerifyChannelPassword(Command&);
+                command_result handleCommandVerifyServerPassword(Command&);
 
-                CommandResult handleCommandMessageList(Command&);
-                CommandResult handleCommandMessageAdd(Command&);
-                CommandResult handleCommandMessageGet(Command&);
-                CommandResult handleCommandMessageUpdateFlag(Command&);
-                CommandResult handleCommandMessageDel(Command&);
+                command_result handleCommandMessageList(Command&);
+                command_result handleCommandMessageAdd(Command&);
+                command_result handleCommandMessageGet(Command&);
+                command_result handleCommandMessageUpdateFlag(Command&);
+                command_result handleCommandMessageDel(Command&);
 
-                CommandResult handleCommandPermGet(Command&);
-                CommandResult handleCommandPermIdGetByName(Command&);
-                CommandResult handleCommandPermFind(Command&);
-                CommandResult handleCommandPermOverview(Command&);
+                command_result handleCommandPermGet(Command&);
+                command_result handleCommandPermIdGetByName(Command&);
+                command_result handleCommandPermFind(Command&);
+                command_result handleCommandPermOverview(Command&);
 
-                CommandResult handleCommandChannelFind(Command&); //TODO: Use cached permission values
-                CommandResult handleCommandChannelInfo(Command&); //TODO: Use cached permission values
+                command_result handleCommandChannelFind(Command&); //TODO: Use cached permission values
+                command_result handleCommandChannelInfo(Command&); //TODO: Use cached permission values
 
-                CommandResult handleCommandMusicBotCreate(Command&); //TODO: Use cached permission values
-                CommandResult handleCommandMusicBotDelete(Command&); //TODO: Use cached permission values
-                CommandResult handleCommandMusicBotSetSubscription(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotCreate(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotDelete(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotSetSubscription(Command&); //TODO: Use cached permission values
 
-                CommandResult handleCommandMusicBotPlayerInfo(Command&); //TODO: Use cached permission values
-                CommandResult handleCommandMusicBotPlayerAction(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotPlayerInfo(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotPlayerAction(Command&); //TODO: Use cached permission values
 
                 command_result handleCommandMusicBotQueueList(Command&);  //TODO: Use cached permission values
                 command_result handleCommandMusicBotQueueAdd(Command&); //TODO: Use cached permission values
                 command_result handleCommandMusicBotQueueRemove(Command&); //TODO: Use cached permission values
                 command_result handleCommandMusicBotQueueReorder(Command&); //TODO: Use cached permission values
 
-                CommandResult handleCommandMusicBotPlaylistAssign(Command&);
+                command_result handleCommandMusicBotPlaylistAssign(Command&);
 
                 /* playlist management */
-                CommandResult handleCommandPlaylistList(Command&);
-                CommandResult handleCommandPlaylistCreate(Command&);
-                CommandResult handleCommandPlaylistDelete(Command&);
-                CommandResult handleCommandPlaylistPermList(Command&);
-                CommandResult handleCommandPlaylistAddPerm(Command&);
-                CommandResult handleCommandPlaylistDelPerm(Command&);
+                command_result handleCommandPlaylistList(Command&);
+                command_result handleCommandPlaylistCreate(Command&);
+                command_result handleCommandPlaylistDelete(Command&);
+                command_result handleCommandPlaylistPermList(Command&);
+                command_result handleCommandPlaylistAddPerm(Command&);
+                command_result handleCommandPlaylistDelPerm(Command&);
 
                 /* playlist properties */
-                CommandResult handleCommandPlaylistInfo(Command&);
-                CommandResult handleCommandPlaylistEdit(Command&);
+                command_result handleCommandPlaylistInfo(Command&);
+                command_result handleCommandPlaylistEdit(Command&);
 
-                CommandResult handleCommandPlaylistSongList(Command&);
-                CommandResult handleCommandPlaylistSongAdd(Command&);
-                CommandResult handleCommandPlaylistSongReorder(Command&);
-                CommandResult handleCommandPlaylistSongRemove(Command&);
+                command_result handleCommandPlaylistSongList(Command&);
+                command_result handleCommandPlaylistSongAdd(Command&);
+                command_result handleCommandPlaylistSongReorder(Command&);
+                command_result handleCommandPlaylistSongRemove(Command&);
 
-                CommandResult handleCommandPermReset(Command&); //TODO: Use cached permission values
+                command_result handleCommandPermReset(Command&); //TODO: Use cached permission values
 
-                CommandResult handleCommandHelp(Command&); //TODO: Use cached permission values
+                command_result handleCommandHelp(Command&); //TODO: Use cached permission values
 
-                CommandResult handleCommandUpdateMyTsId(Command&);
-                CommandResult handleCommandUpdateMyTsData(Command&);
+                command_result handleCommandUpdateMyTsId(Command&);
+                command_result handleCommandUpdateMyTsData(Command&);
                 /// <summary>
                 /// With a whisper list set a client can talk to the specified clients and channels bypassing the standard rule that voice is only transmitted to the current channel. Whisper lists can be defined for individual clients.
                 /// </summary>
@@ -585,26 +582,26 @@ namespace ts {
                 //CMD_TODO handleCommandServerTempPasswordAdd -> servertemppasswordadd pw=PWD desc=DES duration=1200 (20 min) tcid=4 tcpw=asdasd (channel password)
 
                 //Legacy, for TeamSpeak 3
-                CommandResult handleCommandClientSetServerQueryLogin(Command&);
+                command_result handleCommandClientSetServerQueryLogin(Command&);
 
-                CommandResult handleCommandQueryList(Command&);
-                CommandResult handleCommandQueryRename(Command&);
-                CommandResult handleCommandQueryCreate(Command&);
-                CommandResult handleCommandQueryDelete(Command&);
-                CommandResult handleCommandQueryChangePassword(Command&);
+                command_result handleCommandQueryList(Command&);
+                command_result handleCommandQueryRename(Command&);
+                command_result handleCommandQueryCreate(Command&);
+                command_result handleCommandQueryDelete(Command&);
+                command_result handleCommandQueryChangePassword(Command&);
 
-                CommandResult handleCommandConversationHistory(Command&);
-                CommandResult handleCommandConversationFetch(Command&);
-                CommandResult handleCommandConversationMessageDelete(Command&);
+                command_result handleCommandConversationHistory(Command&);
+                command_result handleCommandConversationFetch(Command&);
+                command_result handleCommandConversationMessageDelete(Command&);
 
-                CommandResult handleCommandLogView(Command&);
+                command_result handleCommandLogView(Command&);
                 //CMD_TODO handleCommandLogAdd
 
                 //handleCommandClientSiteReport() -> return findError(0x00)
                 //handleCommandChannelCreatePrivate() -> return findError(0x02)
                 //handleCommandCustome_Unknown_Command() -> return findError(0x100)
 
-                CommandResult handleCommandDummy_IpChange(Command&);
+                command_result handleCommandDummy_IpChange(Command&);
                 //handleCommandDummy_NewIp
                 //handleCommandDummy_ConnectFailed
                 //handleCommandDummy_ConnectionLost

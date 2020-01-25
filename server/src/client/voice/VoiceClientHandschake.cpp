@@ -22,7 +22,7 @@ inline void generate_random(uint8_t *destination, size_t length) {
         *(destination++) = (uint8_t) rand();
 }
 
-ts::CommandResult VoiceClient::handleCommandClientInitIv(Command& command) {
+ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
     this->last_packet_handshake = system_clock::now();
 
     if(this->state == ConnectionState::CONNECTED) { /* we've a reconnect */
@@ -31,13 +31,13 @@ ts::CommandResult VoiceClient::handleCommandClientInitIv(Command& command) {
                     CLIENT_STR_LOG_PREFIX,
                     duration_cast<milliseconds>(system_clock::now() - this->lastPingResponse).count()
             );
-            return CommandResult::Success;
+            return ts::command_result{error::ok};
         } else if(!config::voice::allow_session_reinitialize) {
             logMessage(this->getServerId(), "{} Client initialized session reconnect and last ping response is older then 5 seconds ({}). Dropping attempt because its not allowed due to config settings",
                        CLIENT_STR_LOG_PREFIX,
                        duration_cast<milliseconds>(system_clock::now() - this->lastPingResponse).count()
             );
-            return CommandResult::Success;
+            return ts::command_result{error::ok};
         }
         logMessage(this->getServerId(), "{} Client initialized reconnect and last ping response is older then 5 seconds ({}). Allowing attempt",
                    CLIENT_STR_LOG_PREFIX,
@@ -70,7 +70,7 @@ ts::CommandResult VoiceClient::handleCommandClientInitIv(Command& command) {
 
     /* normal TeamSpeak handling */
     string clientAlpha = base64::decode(command["alpha"]); //random
-    if(clientAlpha.length() != 10) return {findError("parameter_invalid"), "Invalid alpha"};
+    if(clientAlpha.length() != 10) return ts::command_result{error::parameter_invalid};
 
     string clientOmega = base64::decode(command["omega"]); //The identity public key
     string ip = command["ip"];
@@ -85,7 +85,7 @@ ts::CommandResult VoiceClient::handleCommandClientInitIv(Command& command) {
     auto state = ecc_import((const unsigned char *) clientOmega.data(), clientOmega.length(), this->crypto.remote_key.get());
     if(state != CRYPT_OK) {
         this->crypto.remote_key.reset();
-        return {ts::findError("client_could_not_validate_identity"), error_to_string(state)};
+        return ts::command_result{error::client_could_not_validate_identity};
     }
     this->properties()[property::CLIENT_UNIQUE_IDENTIFIER] = base64::encode(digest::sha1(command["omega"].string()));
 
@@ -115,7 +115,10 @@ ts::CommandResult VoiceClient::handleCommandClientInitIv(Command& command) {
         char signBuffer[signBufferLength];
         prng_state prngState{};
         memset(&prngState, 0, sizeof(prngState));
-        if(ecc_sign_hash((u_char*) licenseHash.data(), licenseHash.length(), (u_char*) signBuffer, &signBufferLength, &prngState, find_prng("sprng"), this->getServer()->serverKey()) != CRYPT_OK) return {findError("vs_critical"), "Could not sign license!"};
+        if(ecc_sign_hash((u_char*) licenseHash.data(), licenseHash.length(), (u_char*) signBuffer, &signBufferLength, &prngState, find_prng("sprng"), this->getServer()->serverKey()) != CRYPT_OK) {
+            logError(this->getServerId(), "Failed to sign crypto chain!");
+            return ts::command_result{error::vs_critical};
+        }
         auto proof = base64::encode(signBuffer, signBufferLength);
 
         Command initivexpand2("initivexpand2");
@@ -134,7 +137,10 @@ ts::CommandResult VoiceClient::handleCommandClientInitIv(Command& command) {
         debugMessage(this->getServerId(), "{} Got non client 3.1 protocol with build timestamp {}", CLIENT_STR_LOG_PREFIX, this->crypto.client_time);
 
         auto serverOmega = this->getServer()->publicServerKey();
-        if(serverOmega.empty()) return {findError("vs_critical"), "Could not export public key!"};
+        if(serverOmega.empty()) {
+            logError(this->getServerId(), "Failed to export server public key!");
+            return ts::command_result{error::vs_critical};;
+        }
 
         {
             Command initivexpand("initivexpand");
@@ -155,17 +161,17 @@ ts::CommandResult VoiceClient::handleCommandClientInitIv(Command& command) {
             string error;
             if(!this->connection->getCryptHandler()->setupSharedSecret(this->crypto.alpha, this->crypto.beta, this->crypto.remote_key.get(), this->server->serverKey(), error)){
                 this->connection->getCryptHandler()->unblock();
-                debugMessage(this->server->getServerId(), "Could not setup shared secret! (" + error + ")");
-                return {findError("vs_critical"), "Could not setup shared secret"};
+                logError(this->server->getServerId(), "Could not setup shared secret! (" + error + ")");
+                return ts::command_result{error::vs_critical};
             }
             this->connection->getCryptHandler()->unblock();
             this->crypto.protocol_encrypted = true;
         }
     }
-    return CommandResult::Success;
+    return ts::command_result{error::ok};
 }
 
-ts::CommandResult VoiceClient::handleCommandClientEk(const std::unique_ptr<protocol::ClientPacket>& packet, Command& cmd) {
+ts::command_result VoiceClient::handleCommandClientEk(const std::unique_ptr<protocol::ClientPacket>& packet, Command& cmd) {
     this->last_packet_handshake = system_clock::now();
     debugMessage(this->getServerId(), "{} Got client ek!", CLIENT_STR_LOG_PREFIX);
 
@@ -176,5 +182,5 @@ ts::CommandResult VoiceClient::handleCommandClientEk(const std::unique_ptr<proto
     this->connection->acknowledge_handler.reset();
     this->crypto.protocol_encrypted = true;
     this->sendAcknowledge(packet->packetId()); //Send the encrypted acknowledge
-    return CommandResult::Success;
+    return ts::command_result{error::ok};
 }

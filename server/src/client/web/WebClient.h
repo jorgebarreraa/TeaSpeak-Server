@@ -109,8 +109,8 @@ namespace ts {
 
             protected:
 
-                CommandResult handleCommand(Command &command) override;
-                CommandResult handleCommandClientInit(Command &command) override;
+                command_result handleCommand(Command &command) override;
+                command_result handleCommandClientInit(Command &command) override;
         };
     }
 }

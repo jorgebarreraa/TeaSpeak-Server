@@ -103,13 +103,17 @@ bool ConnectedClient::handleTextMessage(ChatMessageMode mode, std::string text, 
         return true; \
     }
 
+//TODO: Correct error message print!
 #define HANDLE_CMD_ERROR(_message) \
+        send_message(serverInstance->musicRoot(), string(_message) + ": action failed");
+/*
     if(result.extraProperties.count("extra_msg") > 0) \
         send_message(serverInstance->musicRoot(), string(_message) + ": " + result.extraProperties["extra_msg"]); \
     else if(result.extraProperties.count("failed_permid") > 0) \
         send_message(serverInstance->musicRoot(), string(_message) + ". (Missing permission " + permission::resolvePermissionData((permission::PermissionType) stoull(result.extraProperties["failed_permid"]))->name + ")"); \
     else \
         send_message(serverInstance->musicRoot(), string(_message) + ": " + result.error.message);
+*/
 
 #define JOIN_ARGS(variable, index)                                                                  \
     string variable;                                                                                \
@@ -153,7 +157,8 @@ bool ConnectedClient::handle_text_command(
         if (TARG(0, "create")) {
             Command cmd("");
             auto result = this->handleCommandMusicBotCreate(cmd);
-            if(!result) {
+            if(result.error_code()) {
+                result.release_details();
                 HANDLE_CMD_ERROR("Failed to create music bot");
                 return true;
             }
@@ -212,8 +217,9 @@ bool ConnectedClient::handle_text_command(
             Command cmd("");
             cmd["client_nickname"] = ss.str();
             auto result = this->handleCommandClientEdit(cmd, bot);
-            if(!result) {
+            if(result.error_code()) {
                 HANDLE_CMD_ERROR("Failed to rename bot");
+                result.release_details();
                 return true;
             }
             send_message(serverInstance->musicRoot(), "Name successfully changed!");
@@ -499,8 +505,9 @@ bool ConnectedClient::handle_text_command(
                     JOIN_ARGS(value, 3);
                     cmd[arguments[2]] = value;
                     auto result = this->handleCommandClientEdit(cmd, bot);
-                    if(!result) {
+                    if(result.error_code()) {
                         HANDLE_CMD_ERROR("Failed to change bot property");
+                        result.release_details();
                         return true;
                     }
                     send_message(serverInstance->musicRoot(), "Property successfully changed!");

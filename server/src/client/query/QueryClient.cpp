@@ -7,7 +7,6 @@
 #include <misc/memtracker.h>
 #include "src/InstanceHandler.h"
 #include <pipes/errors.h>
-#include <query/command2.h>
 #include <misc/std_unique_ptr.h>
 
 using namespace std;
@@ -76,7 +75,9 @@ void QueryClient::postInitialize() {
     this->properties()[property::CLIENT_LASTCONNECTED] = duration_cast<seconds>(this->connectTimestamp.time_since_epoch()).count();
 
     if(ts::config::query::sslMode == 1 && this->connectionType != ConnectionType::SSL_ENCRIPTED) {
-        this->notifyError({findError("failed_connection_initialisation"), "Please use a SSL encryption!"});
+        command_result error{error::failed_connection_initialisation,  "Please use a SSL encryption!"};
+        this->notifyError(error);
+        error.release_details();
         this->disconnect("Please us a SSL encryption for more security.\nThe server denies also all other connections!");
         return;
     }
@@ -495,28 +496,31 @@ bool QueryClient::handleMessage(const pipes::buffer_view& message) {
     }
 
     unique_ptr<Command> cmd;
+    command_result error{};
     try {
         cmd = make_unique<Command>(Command::parse(pipes::buffer_view{(void*) command.data(), command.length()}, true, !ts::config::server::strict_ut8_mode));
     } catch(std::invalid_argument& ex) {
         logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (invalid argument): {}", this->getLoggingPeerIp(), this->getPeerPort(), command);
-        this->notifyError(CommandResult{findError("parameter_convert"), ex.what()});
-        return false;
-    } catch(command_malformed_exception& ex) {
-        logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (malformed command at {}): {}", this->getLoggingPeerIp(), this->getPeerPort(), ex.index(), command);
-        this->notifyError(CommandResult{findError("parameter_convert"), "invalid character @" + to_string(ex.index())});
-        return false;
+        error = command_result{error::parameter_convert};
+        goto handle_error;
     } catch(std::exception& ex) {
         logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (exception: {}): {}", this->getLoggingPeerIp(), this->getPeerPort(), ex.what(), command);
-        this->notifyError(CommandResult{ErrorType::VSError, ex.what()});
-        return false;
+        error = command_result{error::vs_critical, std::string{ex.what()}};
+        goto handle_error;
     }
 
     try {
         this->handleCommandFull(*cmd);
     } catch(std::exception& ex) {
-        this->notifyError(CommandResult{ErrorType::VSError, ex.what()});
+        error = command_result{error::vs_critical, std::string{ex.what()}};
+        goto handle_error;
     }
     return true;
+
+    handle_error:
+    this->notifyError(error);
+    error.release_details();
+    return false;
 }
 
 void QueryClient::sendCommand(const ts::Command &command, bool) {

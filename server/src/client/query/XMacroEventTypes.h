@@ -1,6 +1,6 @@
-#ifndef XMACRO_EV
     #define XMACRO_EV_UNDEF
-    #define XMACRO_EV(a, b, c, d)
+#ifndef XMACRO_EV
+#define XMACRO_EV(a, b, c, d)
 #endif
 #ifndef XMACRO_LAGACY_EV
     #define XMACRO_LAGACY_EV_UNDEF

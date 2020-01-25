@@ -86,7 +86,7 @@ namespace ts {
 
                 std::shared_ptr<QueryAccount> query_account;
             protected:
-                CommandResult handleCommand(Command &command) override;
+                command_result handleCommand(Command &command) override;
 
             public:
                 //Silent events
@@ -144,41 +144,41 @@ namespace ts {
                 bool notifyClientLeftViewBanned(const std::shared_ptr<ConnectedClient> &client, const std::string &message, std::shared_ptr<ConnectedClient> invoker, size_t length, bool lock_channel_tree) override;
 
             private:
-                CommandResult handleCommandExit(Command&);
-                CommandResult handleCommandLogin(Command&);
-                CommandResult handleCommandLogout(Command&);
-                CommandResult handleCommandServerSelect(Command &);
-                CommandResult handleCommandServerInfo(Command&);
-                CommandResult handleCommandChannelList(Command&);
-                CommandResult handleCommandJoin(Command&);
-                CommandResult handleCommandLeft(Command&);
+                command_result handleCommandExit(Command&);
+                command_result handleCommandLogin(Command&);
+                command_result handleCommandLogout(Command&);
+                command_result handleCommandServerSelect(Command &);
+                command_result handleCommandServerInfo(Command&);
+                command_result handleCommandChannelList(Command&);
+                command_result handleCommandJoin(Command&);
+                command_result handleCommandLeft(Command&);
 
-                CommandResult handleCommandServerList(Command&);
-                CommandResult handleCommandServerCreate(Command&);
-                CommandResult handleCommandServerDelete(Command&);
-                CommandResult handleCommandServerStart(Command&);
-                CommandResult handleCommandServerStop(Command&);
+                command_result handleCommandServerList(Command&);
+                command_result handleCommandServerCreate(Command&);
+                command_result handleCommandServerDelete(Command&);
+                command_result handleCommandServerStart(Command&);
+                command_result handleCommandServerStop(Command&);
 
-                CommandResult handleCommandInstanceInfo(Command&);
-                CommandResult handleCommandInstanceEdit(Command&);
+                command_result handleCommandInstanceInfo(Command&);
+                command_result handleCommandInstanceEdit(Command&);
 
-                CommandResult handleCommandBindingList(Command&);
+                command_result handleCommandBindingList(Command&);
 
-                CommandResult handleCommandHostInfo(Command&);
+                command_result handleCommandHostInfo(Command&);
 
-                CommandResult handleCommandGlobalMessage(Command&);
+                command_result handleCommandGlobalMessage(Command&);
 
-                CommandResult handleCommandServerIdGetByPort(Command&);
+                command_result handleCommandServerIdGetByPort(Command&);
 
-                CommandResult handleCommandServerSnapshotDeploy(Command&);
-                CommandResult handleCommandServerSnapshotCreate(Command&);
-                CommandResult handleCommandServerProcessStop(Command&);
+                command_result handleCommandServerSnapshotDeploy(Command&);
+                command_result handleCommandServerSnapshotCreate(Command&);
+                command_result handleCommandServerProcessStop(Command&);
 
-                CommandResult handleCommandServerNotifyRegister(Command&);
-                CommandResult handleCommandServerNotifyList(Command&);
-                CommandResult handleCommandServerNotifyUnregister(Command&);
+                command_result handleCommandServerNotifyRegister(Command&);
+                command_result handleCommandServerNotifyList(Command&);
+                command_result handleCommandServerNotifyUnregister(Command&);
 
-                CommandResult handleCommandSetCompressionMode(Command&);
+                command_result handleCommandSetCompressionMode(Command&);
         };
     }
 }

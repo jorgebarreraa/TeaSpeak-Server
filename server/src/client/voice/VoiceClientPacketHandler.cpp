@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <log/LogUtils.h>
 #include "../web/WebClient.h"
-#include "query/command2.h"
 #include "VoiceClient.h"
 
 using namespace std;
@@ -18,28 +17,29 @@ void VoiceClient::handlePacketInit(const unique_ptr<ts::protocol::ClientPacket> 
 //TODO Packet handlers -> move back to voice manager?
 void VoiceClient::handlePacketCommand(const std::unique_ptr<protocol::ClientPacket>& packet) {
     std::unique_ptr<Command> command;
+    command_result result{};
     try {
         command = make_unique<Command>(Command::parse(packet->data(), true, !ts::config::server::strict_ut8_mode));
     } catch(std::invalid_argument& ex) {
-        this->notifyError({findError("parameter_convert"), ex.what()});
-        return;
-    } catch(command_malformed_exception& ex) {
-        this->notifyError({findError("parameter_convert"), ex.what()});
-        return;
+        result = command_result{error::parameter_convert, std::string{ex.what()}};
+        goto handle_error;
     } catch(std::exception& ex) {
-        this->notifyError({findError("parameter_convert"), ex.what()});
-        return;
+        result = command_result{error::parameter_convert, std::string{ex.what()}};
+        goto handle_error;
     }
 
     if(command->command() == "clientek") {
-        auto result = this->handleCommandClientEk(packet, *command);
-        if(!result)
-            this->notifyError(result);
+        result = this->handleCommandClientEk(packet, *command);
+        if(result.error_code()) goto handle_error;
     } else if(command->command() == "clientinitiv") {
-        auto result = this->handleCommandClientInitIv(*command);
-        if(!result)
-            this->notifyError(result);
+        result = this->handleCommandClientInitIv(*command);
+        if(result.error_code()) goto handle_error;
     } else this->handleCommandFull(*command, true);
+
+    return;
+    handle_error:
+    this->notifyError(result);
+    result.release_details();
 }
 
 void VoiceClient::handlePacketPing(const std::unique_ptr<protocol::ClientPacket>& packet) {
