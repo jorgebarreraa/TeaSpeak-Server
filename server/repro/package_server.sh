@@ -29,7 +29,8 @@ mv TeaSpeakServerTmp TeaSpeakServer
 
 strip -s -p -v TeaSpeakServer || { echo "failed to strip symbols!"; exit 1; }
 patchelf --set-rpath ./libs/ TeaSpeakServer || { echo "failed to set rpath!"; exit 1; }
-tar --dereference -czvf "../${BUILD_FILENAME}" *
+tar --dereference -cvf - * | gzip -9 "../${BUILD_FILENAME}" || { echo "failed to package server"; exit 1; }
+
 cd ..
 rm -r finalenv
 ./make_symbol.sh
