@@ -7,7 +7,7 @@
 #include <event.h>
 #include <pipes/ws.h>
 #include <pipes/ssl.h>
-#include "../../TSServer.h"
+#include "src/VirtualServer.h"
 
 namespace ts {
     namespace server {

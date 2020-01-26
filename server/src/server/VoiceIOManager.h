@@ -9,7 +9,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
         class VoiceServer;
         class VoiceClient;
     }
@@ -72,7 +72,7 @@ namespace ts {
             sa_family_t family;
 
             /* keeps these addresses in "hot" memory instead resolving three ptr */
-            server::TSServer* server;
+            server::VirtualServer* server;
             server::VoiceServer* voice_server;
 
             int file_descriptor = 0; /* actual socket */
@@ -187,7 +187,7 @@ namespace ts {
                 friend class VoiceIOManager;
                 friend struct IOEventLoopEvents;
             public:
-                explicit IOServerHandler(server::TSServer*);
+                explicit IOServerHandler(server::VirtualServer*);
                 ~IOServerHandler();
 
                 void invoke_write(const std::shared_ptr<server::VoiceClient>& /* client */);
@@ -196,7 +196,7 @@ namespace ts {
             private:
                 std::shared_ptr<IOEventLoopEvents> create_event_loop_events(const std::shared_ptr<IOEventLoop> &);
 
-                server::TSServer* server = nullptr;
+                server::VirtualServer* server = nullptr;
                 std::deque<std::shared_ptr<IOEventLoopEvents>> event_loop_events;
                 size_t event_loop_index = 0;
         };
@@ -206,8 +206,8 @@ namespace ts {
                 VoiceIOManager();
                 virtual ~VoiceIOManager();
 
-                std::shared_ptr<IOServerHandler> enableIo(server::TSServer* server);
-                void disableIo(server::TSServer*);
+                std::shared_ptr<IOServerHandler> enableIo(server::VirtualServer* server);
+                void disableIo(server::VirtualServer*);
 
                 void shutdownGlobally();
             private:

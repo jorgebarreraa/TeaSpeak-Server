@@ -11,7 +11,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
         class ConnectedClient;
     }
 
@@ -36,7 +36,7 @@ namespace ts {
 
     class ServerChannelTree : public BasicChannelTree {
         public:
-            ServerChannelTree(const std::shared_ptr<server::TSServer>&, sql::SqlManager*);
+            ServerChannelTree(const std::shared_ptr<server::VirtualServer>&, sql::SqlManager*);
             virtual ~ServerChannelTree();
             void loadChannelsFromDatabase();
 
@@ -54,7 +54,7 @@ namespace ts {
             std::shared_ptr<BasicChannel> allocateChannel(const std::shared_ptr<BasicChannel> &parent, ChannelId channelId) override;
 
         private:
-            std::weak_ptr<server::TSServer> server;
+            std::weak_ptr<server::VirtualServer> server;
             ServerId getServerId();
             sql::SqlManager* sql;
 

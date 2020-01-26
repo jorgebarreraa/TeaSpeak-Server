@@ -117,12 +117,12 @@ namespace ts {
             std::shared_ptr<BasicChannel> server_channel;
             ChannelId last_server_channel = 0;
 
-            inline std::vector<std::shared_ptr<GroupAssignment>> getGroupAssignments(TSServer* server, ClientDbId cldbid, ClientType type);
-            inline std::shared_ptr<GroupAssignment> getChannelAssignment(TSServer* server, ClientDbId client_dbid, ChannelId channel);
-            inline std::shared_ptr<BasicChannel> getServerChannel(TSServer*, ChannelId);
+            inline std::vector<std::shared_ptr<GroupAssignment>> getGroupAssignments(VirtualServer* server, ClientDbId cldbid, ClientType type);
+            inline std::shared_ptr<GroupAssignment> getChannelAssignment(VirtualServer* server, ClientDbId client_dbid, ChannelId channel);
+            inline std::shared_ptr<BasicChannel> getServerChannel(VirtualServer*, ChannelId);
         };
 
-        class TSServer {
+        class VirtualServer {
                 friend class WebClient;
                 friend class DataClient;
                 friend class VoiceClient;
@@ -136,8 +136,8 @@ namespace ts {
                 friend class InstanceHandler;
                 friend class ServerManager;
             public:
-                TSServer(ServerId serverId, sql::SqlManager*);
-                ~TSServer();
+                VirtualServer(ServerId serverId, sql::SqlManager*);
+                ~VirtualServer();
 
                 bool initialize(bool test_properties);
 
@@ -241,7 +241,7 @@ namespace ts {
 
                 bool could_default_create_channel();
 
-                inline std::shared_ptr<TSServer> ref() { return this->self.lock(); }
+                inline std::shared_ptr<VirtualServer> ref() { return this->self.lock(); }
                 inline bool disable_ip_saving() { return this->_disable_ip_saving; }
                 inline std::chrono::system_clock::time_point start_timestamp() { return this->startTimestamp; };
 
@@ -279,7 +279,7 @@ namespace ts {
                 bool assignDefaultChannel(const std::shared_ptr<ConnectedClient>&, bool join);
 
             private:
-                std::weak_ptr<TSServer> self;
+                std::weak_ptr<VirtualServer> self;
 
                 //Locks by tick, start and stop
                 threads::Mutex stateLock;

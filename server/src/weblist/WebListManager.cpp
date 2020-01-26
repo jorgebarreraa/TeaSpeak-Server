@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <thread>
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 #include "log/LogUtils.h"
 #include "TeamSpeakWebClient.h"
 #include "WebListManager.h"
@@ -33,7 +33,7 @@ WebListManager::~WebListManager() {
     event_base_free(base);
 }
 
-void WebListManager::enable_report(const std::shared_ptr<ts::server::TSServer> &server) {
+void WebListManager::enable_report(const std::shared_ptr<ts::server::VirtualServer> &server) {
     {
         unique_lock lock(this->entry_lock);
         for(const auto& entry : this->entries) {
@@ -49,7 +49,7 @@ void WebListManager::enable_report(const std::shared_ptr<ts::server::TSServer> &
     }
 }
 
-bool WebListManager::reports_enabled(const std::shared_ptr<ts::server::TSServer> &server) {
+bool WebListManager::reports_enabled(const std::shared_ptr<ts::server::VirtualServer> &server) {
     {
         lock_guard lock(this->entry_lock);
         for(const auto& entry : this->entries) {
@@ -59,7 +59,7 @@ bool WebListManager::reports_enabled(const std::shared_ptr<ts::server::TSServer>
     return false;
 }
 
-void WebListManager::disable_report(const std::shared_ptr<ts::server::TSServer> &server) {
+void WebListManager::disable_report(const std::shared_ptr<ts::server::VirtualServer> &server) {
     if(!server) return;
 
     unique_lock lock(this->entry_lock);

@@ -3,7 +3,7 @@
 #include <log/LogUtils.h>
 #include <misc/memtracker.h>
 #include "Group.h"
-#include "TSServer.h"
+#include "VirtualServer.h"
 #include "src/client/ConnectedClient.h"
 #include "InstanceHandler.h"
 #include "src/server/file/FileServer.h"
@@ -88,7 +88,7 @@ Group::~Group() {
     memtrack::freed<Group>(this);
 }
 
-GroupManager::GroupManager(const shared_ptr<TSServer> &server, sql::SqlManager *sql, std::shared_ptr<GroupManager> root) : server(server), sql(sql), root(std::move(root)) { }
+GroupManager::GroupManager(const shared_ptr<VirtualServer> &server, sql::SqlManager *sql, std::shared_ptr<GroupManager> root) : server(server), sql(sql), root(std::move(root)) { }
 
 GroupManager::~GroupManager() {}
 

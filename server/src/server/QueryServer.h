@@ -20,7 +20,7 @@ namespace ts {
     class Group;
 
     namespace server {
-        class TSServer;
+        class VirtualServer;
         class QueryClient;
 
         struct QueryLoginCredentials {

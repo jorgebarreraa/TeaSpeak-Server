@@ -211,7 +211,7 @@ std::shared_ptr<file::FileTransfereKey> FileServer::generateUploadTransferKey(st
     return result;
 }
 
-std::shared_ptr<file::Directory> FileServer::resolveDirectory(const shared_ptr<TSServer> &server, std::shared_ptr<BasicChannel> channel, std::string subPath) {
+std::shared_ptr<file::Directory> FileServer::resolveDirectory(const shared_ptr<VirtualServer> &server, std::shared_ptr<BasicChannel> channel, std::string subPath) {
     fs::path path = fs::u8path("server_" + to_string(server ? server->getServerId() : 0) + "/channel_" + to_string(channel->channelId()));
     if(!findFile(path))
         this->createDirectory(path.string(), nullptr);
@@ -222,7 +222,7 @@ std::shared_ptr<file::Directory> FileServer::resolveDirectory(const shared_ptr<T
     return static_pointer_cast<file::Directory>(ffile);
 }
 
-std::shared_ptr<file::Directory> FileServer::iconDirectory(const shared_ptr<TSServer> &server) {
+std::shared_ptr<file::Directory> FileServer::iconDirectory(const shared_ptr<VirtualServer> &server) {
     fs::path root = fs::u8path(this->rootPath);
     fs::path path = fs::u8path("server_" + to_string(server ? server->getServerId() : 0) + "/icons");
     if(!fs::exists(root / path)) {
@@ -232,13 +232,13 @@ std::shared_ptr<file::Directory> FileServer::iconDirectory(const shared_ptr<TSSe
     return static_pointer_cast<file::Directory>(findFile(path.string()));
 }
 
-bool FileServer::iconExists(const shared_ptr<TSServer> &server, IconId icon) {
+bool FileServer::iconExists(const shared_ptr<VirtualServer> &server, IconId icon) {
     if(icon == 0) return false;
     if(icon < 1000) return true;
     return this->findFile("icon_" + to_string(icon), this->iconDirectory(server)) != nullptr;
 }
 
-std::shared_ptr<file::Directory> FileServer::avatarDirectory(const shared_ptr<TSServer> &server) {
+std::shared_ptr<file::Directory> FileServer::avatarDirectory(const shared_ptr<VirtualServer> &server) {
     fs::path path = fs::u8path("server_" + to_string(server ? server->getServerId() : 0) + "/avatars");
     if(!findFile(path))
         this->createDirectory(path.string(), nullptr);
@@ -246,7 +246,7 @@ std::shared_ptr<file::Directory> FileServer::avatarDirectory(const shared_ptr<TS
 }
 
 #define TS3_ICON_HASH "icon_1001"
-void FileServer::setupServer(const shared_ptr<TSServer> &server) {
+void FileServer::setupServer(const shared_ptr<VirtualServer> &server) {
     auto dir = iconDirectory(server);
     if(!dir) {
         logError(LOG_FT,"Failed to find icon directory for server {}", server ? server->getServerId() : 0);
@@ -261,11 +261,11 @@ void FileServer::setupServer(const shared_ptr<TSServer> &server) {
     }
 }
 
-std::string FileServer::server_file_base(const std::shared_ptr<ts::server::TSServer> &server) {
+std::string FileServer::server_file_base(const std::shared_ptr<ts::server::VirtualServer> &server) {
     return rootPath + "/server_" + to_string(server->getServerId());
 }
 
-void FileServer::deleteServer(const shared_ptr<TSServer> &server) {
+void FileServer::deleteServer(const shared_ptr<VirtualServer> &server) {
     fs::path path = fs::u8path(rootPath + "/server_" + to_string(server ? server->getServerId() : 0));
     if(fs::exists(path)) {
         error_code error;
@@ -591,7 +591,7 @@ void FileServer::tickFileClient(std::shared_ptr<FileClient> cl) {
 }
 
 struct TransfareGroup {
-    shared_ptr<TSServer> server;
+    shared_ptr<VirtualServer> server;
     deque<shared_ptr<FileClient>> clients;
     enum {
         upload,

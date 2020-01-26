@@ -48,8 +48,8 @@ namespace ts {
 
                 std::chrono::time_point<std::chrono::system_clock> getStartTimestamp(){ return startTimestamp; }
 
-                void executeTick(TSServer*);
-                void cancelExecute(TSServer*);
+                void executeTick(VirtualServer*);
+                void cancelExecute(VirtualServer*);
 
                 bool reloadConfig(std::vector<std::string>& /* errors */, bool /* reload file */);
                 void setWebCertRoot(const std::string& /* key */, const std::string& /* certificate */, const std::string& /* revision */);

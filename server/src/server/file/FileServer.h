@@ -72,7 +72,7 @@ namespace ts {
 
 
     namespace server {
-        class TSServer;
+        class VirtualServer;
         class FileClient;
 
         //FIXME Valid path
@@ -106,14 +106,14 @@ namespace ts {
                 std::shared_ptr<file::FileTransfereKey> generateDownloadTransferKey(std::string &errorMessage, std::string targetFile, size_t offset, const std::shared_ptr<ConnectedClient>&);
                 std::shared_ptr<file::FileTransfereKey> generateUploadTransferKey(std::string &errorMessage, std::string targetFile, size_t size, size_t offset, const std::shared_ptr<ConnectedClient>&);
 
-                std::shared_ptr<file::Directory> resolveDirectory(const std::shared_ptr<TSServer> &, std::shared_ptr<BasicChannel>, std::string = "");
-                std::shared_ptr<file::Directory> iconDirectory(const std::shared_ptr<TSServer> &);
-                bool iconExists(const std::shared_ptr<TSServer> &, IconId);
-                std::shared_ptr<file::Directory> avatarDirectory(const std::shared_ptr<TSServer> &);
+                std::shared_ptr<file::Directory> resolveDirectory(const std::shared_ptr<VirtualServer> &, std::shared_ptr<BasicChannel>, std::string = "");
+                std::shared_ptr<file::Directory> iconDirectory(const std::shared_ptr<VirtualServer> &);
+                bool iconExists(const std::shared_ptr<VirtualServer> &, IconId);
+                std::shared_ptr<file::Directory> avatarDirectory(const std::shared_ptr<VirtualServer> &);
 
-                std::string server_file_base(const std::shared_ptr<TSServer> &);
-                void setupServer(const std::shared_ptr<TSServer> &);
-                void deleteServer(const std::shared_ptr<TSServer> &);
+                std::string server_file_base(const std::shared_ptr<VirtualServer> &);
+                void setupServer(const std::shared_ptr<VirtualServer> &);
+                void deleteServer(const std::shared_ptr<VirtualServer> &);
 
                 void tickFileClient(std::shared_ptr<FileClient>);
                 void instanceTick();

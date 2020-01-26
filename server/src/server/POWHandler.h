@@ -6,7 +6,7 @@
 #include <src/client/voice/PrecomputedPuzzles.h>
 #include <Definitions.h>
 #include "VoiceServer.h"
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 
 namespace ts {
     namespace server {

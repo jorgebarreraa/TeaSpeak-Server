@@ -16,7 +16,7 @@ if(!this->server) return command_result{error::server_invalid_id};
 
 /* TODO: Play lock the server here with read? So the client dosn't get kicked within that moment */
 #define CMD_REF_SERVER(variable_name)   \
-std::shared_ptr<TSServer> variable_name = this->getServer(); \
+std::shared_ptr<VirtualServer> variable_name = this->getServer(); \
 if(!variable_name) return command_result{error::server_invalid_id};
 
 #define CMD_REQ_CHANNEL  \
@@ -45,7 +45,7 @@ namespace ts {
     }
 
     namespace server {
-        class TSServer;
+        class VirtualServer;
         class MusicClient;
         class WebClient;
         class MusicClient;
@@ -56,7 +56,7 @@ namespace ts {
         };
 
         class ConnectedClient : public DataClient {
-                friend class TSServer;
+                friend class VirtualServer;
                 friend class VoiceServer;
                 friend class VoiceClient;
                 friend class MusicClient;
@@ -70,7 +70,7 @@ namespace ts {
                 friend class ts::GroupManager;
                 friend class ServerManager;
             public:
-                explicit ConnectedClient(sql::SqlManager*, const std::shared_ptr<TSServer>& server);
+                explicit ConnectedClient(sql::SqlManager*, const std::shared_ptr<VirtualServer>& server);
                 ~ConnectedClient() override;
 
                 ConnectionState connectionState(){ return this->state; }
@@ -96,7 +96,7 @@ namespace ts {
 
                 inline std::shared_ptr<BasicChannel> getChannel(){ return this->currentChannel; }
                 inline ChannelId getChannelId(){ auto channel = this->currentChannel; return channel ? channel->channelId() : 0; }
-                inline std::shared_ptr<TSServer> getServer(){ return this->server; }
+                inline std::shared_ptr<VirtualServer> getServer(){ return this->server; }
                 inline ServerId  getServerId(){ return this->server ? this->server->getServerId() : (ServerId) 0; }
 
                 //bool channelSubscribed(const std::shared_ptr<BasicChannel>&);

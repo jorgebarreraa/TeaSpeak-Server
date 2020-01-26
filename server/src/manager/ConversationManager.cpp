@@ -2,7 +2,7 @@
 
 #include "./ConversationManager.h"
 #include "../InstanceHandler.h"
-#include "../TSServer.h"
+#include "src/VirtualServer.h"
 
 #include <experimental/filesystem>
 #include <log/LogUtils.h>
@@ -1257,7 +1257,7 @@ size_t Conversation::delete_messages(const std::chrono::system_clock::time_point
     return max(delete_count, delete_count_volatile);
 }
 
-ConversationManager::ConversationManager(const std::shared_ptr<ts::server::TSServer> &server) : _ref_server(server) { }
+ConversationManager::ConversationManager(const std::shared_ptr<ts::server::VirtualServer> &server) : _ref_server(server) { }
 
 ConversationManager::~ConversationManager() { }
 

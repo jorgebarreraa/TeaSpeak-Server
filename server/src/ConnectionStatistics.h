@@ -7,7 +7,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
     }
 
     namespace stats {

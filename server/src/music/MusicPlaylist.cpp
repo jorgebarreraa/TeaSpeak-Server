@@ -1,7 +1,7 @@
 #include <linked_helper.h>
 #include <json/json.h>
 #include "MusicPlaylist.h"
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 #include "src/client/ConnectedClient.h"
 #include <log/LogUtils.h>
 #include "src/client/music/internal_provider/channel_replay/ChannelProvider.h"
@@ -23,7 +23,7 @@ void Playlist::set_self_ref(const std::shared_ptr<ts::music::Playlist> &ref) {
     this->_self = ref;
 }
 
-std::shared_ptr<server::TSServer> Playlist::get_server() {
+std::shared_ptr<server::VirtualServer> Playlist::get_server() {
     auto handle = this->ref_handle();
     if(!handle) return nullptr;
     return handle->ref_server();

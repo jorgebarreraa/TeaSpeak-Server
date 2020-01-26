@@ -9,14 +9,14 @@
 namespace ts {
     namespace server {
         class MusicClient;
-        class TSServer;
+        class VirtualServer;
     }
 
     namespace music {
         class PlayablePlaylist;
 
         class MusicBotManager {
-                friend class server::TSServer;
+                friend class server::VirtualServer;
                 friend class server::MusicClient;
             public:
                 static threads::ThreadPool tick_music;
@@ -25,7 +25,7 @@ namespace ts {
 
                 static void adjustTickPool();
 
-                MusicBotManager(const std::shared_ptr<server::TSServer>&);
+                MusicBotManager(const std::shared_ptr<server::VirtualServer>&);
                 ~MusicBotManager();
 
                 void load_bots();
@@ -57,12 +57,12 @@ namespace ts {
                 std::shared_ptr<PlayablePlaylist> create_playlist(ClientDbId /* owner */, const std::string& /* owner name */);
                 bool delete_playlist(PlaylistId /* id */, std::string& /* error */);
 
-                inline std::shared_ptr<server::TSServer> ref_server() { return this->handle.lock(); }
+                inline std::shared_ptr<server::VirtualServer> ref_server() { return this->handle.lock(); }
                 inline std::shared_ptr<MusicBotManager> ref() { return this->_self.lock(); }
             private:
                 std::weak_ptr<MusicBotManager> _self;
 
-                std::weak_ptr<server::TSServer> handle;
+                std::weak_ptr<server::VirtualServer> handle;
                 int sqlCreateMusicBot(int, std::string*, std::string*);
 
                 std::recursive_mutex music_bots_lock;

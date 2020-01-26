@@ -5,7 +5,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
         class SpeakingClient : public ConnectedClient {
             public:
                 struct VoicePacketFlags {
@@ -32,7 +32,7 @@ namespace ts {
                     UNSET = 0xff
                 };
 
-                SpeakingClient(sql::SqlManager* a, const std::shared_ptr<TSServer>& b) : ConnectedClient(a, b) {
+                SpeakingClient(sql::SqlManager* a, const std::shared_ptr<VirtualServer>& b) : ConnectedClient(a, b) {
                     speak_begin = std::chrono::system_clock::now();
                     speak_last_packet = std::chrono::system_clock::now();
                 };

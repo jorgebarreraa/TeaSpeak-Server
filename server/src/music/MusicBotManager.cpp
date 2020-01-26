@@ -1,4 +1,4 @@
-#include <src/TSServer.h>
+#include <src/VirtualServer.h>
 #include <misc/rnd.h>
 #include <misc/digest.h>
 #include <misc/base64.h>
@@ -31,7 +31,7 @@ void MusicBotManager::shutdown() {
     load_music.shutdown();
 }
 
-MusicBotManager::MusicBotManager(const shared_ptr<server::TSServer>& server) : handle(server) { }
+MusicBotManager::MusicBotManager(const shared_ptr<server::VirtualServer>& server) : handle(server) { }
 
 MusicBotManager::~MusicBotManager() { }
 

@@ -293,7 +293,7 @@ inline void cmd_filelist_append_files(ServerId sid, Command &command, vector<std
 //pattern=%asd%
 
 struct ClientDbArgs {
-    shared_ptr<TSServer> server;
+    shared_ptr<VirtualServer> server;
     int index = 0;
     int offset = 0;
     int resultIndex = 0;

@@ -9,14 +9,14 @@
 struct event_base;
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
     }
     namespace weblist {
         class TSWebClient;
         class WebListManager {
             private:
                 struct Entry {
-                    std::shared_ptr<server::TSServer> server;
+                    std::shared_ptr<server::VirtualServer> server;
                     std::shared_ptr<TSWebClient> current_request;
 
                     std::chrono::system_clock::time_point last_success;
@@ -30,9 +30,9 @@ namespace ts {
                 WebListManager();
                 ~WebListManager();
 
-                void enable_report(const std::shared_ptr<server::TSServer>& /* server */);
-                bool reports_enabled(const std::shared_ptr<server::TSServer>& /* server */);
-                void disable_report(const std::shared_ptr<server::TSServer>& /* server */);
+                void enable_report(const std::shared_ptr<server::VirtualServer>& /* server */);
+                bool reports_enabled(const std::shared_ptr<server::VirtualServer>& /* server */);
+                void disable_report(const std::shared_ptr<server::VirtualServer>& /* server */);
 
                 void tick();
 

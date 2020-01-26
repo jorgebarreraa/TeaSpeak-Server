@@ -9,7 +9,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
     }
 
     namespace music {
@@ -39,7 +39,7 @@ namespace ts {
                     std::shared_ptr<MusicPlayer> player;
                 };
 
-                typedef std::function<std::shared_ptr<LoadedData>(const std::shared_ptr<server::TSServer>& /* server */, const std::shared_ptr<PlayableSong>& entry, std::string& error)> song_loader_t;
+                typedef std::function<std::shared_ptr<LoadedData>(const std::shared_ptr<server::VirtualServer>& /* server */, const std::shared_ptr<PlayableSong>& entry, std::string& error)> song_loader_t;
                 typedef threads::Future<std::shared_ptr<LoadedData>> song_future_t;
 
             public:
@@ -56,7 +56,7 @@ namespace ts {
                 virtual ~PlayableSong();
 
                 inline std::shared_ptr<song_loader_t> song_loader() { return this->_loader_function; }
-                std::shared_ptr<song_future_t> get_loader(const std::shared_ptr<server::TSServer>&, bool /* create if not exists */ = true);
+                std::shared_ptr<song_future_t> get_loader(const std::shared_ptr<server::VirtualServer>&, bool /* create if not exists */ = true);
                 inline std::shared_ptr<MusicPlayer> get_player() {
                     auto data = this->song_loaded_data();
                     if(!data) return nullptr;

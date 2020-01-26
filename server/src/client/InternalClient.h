@@ -6,7 +6,7 @@ namespace ts {
     namespace server {
         class InternalClient : public ConnectedClient {
             public:
-                InternalClient(sql::SqlManager*, const std::shared_ptr<server::TSServer>&, std::string, bool);
+                InternalClient(sql::SqlManager*, const std::shared_ptr<server::VirtualServer>&, std::string, bool);
                 ~InternalClient();
 
                 void setSharedLock(const std::shared_ptr<ConnectedClient>& _this){

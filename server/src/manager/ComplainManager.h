@@ -6,7 +6,7 @@
 
 namespace ts {
     namespace  server {
-        class TSServer;
+        class VirtualServer;
     }
     struct ComplainEntry;
 }
@@ -21,7 +21,7 @@ namespace ts {
 
     class ComplainManager {
         public:
-            ComplainManager(server::TSServer*);
+            ComplainManager(server::VirtualServer*);
             ~ComplainManager();
 
             bool loadComplains();
@@ -36,7 +36,7 @@ namespace ts {
 
             std::shared_ptr<ComplainEntry> createComplain(ClientDbId target, ClientDbId reporter, std::string msg);
         private:
-            server::TSServer* server;
+            server::VirtualServer* server;
             threads::Mutex entryLock;
             std::deque<std::shared_ptr<ComplainEntry>> entries;
     };

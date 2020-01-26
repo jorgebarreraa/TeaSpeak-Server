@@ -1,7 +1,7 @@
 #include <event.h>
 #include <algorithm>
 #include <log/LogUtils.h>
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 #include "VoiceIOManager.h"
 #include "VoiceServer.h"
 #include "src/client/voice/VoiceClient.h"
@@ -17,7 +17,7 @@ VoiceIOManager::VoiceIOManager(){ }
 
 VoiceIOManager::~VoiceIOManager() { }
 
-std::shared_ptr<IOServerHandler> VoiceIOManager::enableIo(server::TSServer *server) {
+std::shared_ptr<IOServerHandler> VoiceIOManager::enableIo(server::VirtualServer *server) {
     auto server_io = std::make_shared<IOServerHandler>(server);
 
     this->adjustExecutors(this->servers.size() + 1);
@@ -43,7 +43,7 @@ std::shared_ptr<IOServerHandler> VoiceIOManager::enableIo(server::TSServer *serv
     return server_io;
 }
 
-void VoiceIOManager::disableIo(server::TSServer* server) {
+void VoiceIOManager::disableIo(server::VirtualServer* server) {
     std::shared_ptr<IOServerHandler> server_io;
     {
         threads::MutexLock l(this->serverLock);
@@ -192,7 +192,7 @@ std::shared_ptr<IOEventLoop> VoiceIOManager::less_used_io_loop(vector<shared_ptr
     return current;
 }
 
-IOServerHandler::IOServerHandler(server::TSServer* server) : server(server) { }
+IOServerHandler::IOServerHandler(server::VirtualServer* server) : server(server) { }
 
 IOServerHandler::~IOServerHandler() {
     for(const auto& entry : this->event_loop_events) {

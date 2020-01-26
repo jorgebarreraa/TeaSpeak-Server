@@ -11,7 +11,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
         namespace conversation {
             struct ConversationEntry {
                 std::chrono::system_clock::time_point message_timestamp;
@@ -222,7 +222,7 @@ namespace ts {
 
             class ConversationManager {
                 public:
-                    ConversationManager(const std::shared_ptr<TSServer>& /* server */);
+                    ConversationManager(const std::shared_ptr<VirtualServer>& /* server */);
                     virtual ~ConversationManager();
 
                     void initialize(const std::shared_ptr<ConversationManager>& _this);
@@ -239,12 +239,12 @@ namespace ts {
                         return this->_conversations;
                     }
 
-                    ts_always_inline std::shared_ptr<TSServer> ref_server() {
+                    ts_always_inline std::shared_ptr<VirtualServer> ref_server() {
                         return this->_ref_server.lock();
                     }
                 private:
                     std::weak_ptr<ConversationManager> _ref_this;
-                    std::weak_ptr<TSServer> _ref_server;
+                    std::weak_ptr<VirtualServer> _ref_server;
 
                     std::mutex _conversations_lock;
                     std::deque<std::shared_ptr<Conversation>> _conversations;

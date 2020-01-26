@@ -21,7 +21,7 @@
 #include "server/QueryServer.h"
 #include "InstanceHandler.h"
 #include "Configuration.h"
-#include "TSServer.h"
+#include "VirtualServer.h"
 #include "src/manager/ConversationManager.h"
 #include <misc/sassert.h>
 
@@ -39,11 +39,11 @@ using namespace ts::buffer;
 #endif
 
 extern ts::server::InstanceHandler* serverInstance;
-TSServer::TSServer(uint16_t serverId, sql::SqlManager* database) : serverId(serverId), sql(database) {
-    memtrack::allocated<TSServer>(this);
+VirtualServer::VirtualServer(uint16_t serverId, sql::SqlManager* database) : serverId(serverId), sql(database) {
+    memtrack::allocated<VirtualServer>(this);
 }
 
-bool TSServer::initialize(bool test_properties) {
+bool VirtualServer::initialize(bool test_properties) {
     assert(self.lock());
 
     this->_properties = serverInstance->databaseHelper()->loadServerProperties(self.lock());
@@ -232,8 +232,8 @@ bool TSServer::initialize(bool test_properties) {
     return true;
 }
 
-TSServer::~TSServer() {
-    memtrack::freed<TSServer>(this);
+VirtualServer::~VirtualServer() {
+    memtrack::freed<VirtualServer>(this);
     delete this->tokenManager;
     delete this->groups;
     delete this->channelTree;
@@ -289,7 +289,7 @@ inline vector<string> split_hosts(const std::string& message, char delimiter) {
     return result;
 }
 
-bool TSServer::start(std::string& error) {
+bool VirtualServer::start(std::string& error) {
     {
         threads::Mutex lock(this->stateLock);
         if(this->state != ServerState::OFFLINE){
@@ -433,18 +433,18 @@ bool TSServer::start(std::string& error) {
     return true;
 }
 
-std::string TSServer::publicServerKey() {
+std::string VirtualServer::publicServerKey() {
     size_t keyBufferLength = 265;
     char keyBuffer[keyBufferLength];
     if(ecc_export((unsigned char *) keyBuffer, &keyBufferLength, PK_PUBLIC, this->_serverKey) != CRYPT_OK) return "";
     return base64::encode(string(keyBuffer, keyBufferLength));
 }
 
-bool TSServer::running() {
+bool VirtualServer::running() {
     return this->state == ServerState::BOOTING || this->state == ServerState::ONLINE;
 }
 
-void TSServer::preStop(const std::string& reason) {
+void VirtualServer::preStop(const std::string& reason) {
     {
         threads::MutexLock lock(this->stateLock);
         if(!this->running() && this->state != ServerState::SUSPENDING) return;
@@ -466,7 +466,7 @@ void TSServer::preStop(const std::string& reason) {
     }
 }
 
-void TSServer::stop(const std::string& reason) {
+void VirtualServer::stop(const std::string& reason) {
     auto self_lock = this->self.lock();
     assert(self_lock);
     {
@@ -532,7 +532,7 @@ void TSServer::stop(const std::string& reason) {
     this->serverAdmin->server = nullptr;
 }
 
-size_t TSServer::onlineClients() {
+size_t VirtualServer::onlineClients() {
     size_t result = 0;
 
     lock_guard lock(this->clients.lock);
@@ -545,7 +545,7 @@ size_t TSServer::onlineClients() {
     return result;
 }
 
-OnlineClientReport TSServer::onlineStats() {
+OnlineClientReport VirtualServer::onlineStats() {
     OnlineClientReport response{};
 
     {
@@ -575,7 +575,7 @@ OnlineClientReport TSServer::onlineStats() {
     return response;
 }
 
-std::shared_ptr<ConnectedClient> TSServer::findClient(sockaddr_in *addr) {
+std::shared_ptr<ConnectedClient> VirtualServer::findClient(sockaddr_in *addr) {
     lock_guard lock(this->clients.lock);
     for(const auto& elm : this->clients.clients) {
         if(elm && elm->isAddressV4())
@@ -586,7 +586,7 @@ std::shared_ptr<ConnectedClient> TSServer::findClient(sockaddr_in *addr) {
     return nullptr;
 }
 
-std::shared_ptr<ConnectedClient> TSServer::findClient(uint16_t client_id) {
+std::shared_ptr<ConnectedClient> VirtualServer::findClient(uint16_t client_id) {
     lock_guard lock(this->clients.lock);
     if(this->clients.clients.size() > client_id)
         return this->clients.clients[client_id];
@@ -594,7 +594,7 @@ std::shared_ptr<ConnectedClient> TSServer::findClient(uint16_t client_id) {
         return nullptr;
 }
 
-deque<shared_ptr<ConnectedClient>> TSServer::findClientsByCldbId(uint64_t cldbId) {
+deque<shared_ptr<ConnectedClient>> VirtualServer::findClientsByCldbId(uint64_t cldbId) {
     deque<shared_ptr<ConnectedClient>> result;
 
     lock_guard lock(this->clients.lock);
@@ -607,7 +607,7 @@ deque<shared_ptr<ConnectedClient>> TSServer::findClientsByCldbId(uint64_t cldbId
     return result;
 }
 
-deque<shared_ptr<ConnectedClient>> TSServer::findClientsByUid(std::string uid) {
+deque<shared_ptr<ConnectedClient>> VirtualServer::findClientsByUid(std::string uid) {
     lock_guard lock(this->clients.lock);
 
     deque<shared_ptr<ConnectedClient>> result;
@@ -621,7 +621,7 @@ deque<shared_ptr<ConnectedClient>> TSServer::findClientsByUid(std::string uid) {
     return result;
 }
 
-std::shared_ptr<ConnectedClient> TSServer::findClient(std::string name, bool ignoreCase) {
+std::shared_ptr<ConnectedClient> VirtualServer::findClient(std::string name, bool ignoreCase) {
     if(ignoreCase) {
         std::transform(name.begin(), name.end(), name.begin(), ::tolower);
     }
@@ -645,7 +645,7 @@ std::shared_ptr<ConnectedClient> TSServer::findClient(std::string name, bool ign
     return nullptr;
 }
 
-bool TSServer::forEachClient(std::function<void(std::shared_ptr<ConnectedClient>)> function) {
+bool VirtualServer::forEachClient(std::function<void(std::shared_ptr<ConnectedClient>)> function) {
     for(const auto& elm : this->getClients()) {
         shared_lock close_lock(elm->finalDisconnectLock, try_to_lock_t{});
         if(close_lock.owns_lock()) //If not locked than client is on the way to disconnect
@@ -656,7 +656,7 @@ bool TSServer::forEachClient(std::function<void(std::shared_ptr<ConnectedClient>
     return true;
 }
 
-std::vector<std::shared_ptr<ConnectedClient>> TSServer::getClients() {
+std::vector<std::shared_ptr<ConnectedClient>> VirtualServer::getClients() {
     vector<shared_ptr<ConnectedClient>> clients;
 
     {
@@ -672,7 +672,7 @@ std::vector<std::shared_ptr<ConnectedClient>> TSServer::getClients() {
     return clients;
 }
 
-deque<shared_ptr<ConnectedClient>> TSServer::getClientsByChannel(std::shared_ptr<BasicChannel> channel) {
+deque<shared_ptr<ConnectedClient>> VirtualServer::getClientsByChannel(std::shared_ptr<BasicChannel> channel) {
     assert(this);
 
     auto s_channel = dynamic_pointer_cast<ServerChannel>(channel);
@@ -694,7 +694,7 @@ deque<shared_ptr<ConnectedClient>> TSServer::getClientsByChannel(std::shared_ptr
     return result;
 }
 
-deque<shared_ptr<ConnectedClient>> TSServer::getClientsByChannelRoot(const std::shared_ptr<BasicChannel> &root, bool lock) {
+deque<shared_ptr<ConnectedClient>> VirtualServer::getClientsByChannelRoot(const std::shared_ptr<BasicChannel> &root, bool lock) {
     assert(this);
 
     shared_lock channel_lock(this->channel_tree_lock, defer_lock);
@@ -710,7 +710,7 @@ deque<shared_ptr<ConnectedClient>> TSServer::getClientsByChannelRoot(const std::
     return result;
 }
 
-bool TSServer::notifyServerEdited(std::shared_ptr<ConnectedClient> invoker, deque<string> keys) {
+bool VirtualServer::notifyServerEdited(std::shared_ptr<ConnectedClient> invoker, deque<string> keys) {
     if(!invoker) return false;
 
     Command cmd("notifyserveredited");
@@ -733,7 +733,7 @@ bool TSServer::notifyServerEdited(std::shared_ptr<ConnectedClient> invoker, dequ
     return true;
 }
 
-bool TSServer::notifyClientPropertyUpdates(std::shared_ptr<ConnectedClient> client, const deque<shared_ptr<property::PropertyDescription>>& keys, bool selfNotify) {
+bool VirtualServer::notifyClientPropertyUpdates(std::shared_ptr<ConnectedClient> client, const deque<shared_ptr<property::PropertyDescription>>& keys, bool selfNotify) {
     if(keys.empty()) return false;
     this->forEachClient([&](const shared_ptr<ConnectedClient>& cl) {
         shared_lock client_channel_lock(client->channel_lock);
@@ -743,7 +743,7 @@ bool TSServer::notifyClientPropertyUpdates(std::shared_ptr<ConnectedClient> clie
     return true;
 }
 
-void TSServer::broadcastMessage(std::shared_ptr<ConnectedClient> invoker, std::string message) {
+void VirtualServer::broadcastMessage(std::shared_ptr<ConnectedClient> invoker, std::string message) {
     if(!invoker) {
         logCritical(this->serverId, "Tried to broadcast with an invalid invoker!");
         return;
@@ -753,7 +753,7 @@ void TSServer::broadcastMessage(std::shared_ptr<ConnectedClient> invoker, std::s
     });
 }
 
-std::vector<std::shared_ptr<GroupAssignment>> CalculateCache::getGroupAssignments(TSServer* server, ClientDbId cldbid, ClientType type) {
+std::vector<std::shared_ptr<GroupAssignment>> CalculateCache::getGroupAssignments(VirtualServer* server, ClientDbId cldbid, ClientType type) {
     if(assignment_server_groups_set) return assignment_server_groups;
 
     assignment_server_groups = server->getGroupManager()->getServerGroups(cldbid, type);
@@ -761,7 +761,7 @@ std::vector<std::shared_ptr<GroupAssignment>> CalculateCache::getGroupAssignment
     return assignment_server_groups;
 }
 
-std::shared_ptr<GroupAssignment> CalculateCache::getChannelAssignment(TSServer* server, ClientDbId client_dbid, ChannelId channel_id) {
+std::shared_ptr<GroupAssignment> CalculateCache::getChannelAssignment(VirtualServer* server, ClientDbId client_dbid, ChannelId channel_id) {
     if(this->assignment_channel_group_set && this->assignment_channel_group_channel == channel_id) return this->assignment_channel_group;
 
     auto channel = this->getServerChannel(server, channel_id);
@@ -771,7 +771,7 @@ std::shared_ptr<GroupAssignment> CalculateCache::getChannelAssignment(TSServer* 
     return assignment_channel_group;
 }
 
-std::shared_ptr<BasicChannel> CalculateCache::getServerChannel(ts::server::TSServer *server, ts::ChannelId channel_id) {
+std::shared_ptr<BasicChannel> CalculateCache::getServerChannel(ts::server::VirtualServer *server, ts::ChannelId channel_id) {
     if(this->last_server_channel == channel_id)
         return this->server_channel;
     this->last_server_channel = channel_id;
@@ -783,7 +783,7 @@ ts_always_inline bool channel_ignore_permission(ts::permission::PermissionType t
     return permission::i_icon_id == type;
 }
 
-vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlaggedValue>> TSServer::calculate_permissions(
+vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlaggedValue>> VirtualServer::calculate_permissions(
         const std::deque<permission::PermissionType>& permissions,
         ClientDbId client_dbid,
         ClientType client_type,
@@ -1000,7 +1000,7 @@ vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlagge
     return result;
 }
 
-permission::v2::PermissionFlaggedValue TSServer::calculate_permission(
+permission::v2::PermissionFlaggedValue VirtualServer::calculate_permission(
         permission::PermissionType permission,
         ClientDbId cldbid,
         ClientType type,
@@ -1013,7 +1013,7 @@ permission::v2::PermissionFlaggedValue TSServer::calculate_permission(
     return result.front().second;
 }
 
-bool TSServer::verifyServerPassword(std::string password, bool hashed) {
+bool VirtualServer::verifyServerPassword(std::string password, bool hashed) {
     if(!this->properties()[property::VIRTUALSERVER_FLAG_PASSWORD].as<bool>()) return true;
     if(password.empty()) return false;
 
@@ -1026,12 +1026,12 @@ bool TSServer::verifyServerPassword(std::string password, bool hashed) {
     return password == this->properties()[property::VIRTUALSERVER_PASSWORD].as<std::string>();
 }
 
-float TSServer::averagePacketLoss() {
+float VirtualServer::averagePacketLoss() {
     //TODO Average packet loss
     return 0.f;
 }
 
-float TSServer::averagePing() {
+float VirtualServer::averagePing() {
     float count = 0;
     float sum = 0;
 
@@ -1053,7 +1053,7 @@ float TSServer::averagePing() {
     return sum / count;
 }
 
-bool TSServer::resetPermissions(std::string& token) {
+bool VirtualServer::resetPermissions(std::string& token) {
     LOG_SQL_CMD(sql::command(this->sql, "DELETE FROM `permissions` WHERE `serverId` = :serverId", variable{":serverId", this->serverId}).execute());
     LOG_SQL_CMD(sql::command(this->sql, "DELETE FROM `assignedGroups` WHERE `serverId` = :serverId", variable{":serverId", this->serverId}).execute());
     LOG_SQL_CMD(sql::command(this->sql, "DELETE FROM `groups` WHERE `serverId` = :serverId", variable{":serverId", this->serverId}).execute());
@@ -1149,7 +1149,7 @@ bool TSServer::resetPermissions(std::string& token) {
     return true;
 }
 
-void TSServer::ensureValidDefaultGroups() {
+void VirtualServer::ensureValidDefaultGroups() {
     auto default_server_group = this->getGroupManager()->defaultGroup(GROUPTARGET_SERVER, true);
     if(!default_server_group) {
         logError(this->serverId, "Missing server's default server group! (Id: {})", this->properties()[property::VIRTUALSERVER_DEFAULT_SERVER_GROUP].value());

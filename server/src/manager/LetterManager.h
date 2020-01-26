@@ -6,7 +6,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
     }
 
 
@@ -26,7 +26,7 @@ namespace ts {
 
         class LetterManager {
             public:
-                LetterManager(server::TSServer*);
+                LetterManager(server::VirtualServer*);
                 ~LetterManager();
 
 
@@ -39,7 +39,7 @@ namespace ts {
 
                 void createLetter(ClientUid sender, ClientUid reciver, std::string subject, std::string message);
             private:
-                server::TSServer* server;
+                server::VirtualServer* server;
         };
     }
 }

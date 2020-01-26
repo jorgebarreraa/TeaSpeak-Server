@@ -15,7 +15,7 @@ using namespace ts::server;
     #define TCP_NOPUSH TCP_CORK
 #endif
 
-WebControlServer::WebControlServer(const std::shared_ptr<TSServer>& handle) : handle(handle) {}
+WebControlServer::WebControlServer(const std::shared_ptr<VirtualServer>& handle) : handle(handle) {}
 WebControlServer::~WebControlServer() = default;
 
 bool WebControlServer::start(const std::deque<std::shared_ptr<WebControlServer::Binding>>& bindings, std::string& error) {

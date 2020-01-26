@@ -290,7 +290,7 @@ command_result QueryClient::handleCommandLogout(Command &) {
 
 command_result QueryClient::handleCommandServerSelect(Command &cmd) {
     CMD_RESET_IDLE;
-    shared_ptr<TSServer> target;
+    shared_ptr<VirtualServer> target;
 
     if(cmd[0].has("port")){
         target = serverInstance->getVoiceServerManager()->findServerByPort(cmd["port"].as<uint16_t>());
@@ -581,7 +581,7 @@ command_result QueryClient::handleCommandServerCreate(Command& cmd) {
     }
 
     string startError;
-    shared_ptr<TSServer> server;
+    shared_ptr<VirtualServer> server;
 
     milliseconds time_create, time_wait, time_start, time_global;
     {

@@ -49,7 +49,7 @@ set(SERVER_SOURCE_FILES
         src/client/voice/VoiceClientPacketHandler.cpp
         src/client/voice/VoiceClientView.cpp
         src/TS3ServerClientManager.cpp
-        src/TSServer.cpp
+        src/VirtualServer.cpp
         src/TS3ServerHeartbeat.cpp
         src/SignalHandler.cpp
         src/server/VoiceServer.cpp

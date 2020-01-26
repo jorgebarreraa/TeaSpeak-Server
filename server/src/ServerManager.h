@@ -4,7 +4,7 @@
 #include <EventLoop.h>
 #include "client/voice/PrecomputedPuzzles.h"
 #include "server/VoiceIOManager.h"
-#include "TSServer.h"
+#include "VirtualServer.h"
 
 namespace ts {
     namespace server {
@@ -32,15 +32,15 @@ namespace ts {
 
                 bool initialize(bool execute_autostart = true);
 
-                std::shared_ptr<TSServer> createServer(std::string, uint16_t);
-                bool deleteServer(std::shared_ptr<TSServer>);
+                std::shared_ptr<VirtualServer> createServer(std::string, uint16_t);
+                bool deleteServer(std::shared_ptr<VirtualServer>);
 
-                std::shared_ptr<TSServer> findServerById(ServerId);
-                std::shared_ptr<TSServer> findServerByPort(uint16_t);
+                std::shared_ptr<VirtualServer> findServerById(ServerId);
+                std::shared_ptr<VirtualServer> findServerByPort(uint16_t);
                 uint16_t next_available_port();
                 ServerId next_available_server_id(bool& /* success */);
                 
-                std::deque<std::shared_ptr<TSServer>> serverInstances(){
+                std::deque<std::shared_ptr<VirtualServer>> serverInstances(){
                     threads::MutexLock l(this->instanceLock);
                     return instances;
                 }
@@ -54,8 +54,8 @@ namespace ts {
                 void shutdownAll(const std::string&);
 
                 //Dotn use shared_ptr references to keep sure that they be hold in memory
-                bool createServerSnapshot(Command &cmd, std::shared_ptr<TSServer> server, int version, std::string &error);
-                std::shared_ptr<TSServer> createServerFromSnapshot(std::shared_ptr<TSServer> old, std::string, uint16_t, const ts::Command &, std::string &);
+                bool createServerSnapshot(Command &cmd, std::shared_ptr<VirtualServer> server, int version, std::string &error);
+                std::shared_ptr<VirtualServer> createServerFromSnapshot(std::shared_ptr<VirtualServer> old, std::string, uint16_t, const ts::Command &, std::string &);
 
                 size_t maxSlotLimit(){ return 254; }
 
@@ -81,7 +81,7 @@ namespace ts {
                 State state = State::STOPPED;
                 InstanceHandler* handle;
                 threads::Mutex instanceLock;
-                std::deque<std::shared_ptr<TSServer>> instances;
+                std::deque<std::shared_ptr<VirtualServer>> instances;
                 protocol::PuzzleManager* puzzles = nullptr;
 
                 event::EventExecutor* execute_loop = nullptr;

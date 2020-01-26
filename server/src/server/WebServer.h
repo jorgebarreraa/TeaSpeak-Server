@@ -7,7 +7,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
         class WebClient;
 
         class WebControlServer {
@@ -21,14 +21,14 @@ namespace ts {
                     inline std::string as_string() { return net::to_string(address, true); }
                 };
 
-                explicit WebControlServer(const std::shared_ptr<TSServer>&);
+                explicit WebControlServer(const std::shared_ptr<VirtualServer>&);
                 ~WebControlServer();
 
                 bool start(const std::deque<std::shared_ptr<Binding>>& /* bindings */, std::string& /* error */);
                 inline bool running(){ return _running; }
                 void stop();
 
-                std::shared_ptr<TSServer> getTS(){ return this->handle; }
+                std::shared_ptr<VirtualServer> getTS(){ return this->handle; }
 
                 std::deque<std::shared_ptr<WebClient>> connectedClients(){
                     threads::MutexLock l(this->clientLock);
@@ -36,7 +36,7 @@ namespace ts {
                 }
 
             private:
-                std::shared_ptr<TSServer> handle = nullptr;
+                std::shared_ptr<VirtualServer> handle = nullptr;
 
                 threads::Mutex clientLock;
                 std::deque<std::shared_ptr<WebClient>> clients;

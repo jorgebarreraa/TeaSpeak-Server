@@ -24,7 +24,7 @@ DEFINE_VARIABLE_TRANSFORM(ts::server::BanStringType, VARTYPE_INT, std::to_string
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
         class ConnectedClient;
 
         struct BanRecord {

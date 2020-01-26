@@ -8,7 +8,7 @@
 #include <log/LogUtils.h>
 
 #include "VoiceClient.h"
-#include "../../TSServer.h"
+#include "src/VirtualServer.h"
 #include "../../server/VoiceServer.h"
 
 using namespace std;

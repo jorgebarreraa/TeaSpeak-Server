@@ -16,7 +16,7 @@ namespace ts {
     }
 
     namespace server {
-        class TSServer;
+        class VirtualServer;
         class ConnectedClient;
         class VoiceClient;
         class POWHandler;
@@ -35,7 +35,7 @@ namespace ts {
                 friend struct io::IOEventLoopEvents;
                 friend class POWHandler;
             public:
-                explicit VoiceServer(const std::shared_ptr<TSServer>& server);
+                explicit VoiceServer(const std::shared_ptr<VirtualServer>& server);
                 ~VoiceServer();
 
                 bool start(const std::deque<std::shared_ptr<VoiceServerBinding>>&, std::string&);
@@ -60,10 +60,10 @@ namespace ts {
                     return result;
                 }
 
-                inline std::shared_ptr<TSServer> get_server() { return this->server; }
+                inline std::shared_ptr<VirtualServer> get_server() { return this->server; }
             private:
                 std::unique_ptr<POWHandler> pow_handler;
-                std::shared_ptr<TSServer> server = nullptr;
+                std::shared_ptr<VirtualServer> server = nullptr;
 
                 bool running = false;
                 std::deque<std::shared_ptr<VoiceServerBinding>> bindings;

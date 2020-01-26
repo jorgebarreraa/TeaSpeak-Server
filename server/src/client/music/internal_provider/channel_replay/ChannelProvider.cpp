@@ -21,7 +21,7 @@ struct AudioFileInfo {
 
 extern ts::server::InstanceHandler* serverInstance;
 threads::Future<std::shared_ptr<::music::MusicPlayer>> ChannelProvider::createPlayer(const std::string &url, void*, void* ptr_server) {
-    auto server = ((TSServer*) ptr_server)->ref();
+    auto server = ((VirtualServer*) ptr_server)->ref();
     threads::Future<std::shared_ptr<::music::MusicPlayer>> future;
 
     if(server) {

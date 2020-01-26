@@ -44,7 +44,7 @@ namespace ts {
                     STOPPED
                 };
 
-                MusicClient(const std::shared_ptr<TSServer>&,const std::string&);
+                MusicClient(const std::shared_ptr<VirtualServer>&,const std::string&);
                 virtual ~MusicClient() override;
 
                 void setSharedLock(const std::shared_ptr<ConnectedClient> &_this){

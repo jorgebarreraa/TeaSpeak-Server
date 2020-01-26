@@ -3,7 +3,7 @@
 #include <misc/memtracker.h>
 #include <misc/sassert.h>
 #include "misc/rnd.h"
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 #include "src/client/ConnectedClient.h"
 #include "src/server/file/FileServer.h"
 #include "src/InstanceHandler.h"
@@ -60,7 +60,7 @@ void ServerChannel::setProperties(const std::shared_ptr<Properties> &ptr) {
     BasicChannel::setProperties(ptr);
 }
 
-ServerChannelTree::ServerChannelTree(const std::shared_ptr<server::TSServer>& server, sql::SqlManager* sql) : sql(sql), server(server) { }
+ServerChannelTree::ServerChannelTree(const std::shared_ptr<server::VirtualServer>& server, sql::SqlManager* sql) : sql(sql), server(server) { }
 
 ServerChannelTree::~ServerChannelTree() { }
 

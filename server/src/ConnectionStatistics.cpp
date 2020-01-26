@@ -4,7 +4,7 @@
 
 #include <misc/memtracker.h>
 #include "ConnectionStatistics.h"
-#include "TSServer.h"
+#include "VirtualServer.h"
 
 using namespace std;
 using namespace std::chrono;

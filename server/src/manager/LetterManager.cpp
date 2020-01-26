@@ -1,7 +1,7 @@
 #include <sql/SqlQuery.h>
 #include <log/LogUtils.h>
 #include "LetterManager.h"
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -11,7 +11,7 @@ using namespace ts::server;
 
 //`serverId` INT NOT NULL, `sender` TEXT, `receiver` TEXT, `created` INT, `subject` TEXT, `message` TEXT
 
-LetterManager::LetterManager(server::TSServer* server) : server(server) {}
+LetterManager::LetterManager(server::VirtualServer* server) : server(server) {}
 LetterManager::~LetterManager() {}
 
 size_t LetterManager::unread_letter_count(const ts::ClientUid &client_unique_id) {

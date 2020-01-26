@@ -8,7 +8,7 @@
 #include "../client/voice/VoiceClient.h"
 #include "../Configuration.h"
 #include <log/LogUtils.h>
-#include "../TSServer.h"
+#include "src/VirtualServer.h"
 #include <misc/endianness.h>
 #include "../ServerManager.h"
 #include "../InstanceHandler.h"
@@ -26,7 +26,7 @@ using namespace ts;
 
 extern InstanceHandler* serverInstance;
 
-VoiceServer::VoiceServer(const std::shared_ptr<TSServer>& server) {
+VoiceServer::VoiceServer(const std::shared_ptr<VirtualServer>& server) {
     this->server = server;
     this->pow_handler = make_unique<POWHandler>(this);
 }

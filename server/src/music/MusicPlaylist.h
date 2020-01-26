@@ -119,7 +119,7 @@ namespace ts {
                 bool _songs_loaded = false;
 
                 sql::SqlManager* get_sql();
-                std::shared_ptr<server::TSServer> get_server();
+                std::shared_ptr<server::VirtualServer> get_server();
                 ServerId get_server_id();
 
                 std::shared_mutex playlist_lock;

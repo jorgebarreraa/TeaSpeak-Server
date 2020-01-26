@@ -37,10 +37,10 @@ namespace ts {
         class VoiceClientConnection;
     }
     namespace server {
-        class TSServer;
+        class VirtualServer;
 
         class VoiceClient : public SpeakingClient {
-                friend class TSServer;
+                friend class VirtualServer;
                 friend class VoiceServer;
                 friend class POWHandler;
                 friend class ts::connection::VoiceClientConnection;

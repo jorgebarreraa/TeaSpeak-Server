@@ -242,7 +242,7 @@ command_result ConnectedClient::handleCommandChannelGroupCopy(Command &cmd) {
         global_update = !this->server || !group_manager->isLocalGroup(group_manager->findGroup(target_group_id));
     }
 
-    for(const auto& server : (global_update ? serverInstance->getVoiceServerManager()->serverInstances() : deque<shared_ptr<TSServer>>{this->server}))
+    for(const auto& server : (global_update ? serverInstance->getVoiceServerManager()->serverInstances() : deque<shared_ptr<VirtualServer>>{this->server}))
         if(server)
             server->forEachClient([](shared_ptr<ConnectedClient> cl) {
                 cl->notifyChannelGroupList();

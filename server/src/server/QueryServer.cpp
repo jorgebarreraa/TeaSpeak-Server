@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <netinet/tcp.h>
 #include <poll.h>
-#include <src/TSServer.h>
+#include <src/VirtualServer.h>
 #include <src/client/query/QueryClient.h>
 #include <src/client/InternalClient.h>
 #include <misc/rnd.h>

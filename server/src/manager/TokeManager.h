@@ -8,7 +8,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
     }
 
     namespace token {
@@ -29,7 +29,7 @@ namespace ts {
 
         class TokenManager {
             public:
-                TokenManager(server::TSServer*);
+                TokenManager(server::VirtualServer*);
                 ~TokenManager();
                 bool loadTokens();
 
@@ -39,7 +39,7 @@ namespace ts {
                 bool deleteToke(const std::string&);
             private:
                 int loadTokenFromDb(int length, char** values, char** columns);
-                server::TSServer* handle;
+                server::VirtualServer* handle;
                 std::vector<std::shared_ptr<TokenEntry>> tokens;
         };
     }

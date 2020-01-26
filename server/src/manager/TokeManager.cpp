@@ -9,7 +9,7 @@
 #include <misc/rnd.h>
 #include <log/LogUtils.h>
 #include "TokeManager.h"
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -17,7 +17,7 @@ using namespace ts;
 using namespace ts::server;
 using namespace ts::token;
 
-TokenManager::TokenManager(server::TSServer* handle) : handle(handle) {
+TokenManager::TokenManager(server::VirtualServer* handle) : handle(handle) {
 
 }
 

@@ -13,7 +13,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
         class ConnectedClient;
     }
 
@@ -145,11 +145,11 @@ namespace ts {
     class GroupManager {
             friend class ServerChannelTree;
             friend class Group;
-            friend class server::TSServer;
+            friend class server::VirtualServer;
         public:
             static int64_t generateGroupId(sql::SqlManager* sql);
 
-            GroupManager(const std::shared_ptr<server::TSServer> &, sql::SqlManager *, std::shared_ptr<GroupManager> root = nullptr);
+            GroupManager(const std::shared_ptr<server::VirtualServer> &, sql::SqlManager *, std::shared_ptr<GroupManager> root = nullptr);
             ~GroupManager();
 
             bool loadGroupFormDatabase(GroupId id = 0);
@@ -221,7 +221,7 @@ namespace ts {
             void handleChannelDeleted(const ChannelId& /* channel id */);
         private:
             std::shared_ptr<GroupManager> root = nullptr;
-            std::weak_ptr<server::TSServer> server;
+            std::weak_ptr<server::VirtualServer> server;
             ServerId getServerId();
 
             sql::SqlManager* sql;

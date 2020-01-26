@@ -1,6 +1,6 @@
 
 #include <breakpad/client/linux/handler/exception_handler.h>
-#include "TSServer.h"
+#include "VirtualServer.h"
 #include "SignalHandler.h"
 #include "ServerManager.h"
 #include "InstanceHandler.h"

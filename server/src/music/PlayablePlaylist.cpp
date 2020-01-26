@@ -1,5 +1,5 @@
 #include "PlayablePlaylist.h"
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 #include "src/client/music/MusicClient.h"
 #include "src/client/ConnectedClient.h"
 #include <log/LogUtils.h>

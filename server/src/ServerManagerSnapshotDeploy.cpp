@@ -163,7 +163,7 @@ struct SnapshotPermissionEntry {
     }
 };
 
-std::shared_ptr<TSServer> ServerManager::createServerFromSnapshot(shared_ptr<TSServer> old, std::string host,
+std::shared_ptr<VirtualServer> ServerManager::createServerFromSnapshot(shared_ptr<VirtualServer> old, std::string host,
                                                                   uint16_t port, const ts::Command &arguments,
                                                                   std::string &error) {
     ServerId serverId = 0;
@@ -671,7 +671,7 @@ std::shared_ptr<TSServer> ServerManager::createServerFromSnapshot(shared_ptr<TSS
     if(old)
         this->deleteServer(old);
     //Now we load the server
-    auto server = make_shared<TSServer>(serverId, this->handle->getSql());
+    auto server = make_shared<VirtualServer>(serverId, this->handle->getSql());
     server->self = server;
     if(!server->initialize(false)) {
         //FIXME Error handling!
@@ -721,7 +721,7 @@ inline bool writePermissions(const shared_ptr<permission::v2::PermissionManager>
     return true;
 }
 
-inline void writeRelations(const shared_ptr<TSServer>& server, GroupTarget type, Command& cmd, int& index, int version) {
+inline void writeRelations(const shared_ptr<VirtualServer>& server, GroupTarget type, Command& cmd, int& index, int version) {
     PermissionCommandTuple parm{cmd, index, version, 0, 0};
     auto res = sql::command(server->getSql(), "SELECT `cldbid`, `groups`.`groupId`, `channelId`, `until` FROM `assignedGroups` INNER JOIN `groups` ON `groups`.`serverId` = `assignedGroups`.`serverId` AND `groups`.`groupId` = `assignedGroups`.`groupId` WHERE `groups`.`serverId` = :sid AND `groups`.target = :type",
                             variable{":sid", server->getServerId()},
@@ -767,7 +767,7 @@ struct DatabaseMusicbot {
     std::string bot_unique_id;
 };
 
-bool ServerManager::createServerSnapshot(Command &cmd, shared_ptr<TSServer> server, int version, std::string &error) {
+bool ServerManager::createServerSnapshot(Command &cmd, shared_ptr<VirtualServer> server, int version, std::string &error) {
 
     int index = 0;
 

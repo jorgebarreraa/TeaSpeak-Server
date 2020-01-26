@@ -1,13 +1,13 @@
 #include <algorithm>
 #include <log/LogUtils.h>
 #include "ComplainManager.h"
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 
 using namespace std;
 using namespace std::chrono;
 using namespace ts;
 
-ComplainManager::ComplainManager(server::TSServer* server) : server(server) { }
+ComplainManager::ComplainManager(server::VirtualServer* server) : server(server) { }
 ComplainManager::~ComplainManager() {
     this->entries.clear();
 }

@@ -8,7 +8,7 @@
 #include <ThreadPool/Timer.h>
 
 #include "src/Configuration.h"
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 #include "src/InstanceHandler.h"
 #include "src/server/QueryServer.h"
 #include "src/server/file/FileServer.h"

@@ -1,4 +1,4 @@
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 #include "TeamSpeakWebClient.h"
 #include "log/LogUtils.h"
 #include "src/server/VoiceServer.h"
@@ -7,7 +7,7 @@ using namespace ts;
 using namespace ts::weblist;
 using namespace ts::server;
 
-TSWebClient::TSWebClient(const std::shared_ptr<TSServer> &server, struct event_base *event_base, uint16_t session_index, bool resend_name) : server(server), event_base(event_base), session_index(session_index), send_name(resend_name) { }
+TSWebClient::TSWebClient(const std::shared_ptr<VirtualServer> &server, struct event_base *event_base, uint16_t session_index, bool resend_name) : server(server), event_base(event_base), session_index(session_index), send_name(resend_name) { }
 
 TSWebClient::~TSWebClient() {
     this->unregister_events(true);

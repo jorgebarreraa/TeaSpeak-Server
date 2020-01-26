@@ -11,7 +11,7 @@ using namespace std::chrono;
 
 PlayableSong::~PlayableSong() = default;
 
-shared_ptr<PlayableSong::song_future_t> PlayableSong::get_loader(const std::shared_ptr<server::TSServer>& server, bool spawn_new) {
+shared_ptr<PlayableSong::song_future_t> PlayableSong::get_loader(const std::shared_ptr<server::VirtualServer>& server, bool spawn_new) {
     if(!spawn_new || this->_loader_future) return this->_loader_future;
 
     this->_loader_future = make_shared<PlayableSong::song_future_t>();

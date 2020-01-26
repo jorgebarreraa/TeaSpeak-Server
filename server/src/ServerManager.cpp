@@ -119,7 +119,7 @@ bool ServerManager::initialize(bool autostart) {
         }
 
 
-        auto server = make_shared<TSServer>(id, this->handle->getSql());
+        auto server = make_shared<VirtualServer>(id, this->handle->getSql());
         server->self = server;
         if(!server->initialize(true)) {
             //FIXME error handling
@@ -180,14 +180,14 @@ bool ServerManager::initialize(bool autostart) {
     return true;
 }
 
-shared_ptr<TSServer> ServerManager::findServerById(ServerId sid) {
+shared_ptr<VirtualServer> ServerManager::findServerById(ServerId sid) {
     for(auto server : this->serverInstances())
         if(server->getServerId() == sid)
             return server;
     return nullptr;
 }
 
-shared_ptr<TSServer> ServerManager::findServerByPort(uint16_t port) {
+shared_ptr<VirtualServer> ServerManager::findServerByPort(uint16_t port) {
     for(const auto& server : this->serverInstances()){
         if(server->properties()[property::VIRTUALSERVER_PORT] == port) return server;
         if(server->running() && server->getVoiceServer())
@@ -306,7 +306,7 @@ size_t ServerManager::usedSlots() {
     return res;
 }
 
-shared_ptr<TSServer> ServerManager::createServer(std::string hosts, uint16_t port) {
+shared_ptr<VirtualServer> ServerManager::createServer(std::string hosts, uint16_t port) {
     bool sid_success = false;
 
     ServerId serverId = this->next_available_server_id(sid_success);
@@ -321,7 +321,7 @@ shared_ptr<TSServer> ServerManager::createServer(std::string hosts, uint16_t por
     if(!prop_copy.success)
         logCritical(LOG_GENERAL, "Failed to copy default server properties: {}", prop_copy.fmtStr());
 
-    auto server = make_shared<TSServer>(serverId, this->handle->getSql());
+    auto server = make_shared<VirtualServer>(serverId, this->handle->getSql());
     server->self = server;
     if(!server->initialize(true)) {
         //FIXME error handling
@@ -337,7 +337,7 @@ shared_ptr<TSServer> ServerManager::createServer(std::string hosts, uint16_t por
     return server;
 }
 
-bool ServerManager::deleteServer(shared_ptr<TSServer> server) {
+bool ServerManager::deleteServer(shared_ptr<VirtualServer> server) {
     {
         threads::MutexLock l(this->instanceLock);
         bool found = false;
@@ -347,7 +347,7 @@ bool ServerManager::deleteServer(shared_ptr<TSServer> server) {
                 break;
             }
         if(!found) return false;
-        this->instances.erase(std::remove_if(this->instances.begin(), this->instances.end(), [&](const shared_ptr<TSServer>& s) {
+        this->instances.erase(std::remove_if(this->instances.begin(), this->instances.end(), [&](const shared_ptr<VirtualServer>& s) {
             return s == server;
         }), this->instances.end());
     }

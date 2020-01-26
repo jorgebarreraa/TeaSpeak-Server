@@ -7,7 +7,7 @@
 
 namespace ts {
     namespace server {
-        class TSServer;
+        class VirtualServer;
     }
 
     namespace weblist {
@@ -21,7 +21,7 @@ namespace ts {
                     S_FINALIZED
                 };
 
-                TSWebClient(const std::shared_ptr <server::TSServer> &server, struct event_base *event_base, uint16_t session_index, bool /* resend name */);
+                TSWebClient(const std::shared_ptr <server::VirtualServer> &server, struct event_base *event_base, uint16_t session_index, bool /* resend name */);
                 virtual ~TSWebClient();
 
                 void report();
@@ -32,7 +32,7 @@ namespace ts {
                 std::function<void(const std::string&, bool)> callback_error;
                 std::function<void()> callback_success;
             private:
-                std::shared_ptr<server::TSServer> server;
+                std::shared_ptr<server::VirtualServer> server;
                 struct event_base* event_base = nullptr;
                 std::thread close_thread;
                 State state;

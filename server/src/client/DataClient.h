@@ -7,7 +7,7 @@
 #include <BasicChannel.h>
 #include <Error.h>
 #include <netinet/in.h>
-#include "../TSServer.h"
+#include "src/VirtualServer.h"
 #include "../Group.h"
 
 #define DEBUG_PERMISSION
@@ -17,10 +17,10 @@ namespace ts {
         class MusicBotManager;
     }
     namespace server {
-        class TSServer;
+        class VirtualServer;
 
         class DataClient {
-                friend class TSServer;
+                friend class VirtualServer;
                 friend class QueryServer;
                 friend class music::MusicBotManager;
             public:
@@ -51,7 +51,7 @@ namespace ts {
                     }
                 };
 
-                DataClient(sql::SqlManager*, const std::shared_ptr<TSServer>&);
+                DataClient(sql::SqlManager*, const std::shared_ptr<VirtualServer>&);
                 virtual ~DataClient();
 
 
@@ -100,7 +100,7 @@ namespace ts {
                 virtual bool loadDataForCurrentServer();
             protected:
                 sql::SqlManager* sql;
-                std::shared_ptr<TSServer> server;
+                std::shared_ptr<VirtualServer> server;
 
                 std::shared_ptr<permission::v2::PermissionManager> clientPermissions = nullptr;
                 std::shared_ptr<Properties> _properties;

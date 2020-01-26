@@ -6,7 +6,7 @@ using namespace std;
 using namespace ts;
 using namespace ts::server;
 
-InternalClient::InternalClient(sql::SqlManager* sql,const std::shared_ptr<server::TSServer>& handle, std::string displayName, bool generalClient) : ConnectedClient(sql, handle) {
+InternalClient::InternalClient(sql::SqlManager* sql,const std::shared_ptr<server::VirtualServer>& handle, std::string displayName, bool generalClient) : ConnectedClient(sql, handle) {
     memtrack::allocated<InternalClient>(this);
     this->properties()[property::CLIENT_TYPE] = ClientType::CLIENT_INTERNAL;
     this->properties()[property::CLIENT_TYPE_EXACT] = ClientType::CLIENT_INTERNAL;

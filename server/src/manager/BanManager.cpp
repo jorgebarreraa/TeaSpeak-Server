@@ -2,7 +2,7 @@
 #include <utility>
 #include <log/LogUtils.h>
 #include "BanManager.h"
-#include "src/TSServer.h"
+#include "src/VirtualServer.h"
 #include "src/client/ConnectedClient.h"
 
 using namespace std;

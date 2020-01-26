@@ -1,6 +1,6 @@
 #include <csignal>
 #include <src/SignalHandler.h>
-#include <src/TSServer.h>
+#include <src/VirtualServer.h>
 #include <src/client/ConnectedClient.h>
 #include <src/ServerManager.h>
 #include <src/InstanceHandler.h>
