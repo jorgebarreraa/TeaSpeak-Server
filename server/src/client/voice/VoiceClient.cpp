@@ -47,8 +47,7 @@ VoiceClient::~VoiceClient() {
     memtrack::freed<VoiceClient>(this);
 }
 
-void VoiceClient::sendCommand0(const ts::Command &command, bool low, bool direct, std::unique_ptr<threads::Future<bool>> listener) {
-    auto cmd = command.build();
+void VoiceClient::sendCommand0(const std::string_view& cmd, bool low, bool direct, std::unique_ptr<threads::Future<bool>> listener) {
     if(cmd.empty()) {
         logCritical(this->getServerId(), "{} Attempted to send an empty command!", CLIENT_STR_LOG_PREFIX);
         return;
@@ -65,7 +64,7 @@ void VoiceClient::sendCommand0(const ts::Command &command, bool low, bool direct
     this->connection->sendPacket(packet, false, direct);
 
 #ifdef PKT_LOG_CMD
-    logTrace(this->getServerId(), "{}[Command][Server -> Client] Sending command {}. Command low: {}. Full command: {}", CLIENT_STR_LOG_PREFIX, command.command(), low, cmd);
+    logTrace(this->getServerId(), "{}[Command][Server -> Client] Sending command {}. Command low: {}. Full command: {}", CLIENT_STR_LOG_PREFIX, cmd.substr(0, cmd.find(' ')), low, cmd);
 #endif
 }
 void VoiceClient::sendAcknowledge(uint16_t packetId, bool low) {
@@ -173,7 +172,7 @@ bool VoiceClient::disconnect(ts::ViewReasonId reason_id, const std::string &reas
 
         self->closeConnection();
     }, system_clock::now() + seconds(5));
-    this->sendCommand0(cmd, false, false, std::move(listener));
+    this->sendCommand0(cmd.build(), false, false, std::move(listener));
     return true;
 }
 

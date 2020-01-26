@@ -57,69 +57,20 @@ namespace ts {
 
                 PropertyWrapper properties(){ return { this->_properties }; }
 
-                virtual std::deque<std::pair<permission::PermissionType, permission::PermissionValue>> permissionValues(permission::PermissionTestType test,
-                                                                                                                        const std::deque<permission::PermissionType>&,
-                                                                                                                        const std::shared_ptr<BasicChannel>& channel = nullptr,
-                                                                                                                        std::shared_ptr<CalculateCache> cache = nullptr,
-                                                                                                                        std::shared_ptr<TSServer> server = nullptr,
-                                                                                                                        bool server_defined = false);
-                inline permission::PermissionValue permissionValue(permission::PermissionType type, const std::shared_ptr<BasicChannel>& targetChannel = nullptr) {
-                    return this->permissionValue(permission::PERMTEST_ORDERED, type, targetChannel);
-                }
-
-                virtual permission::PermissionValue permissionValue(permission::PermissionTestType test,
-                                                                    permission::PermissionType,
-                                                                    const std::shared_ptr<BasicChannel>& channel = nullptr,
-                                                                    std::shared_ptr<CalculateCache> cache = nullptr,
-                                                                    std::shared_ptr<TSServer> server = nullptr,
-                                                                    bool server_defined = false);
-
-                virtual permission::v2::PermissionFlaggedValue permissionValueFlagged(
-                                                                    permission::PermissionType,
-                                                                    const std::shared_ptr<BasicChannel>& channel = nullptr,
-                                                                    std::shared_ptr<CalculateCache> cache = nullptr,
-                                                                    std::shared_ptr<TSServer> server = nullptr,
-                                                                    bool server_defined = false
+                /* main permission calculate function */
+                permission::v2::PermissionFlaggedValue calculate_permission(
+                        permission::PermissionType,
+                        ChannelId channel,
+                        bool granted = false,
+                        std::shared_ptr<CalculateCache> cache = nullptr
                 );
 
-                virtual bool permissionGranted(permission::PermissionTestType test,
-                                               permission::PermissionType,
-                                               permission::PermissionValue,
-                                               const std::shared_ptr<BasicChannel>& channel = nullptr,
-                                               bool required = true,
-                                               std::shared_ptr<CalculateCache> cache = nullptr,
-                                               std::shared_ptr<TSServer> server = nullptr,
-                                               bool server_defined = false);
-
-                inline permission::PermissionValue getPermissionGrantValue(permission::PermissionType type, const std::shared_ptr<BasicChannel>& targetChannel = nullptr) {
-                    return this->getPermissionGrantValue(permission::PERMTEST_ORDERED, type, targetChannel);
-                }
-
-                virtual permission::PermissionValue getPermissionGrantValue(permission::PermissionTestType test, permission::PermissionType, const std::shared_ptr<BasicChannel>& targetChannel = nullptr);
-                virtual bool permissionGrantGranted(permission::PermissionTestType test, permission::PermissionType, permission::PermissionValue, const std::shared_ptr<BasicChannel>& targetChannel = nullptr, bool required = true);
-
-                template <typename T>
-                inline bool permission_granted(T, permission::PermissionValue, bool = false) = delete; /* only permission values */
-                [[deprecated]] __always_inline bool permission_granted(ts::permission::PermissionValue value, ts::permission::PermissionValue required, bool enforce_required = true) {
-                    return DataClient::permission_granted({value, value != permNotGranted}, required, enforce_required);
-                }
-
-                static inline bool permission_granted(ts::permission::v2::PermissionFlaggedValue value, ts::permission::PermissionValue required, bool enforce_required = true) {
-                    if(required == permNotGranted || required == 0) {
-                        if(enforce_required)
-                            return value.value == -1 || value.value > 0;
-                        else
-                            return true;
-                    } else if(!value.has_value) {
-                        return false;
-                    } else {
-                        if(value.value == -1)
-                            return true;
-                        else if(value.value >= required)
-                            return true;
-                    }
-                    return false;
-                }
+                std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
+                        const std::deque<permission::PermissionType>&,
+                        ChannelId channel,
+                        bool granted = false,
+                        std::shared_ptr<CalculateCache> cache = nullptr
+                );
 
                 virtual std::vector<std::shared_ptr<GroupAssignment>> assignedServerGroups();
                 virtual std::shared_ptr<GroupAssignment> assignedChannelGroup(const std::shared_ptr<BasicChannel> &);
@@ -153,6 +104,8 @@ namespace ts {
 
                 std::shared_ptr<permission::v2::PermissionManager> clientPermissions = nullptr;
                 std::shared_ptr<Properties> _properties;
+
+                std::shared_ptr<BasicChannel> currentChannel = nullptr;
         };
     }
 }

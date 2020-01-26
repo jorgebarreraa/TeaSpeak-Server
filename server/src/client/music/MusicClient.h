@@ -54,6 +54,8 @@ namespace ts {
 
                 //Basic TeaSpeak stuff
                 void sendCommand(const ts::Command &command, bool low) override;
+                void sendCommand(const ts::command_builder &command, bool low) override;
+
                 bool disconnect(const std::string &reason) override;
                 bool closeConnection(const std::chrono::system_clock::time_point& = std::chrono::system_clock::time_point()) override;
                 void initialize_bot();

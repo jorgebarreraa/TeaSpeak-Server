@@ -783,9 +783,9 @@ ts_always_inline bool channel_ignore_permission(ts::permission::PermissionType t
     return permission::i_icon_id == type;
 }
 
-vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlaggedValue>> TSServer::calculatePermissions2(
-        ClientDbId client_dbid,
+vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlaggedValue>> TSServer::calculate_permissions(
         const std::deque<permission::PermissionType>& permissions,
+        ClientDbId client_dbid,
         ClientType client_type,
         ChannelId channel_id,
         bool calculate_granted,
@@ -1000,38 +1000,17 @@ vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlagge
     return result;
 }
 
-deque<pair<ts::permission::PermissionType, ts::permission::PermissionValue>> TSServer::calculatePermissions(
-        permission::PermissionTestType test_type,
-        ClientDbId client_dbid,
-        const std::deque<permission::PermissionType>& permissions,
-        ClientType client_type,
-        const std::shared_ptr<BasicChannel> &channel,
+permission::v2::PermissionFlaggedValue TSServer::calculate_permission(
+        permission::PermissionType permission,
+        ClientDbId cldbid,
+        ClientType type,
+        ChannelId channel,
+        bool granted,
         std::shared_ptr<CalculateCache> cache) {
-    if(permissions.empty()) return {};
+    auto result = this->calculate_permissions({permission}, cldbid, type, channel, granted, cache);
+    if(result.empty()) return {0, false};
 
-    auto data = calculatePermissions2(client_dbid, permissions, client_type, channel ? channel->channelId() : 0, false, cache);
-    deque<pair<ts::permission::PermissionType, ts::permission::PermissionValue>> result;
-    for(auto& entry : data)
-        result.emplace_back(entry.first, entry.second.has_value ? entry.second.value : permNotGranted);
-    return result;
-}
-
-permission::v2::PermissionFlaggedValue TSServer::calculatePermission2(ts::permission::PermissionType permission, ts::ClientDbId cldbid, ts::server::ClientType type, ts::ChannelId channel, std::shared_ptr<CalculateCache> cache) {
-    auto result = this->calculatePermissions2(cldbid, {permission}, type, channel, false, cache);
-    if(result.empty()) return {permNotGranted, false};
     return result.front().second;
-}
-
-ts::permission::PermissionValue TSServer::calculatePermission(permission::PermissionTestType test, ClientDbId cldbid, permission::PermissionType permission, ClientType client_type, const std::shared_ptr<BasicChannel>& channel, std::shared_ptr<CalculateCache> cache) {
-    auto result = this->calculatePermissions(test, cldbid, {permission}, client_type, channel, cache);
-    if(result.empty()) return permNotGranted;
-    return result.front().second;
-}
-
-ts::permission::PermissionValue TSServer::calculatePermissionGrant(permission::PermissionTestType test, ClientDbId cldbid, permission::PermissionType permission, ClientType client_type, const std::shared_ptr<BasicChannel>& channel) {
-    auto result = this->calculatePermissions2(cldbid, {permission}, client_type, channel ? channel->channelId() : 0, true, nullptr);
-    assert(!result.empty());
-    return result[0].second.has_value ? result[0].second.value : permNotGranted;
 }
 
 bool TSServer::verifyServerPassword(std::string password, bool hashed) {

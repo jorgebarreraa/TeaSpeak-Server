@@ -13,6 +13,7 @@
 #include <misc/sassert.h>
 #include <misc/timer.h>
 #include "./web/WebClient.h"
+#include "query/command3.h"
 
 using namespace std::chrono;
 using namespace std;
@@ -35,6 +36,18 @@ do {                                                                        \
     }                                                                       \
 } while(0)
 
+#define INVOKER_NEW(command, invoker)                                           \
+do {                                                                        \
+    if(invoker) {                                                           \
+        command.put_unchecked(0, "invokerid", invoker->getClientId());      \
+        command.put_unchecked(0, "invokername", invoker->getDisplayName());      \
+        command.put_unchecked(0, "invokeruid", invoker->getUid());      \
+    } else {                                                                \
+        command.put_unchecked(0, "invokerid", "0");      \
+        command.put_unchecked(0, "invokername", "undefined");      \
+        command.put_unchecked(0, "invokeruid", "undefined");      \
+    }                                                                       \
+} while(0)
 
 bool ConnectedClient::notifyServerGroupList() {
     Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifyservergrouplist" : "");
@@ -65,30 +78,34 @@ bool ConnectedClient::notifyServerGroupList() {
 
 
 bool ConnectedClient::notifyGroupPermList(const std::shared_ptr<Group>& group, bool as_sid) {
-    Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? group->target() == GROUPTARGET_SERVER ? "notifyservergrouppermlist" : "notifychannelgrouppermlist" : "");
+    ts::command_builder result{this->getExternalType() == CLIENT_TEAMSPEAK ? group->target() == GROUPTARGET_SERVER ? "notifyservergrouppermlist" : "notifychannelgrouppermlist" : ""};
+
     if (group->target() == GROUPTARGET_SERVER)
-        cmd["sgid"] = group->groupId();
+        result.put_unchecked(0, "sgid", group->groupId());
     else
-        cmd["cgid"] = group->groupId();
+        result.put_unchecked(0, "cgid", group->groupId());
 
     int index = 0;
 
     auto permissions = group->permissions()->permissions();
     auto permission_mapper = serverInstance->getPermissionMapper();
     auto client_type = this->getType();
+
+    result.reserve_bulks(permissions.size() * 2);
     for (const auto &permission_data : permissions) {
         auto& permission = get<1>(permission_data);
         if(!permission.flags.value_set)
             continue;
 
         if(as_sid) {
-            cmd[index]["permsid"] = permission_mapper->permission_name(client_type, get<0>(permission_data));
+            result.put_unchecked(index, "permsid", permission_mapper->permission_name(client_type, get<0>(permission_data)));
         } else {
-            cmd[index]["permid"] = (uint16_t) get<0>(permission_data);
+            result.put_unchecked(index, "permid", (uint16_t) get<0>(permission_data));
         }
-        cmd[index]["permvalue"] = permission.values.value;
-        cmd[index]["permnegated"] = permission.flags.negate;
-        cmd[index]["permskip"] = permission.flags.skip;
+
+        result.put_unchecked(index, "permvalue", permission.values.value);
+        result.put_unchecked(index, "permnegated", permission.flags.negate);
+        result.put_unchecked(index, "permskip", permission.flags.skip);
         index++;
     }
     for (const auto &permission_data : permissions) {
@@ -96,21 +113,23 @@ bool ConnectedClient::notifyGroupPermList(const std::shared_ptr<Group>& group, b
         if(!permission.flags.grant_set)
             continue;
 
+
         if(as_sid) {
-            cmd[index]["permsid"] = permission_mapper->permission_name_grant(client_type, get<0>(permission_data));
+            result.put_unchecked(index, "permsid", permission_mapper->permission_name_grant(client_type, get<0>(permission_data)));
         } else {
-            cmd[index]["permid"] = (uint16_t) (get<0>(permission_data) | PERM_ID_GRANT);
+            result.put_unchecked(index, "permid", (uint16_t) (get<0>(permission_data) | PERM_ID_GRANT));
         }
-        cmd[index]["permvalue"] = permission.values.grant;
-        cmd[index]["permnegated"] = permission.flags.negate;
-        cmd[index]["permskip"] = permission.flags.skip;
+
+        result.put_unchecked(index, "permvalue", permission.values.value);
+        result.put_unchecked(index, "permnegated", permission.flags.negate);
+        result.put_unchecked(index, "permskip", permission.flags.skip);
         index++;
     }
 
     if (index == 0)
         return false;
 
-    this->sendCommand(cmd);
+    this->sendCommand(result); //Need hack
     return true;
 }
 
@@ -341,7 +360,7 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
         }
     }
 
-    if(target->getClientId() == this->getClientId() || this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_client_remoteaddress_view, 1, target->currentChannel, true)) {
+    if(target->getClientId() == this->getClientId() || permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_remoteaddress_view, this->getChannelId()))) {
         notify["connection_client_ip"] = target->getLoggingPeerIp();
         notify["connection_client_port"] = target->getPeerPort();
     }
@@ -569,29 +588,29 @@ bool ConnectedClient::notifyClientEnterView(const std::shared_ptr<ConnectedClien
             break;
     }
 
-    Command cmd("notifycliententerview");
+    ts::command_builder builder{"notifycliententerview", 1024, 1};
 
-    cmd["cfid"] = from ? from->channelId() : 0;
-    cmd["ctid"] = to ? to->channelId() : 0;
-    cmd["reasonid"] = reasonId;
-    INVOKER(cmd, invoker);
+    builder.put_unchecked(0, "cfid", from ? from->channelId() : 0);
+    builder.put_unchecked(0, "ctid", to ? to->channelId() : 0);
+    builder.put_unchecked(0, "reasonid", reasonId);
+    INVOKER_NEW(builder, invoker);
     switch (reasonId) {
         case ViewReasonId::VREASON_MOVED:
         case ViewReasonId::VREASON_BAN:
         case ViewReasonId::VREASON_CHANNEL_KICK:
         case ViewReasonId::VREASON_SERVER_KICK:
-            cmd["reasonmsg"] = reason;
+            builder.put_unchecked(0, "reasonmsg", reason);
             break;
         default:
             break;
     }
 
     for (const auto &elm : client->properties()->list_properties(property::FLAG_CLIENT_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
-        cmd[elm.type().name] = elm.value();
+        builder.put_unchecked(0, elm.type().name, elm.value());
     }
 
     visibleClients.emplace_back(client);
-    this->sendCommand(cmd);
+    this->sendCommand(builder);
 
     return true;
 }

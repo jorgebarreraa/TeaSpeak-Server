@@ -6,6 +6,7 @@
 #include "music/Song.h"
 #include "../channel/ClientChannelView.h"
 #include "DataClient.h"
+#include "query/command3.h"
 
 #define CLIENT_STR_LOG_PREFIX_(this) (std::string("[") + this->getLoggingPeerIp() + ":" + std::to_string(this->getPeerPort()) + "/" + this->getDisplayName() + " | " + std::to_string(this->getClientId()) + "]")
 #define CLIENT_STR_LOG_PREFIX CLIENT_STR_LOG_PREFIX_(this)
@@ -36,40 +37,6 @@ if(this->shouldFloodBlock()) return command_result{error::ban_flooding};
 
 #define CMD_CHK_PARM_COUNT(count) \
 if(cmd.bulkCount() != count) return command_result{error::parameter_invalid_count};
-
-
-
-#define PERM_CHECK_CHANNEL_CR(pr, required, channel, req, cache) \
-do { \
-    if(!this->permissionGranted(permission::PERMTEST_ORDERED, pr, required, channel, req, cache)) {\
-        return command_result{pr}; \
-    }\
-} while(false)
-
-//If a permission is required it could not be -1
-#define PERM_CHECK_CHANNELR(pr, required, channel, req) PERM_CHECK_CHANNEL_CR(pr, required, channel, req, nullptr)
-
-//If a permission is required it could not be -1
-#define PERM_CHECK_CHANNEL(pr, required, channel) PERM_CHECK_CHANNELR(pr, required, channel, false)
-
-#define PERM_CHECKR(pr, required, req) PERM_CHECK_CHANNELR(pr, (required), nullptr, req)
-#define PERM_CHECK(pr, required) PERM_CHECKR(pr, required, false)
-
-/* optional parameter required. By default true */
-#define CACHED_PERM_CHECK(permission_type, required, ...) \
-do { \
-    if(!this->permission_granted(this->cached_permission_value(permission_type), required, #__VA_ARGS__)) \
-        return command_result{permission_type}; \
-} while(0)
-
-//p = permission | target_permission = channel permission | channel = target channel | requires a power
-
-#define PERM_CHECK_CHANNEL_NEEDED_CR(p, target_permission, channel, req, cache) \
-this->permissionGranted(permission::PERMTEST_ORDERED, p, (channel)->permissions()->getPermissionValue(permission::PERMTEST_ORDERED, target_permission, nullptr), channel, req, cache)
-
-#define PERM_CHECK_CHANNEL_NEEDEDR(p, target_permission, channel, req) PERM_CHECK_CHANNEL_NEEDED_CR(p, target_permission, channel, req, nullptr)
-
-#define PERM_CHECK_CHANNEL_NEEDED(p, target_permission, channel) PERM_CHECK_CHANNEL_NEEDEDR(p, target_permission, channel, true)
 
 namespace ts {
     class GroupManager;
@@ -120,6 +87,7 @@ namespace ts {
 
                 /* Note: Order is not guaranteed here! */
                 virtual void sendCommand(const ts::Command& command, bool low = false) = 0;
+                virtual void sendCommand(const ts::command_builder& command, bool low = false) = 0;
 
                 //General manager stuff
                 //FIXME cache the client id for speedup
@@ -127,6 +95,7 @@ namespace ts {
                 virtual void setClientId(uint16_t clId) { properties()[property::CLIENT_ID] = clId; }
 
                 inline std::shared_ptr<BasicChannel> getChannel(){ return this->currentChannel; }
+                inline ChannelId getChannelId(){ auto channel = this->currentChannel; return channel ? channel->channelId() : 0; }
                 inline std::shared_ptr<TSServer> getServer(){ return this->server; }
                 inline ServerId  getServerId(){ return this->server ? this->server->getServerId() : (ServerId) 0; }
 
@@ -289,18 +258,19 @@ namespace ts {
                 /*
                  * permission stuff
                  */
+                /*
                 inline permission::PermissionValue cached_permission_value(permission::PermissionType type) const {
                     std::lock_guard lock(this->cached_permissions_lock);
                     auto index = this->cached_permissions.find(type);
                     if(index != this->cached_permissions.end())
                         return index->second;
 
-                    /* We're only caching permissions which are granted to reduce memory */
+                     We're only caching permissions which are granted to reduce memory
                     //logError(this->getServerId(), "{} Looked up cached permission, which hasn't been cached!", CLIENT_STR_LOG_PREFIX);
                     return permNotGranted;
                 }
+                 */
                 bool update_cached_permissions();
-                permission::v2::PermissionFlaggedValue calculate_permission_value(const permission::PermissionType& /* permission type */, ChannelId /* target channel */);
             protected:
                 std::weak_ptr<ConnectedClient> _this;
 
@@ -309,7 +279,6 @@ namespace ts {
                 ConnectionState state = ConnectionState::UNKNWON;
                 sockaddr_storage remote_address;
 
-                std::shared_ptr<BasicChannel> currentChannel = nullptr;
                 bool allowedToTalk = false;
 
                 threads::Mutex disconnectLock;
@@ -358,23 +327,16 @@ namespace ts {
                 std::shared_mutex channel_lock;
 
                 std::mutex cached_permissions_lock;
-                std::map<permission::PermissionType, permission::PermissionValue> cached_permissions; /* contains all needed permissions which are set */
-                #pragma pack(push, 1)
-                struct CachedPermission {
-                    bool flag_skip : 1; /* could be enabled by server / channel or client group. If this flag is set we need no lookup for channel permissions */
-                    bool flag_value : 1; /* says if we have a value or not */
-                    permission::PermissionValue value;
-                };
-                static_assert(sizeof(CachedPermission) == 5);
-                #pragma pack(pop)
+                std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> cached_permissions; /* contains all needed permissions which are set */
 
-
-                permission::PermissionValue channels_view_power = permNotGranted;
-                permission::PermissionValue channels_ignore_view = permNotGranted;
+                permission::v2::PermissionFlaggedValue channels_view_power{0, false};
+                permission::v2::PermissionFlaggedValue channels_ignore_view{0, false};
+                permission::v2::PermissionFlaggedValue cpmerission_whisper_power{0, false};
+                permission::v2::PermissionFlaggedValue cpmerission_needed_whisper_power{0, false};
 
                 bool subscribeToAll = false;
                 uint16_t join_state_id = 1; /* default channel value is 0 and by default we need to calculate at least once, so we use 1 */
-                bool calculate_and_get_join_state(const std::shared_ptr<BasicChannel>&);
+                permission::PermissionType calculate_and_get_join_state(const std::shared_ptr<BasicChannel>&);
 
                 std::weak_ptr<MusicClient> selectedBot;
                 std::weak_ptr<MusicClient> subscribed_bot;
@@ -435,13 +397,13 @@ namespace ts {
                 command_result handleCommandServerGroupAutoAddPerm(Command&);
                 command_result handleCommandServerGroupAutoDelPerm(Command&);
 
-                command_result handleCommandClientAddPerm(Command&);  //TODO: Use cached permission values
-                command_result handleCommandClientDelPerm(Command&);  //TODO: Use cached permission values
-                command_result handleCommandClientPermList(Command&);  //TODO: Use cached permission values
+                command_result handleCommandClientAddPerm(Command&);  
+                command_result handleCommandClientDelPerm(Command&);  
+                command_result handleCommandClientPermList(Command&);  
 
-                command_result handleCommandChannelClientAddPerm(Command&);  //TODO: Use cached permission values
-                command_result handleCommandChannelClientDelPerm(Command&);  //TODO: Use cached permission values
-                command_result handleCommandChannelClientPermList(Command&);  //TODO: Use cached permission values
+                command_result handleCommandChannelClientAddPerm(Command&);  
+                command_result handleCommandChannelClientDelPerm(Command&);  
+                command_result handleCommandChannelClientPermList(Command&);  
 
                 command_result handleCommandChannelGroupAdd(Command&);
                 command_result handleCommandChannelGroupCopy(Command&);
@@ -459,12 +421,12 @@ namespace ts {
                 command_result handleCommandClientChatClosed(Command&);
 
                 //File transfare commands
-                command_result handleCommandFTGetFileList(Command&);  //TODO: Use cached permission values
-                command_result handleCommandFTCreateDir(Command&);  //TODO: Use cached permission values
-                command_result handleCommandFTDeleteFile(Command&);  //TODO: Use cached permission values
-                command_result handleCommandFTInitUpload(Command&);  //TODO: Use cached permission values
-                command_result handleCommandFTInitDownload(Command&); //TODO: Use cached permission values
-                command_result handleCommandFTGetFileInfo(Command&); //TODO: Use cached permission values
+                command_result handleCommandFTGetFileList(Command&);  
+                command_result handleCommandFTCreateDir(Command&);  
+                command_result handleCommandFTDeleteFile(Command&);  
+                command_result handleCommandFTInitUpload(Command&);  
+                command_result handleCommandFTInitDownload(Command&); 
+                command_result handleCommandFTGetFileInfo(Command&); 
                 //CMD_TODO handleCommandFTGetFileInfo -> 5 points
                 //CMD_TODO handleCommandFTStop -> 5 points
                 //CMD_TODO handleCommandFTRenameFile -> 5 points
@@ -527,20 +489,20 @@ namespace ts {
                 command_result handleCommandPermFind(Command&);
                 command_result handleCommandPermOverview(Command&);
 
-                command_result handleCommandChannelFind(Command&); //TODO: Use cached permission values
-                command_result handleCommandChannelInfo(Command&); //TODO: Use cached permission values
+                command_result handleCommandChannelFind(Command&); 
+                command_result handleCommandChannelInfo(Command&); 
 
-                command_result handleCommandMusicBotCreate(Command&); //TODO: Use cached permission values
-                command_result handleCommandMusicBotDelete(Command&); //TODO: Use cached permission values
-                command_result handleCommandMusicBotSetSubscription(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotCreate(Command&); 
+                command_result handleCommandMusicBotDelete(Command&); 
+                command_result handleCommandMusicBotSetSubscription(Command&); 
 
-                command_result handleCommandMusicBotPlayerInfo(Command&); //TODO: Use cached permission values
-                command_result handleCommandMusicBotPlayerAction(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotPlayerInfo(Command&); 
+                command_result handleCommandMusicBotPlayerAction(Command&); 
 
-                command_result handleCommandMusicBotQueueList(Command&);  //TODO: Use cached permission values
-                command_result handleCommandMusicBotQueueAdd(Command&); //TODO: Use cached permission values
-                command_result handleCommandMusicBotQueueRemove(Command&); //TODO: Use cached permission values
-                command_result handleCommandMusicBotQueueReorder(Command&); //TODO: Use cached permission values
+                command_result handleCommandMusicBotQueueList(Command&);  
+                command_result handleCommandMusicBotQueueAdd(Command&); 
+                command_result handleCommandMusicBotQueueRemove(Command&); 
+                command_result handleCommandMusicBotQueueReorder(Command&); 
 
                 command_result handleCommandMusicBotPlaylistAssign(Command&);
 
@@ -561,9 +523,9 @@ namespace ts {
                 command_result handleCommandPlaylistSongReorder(Command&);
                 command_result handleCommandPlaylistSongRemove(Command&);
 
-                command_result handleCommandPermReset(Command&); //TODO: Use cached permission values
+                command_result handleCommandPermReset(Command&); 
 
-                command_result handleCommandHelp(Command&); //TODO: Use cached permission values
+                command_result handleCommandHelp(Command&); 
 
                 command_result handleCommandUpdateMyTsId(Command&);
                 command_result handleCommandUpdateMyTsData(Command&);

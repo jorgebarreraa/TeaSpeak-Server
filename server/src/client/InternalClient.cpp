@@ -22,9 +22,8 @@ InternalClient::~InternalClient() {
     memtrack::freed<InternalClient>(this);
 }
 
-void InternalClient::sendCommand(const ts::Command &command, bool low) {
-
-}
+void InternalClient::sendCommand(const ts::Command &command, bool low) { }
+void InternalClient::sendCommand(const ts::command_builder &command, bool low) { }
 
 bool InternalClient::closeConnection(const std::chrono::system_clock::time_point& timeout) {
     logError(this->getServerId(), "Internal client is force to disconnect?");

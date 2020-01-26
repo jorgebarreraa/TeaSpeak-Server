@@ -66,8 +66,8 @@ inline string filterUrl(string in){
 }
 
 inline void permissionableCommand(ConnectedClient* client, stringstream& ss, const std::string& cmd, permission::PermissionType perm, permission::PermissionType sec = permission::unknown) {
-    auto permA = perm == permission::unknown || client->permissionGranted(permission::PERMTEST_ORDERED, perm, 1, client->getChannel(), true);
-    auto permB = permA || (sec != permission::unknown && client->permissionGranted(permission::PERMTEST_ORDERED, sec, 1, client->getChannel(), true));
+    auto permA = perm == permission::unknown || permission::v2::permission_granted(1, client->calculate_permission(perm, client->getChannelId()));
+    auto permB = permA || (sec != permission::unknown && permission::v2::permission_granted(1, client->calculate_permission(sec, client->getChannelId())));
     if(!(permA || permB)) {
         ss << "[color=red]" << cmd << "[/color]" << endl;
     } else {
@@ -98,7 +98,8 @@ bool ConnectedClient::handleTextMessage(ChatMessageMode mode, std::string text, 
 
 
     #define PERM_CHECK_BOT(perm, reqperm, err) \
-    if(bot->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId() && !this->permissionGranted(permission::PERMTEST_ORDERED, permission::perm, this->permissionValue(permission::PERMTEST_ORDERED, permission::reqperm, this->currentChannel), this->currentChannel, true)) { \
+    if(bot->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId() &&  \
+        !permission::v2::permission_granted(bot->calculate_permission(permission::reqperm, bot->getChannelId()), this->calculate_permission(permission::perm, bot->getChannelId()))) { \
         send_message(serverInstance->musicRoot(), err); \
         return true; \
     }
@@ -170,7 +171,7 @@ bool ConnectedClient::handle_text_command(
                 server = true;
 
             string locationStr = server ? "on this server" : "in this channel";
-            if(!this->permissionGranted(permission::PERMTEST_ORDERED, server ? permission::b_client_music_server_list : permission::b_client_music_channel_list, 1, this->currentChannel, true)) {
+            if(!permission::v2::permission_granted(1, this->calculate_permission(server ? permission::b_client_music_server_list : permission::b_client_music_channel_list, this->getChannelId()))) {
                 send_message(serverInstance->musicRoot(), "You don't have the permission to list all music bots " + locationStr);
                 return true;
             }
@@ -197,7 +198,9 @@ bool ConnectedClient::handle_text_command(
             auto botId = static_cast<ClientDbId>(stoll(arguments[1]));
             auto bot = this->server->musicManager->findBotById(botId);
             if (!bot) ERR(serverInstance->musicRoot(), "Could not find target bot");
-            if(bot->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId() && !this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_client_music_channel_list, 1, this->currentChannel, true) && !this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_client_music_server_list, 1, this->currentChannel, true)) { //No perms for listing
+            if(bot->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId() &&
+                    !permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_music_channel_list, this->getChannelId())) &&
+                    !permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_music_server_list, this->getChannelId()))) { //No perms for listing
                 send_message(serverInstance->musicRoot(), "You don't have the permission to select a music bot");
                 return true;
             }
@@ -430,9 +433,9 @@ bool ConnectedClient::handle_text_command(
                 return true;
             }
 
-            auto max_volume = this->cached_permission_value(permission::i_client_music_create_modify_max_volume);
-            if(max_volume != permNotGranted && !this->permission_granted(max_volume, volume, true)) {
-                send_message(bot, "You don't have the permission to use higher volumes that " + to_string(max_volume) + "%");
+            auto max_volume = this->calculate_permission(permission::i_client_music_create_modify_max_volume, 0);
+            if(max_volume.has_value && !permission::v2::permission_granted(volume, max_volume)) {
+                send_message(bot, "You don't have the permission to use higher volumes that " + to_string(max_volume.value) + "%");
                 return true;
             }
 
@@ -567,8 +570,8 @@ bool ConnectedClient::handle_text_command(
         stringstream ss;
         ss << "Available music bot commands: ([color=green]green[/color] = permission granted | [color=red]red[/color] = insufficient permissions)" << endl;
 
-        bool has_list_server = this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_client_music_server_list, 1, this->currentChannel);
-        bool has_list_channel = this->permissionGranted(permission::PERMTEST_ORDERED, permission::b_client_music_channel_list, 1, this->currentChannel);
+        bool has_list_server = permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_music_server_list, this->getChannelId()));
+        bool has_list_channel = permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_music_channel_list, this->getChannelId()));
         permissionableCommand(this, ss, string() + "  .mbot list [<[color=" + (has_list_server ? "green" : "red") + "]server[/color]|[color=" + (has_list_channel ? "green" : "red") + "]channel[/color]>]", permission::b_client_music_channel_list, permission::b_client_music_server_list);
         permissionableCommand(this, ss, "  " + ts::config::music::command_prefix + "mbot select <id>", permission::b_client_music_channel_list, permission::b_client_music_server_list);
         permissionableCommand(this, ss, "  " + ts::config::music::command_prefix + "mbot formats", permission::unknown);

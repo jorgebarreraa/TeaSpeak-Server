@@ -8,6 +8,8 @@
 #include "InstanceHandler.h"
 #include "InstanceHandler.h"
 
+//TODO: When using the new command builder make sure you're using a std::deque as the underlying bulk type!
+
 using namespace std;
 using namespace ts;
 using namespace ts::server;

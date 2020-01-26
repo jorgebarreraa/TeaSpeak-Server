@@ -208,27 +208,24 @@ namespace ts {
                 std::shared_ptr<VoiceServer> getVoiceServer(){ return this->udpVoiceServer; }
                 WebControlServer* getWebServer(){ return this->webControlServer; }
 
-                std::deque<std::pair<permission::PermissionType, permission::PermissionValue>> calculatePermissions(
-                        permission::PermissionTestType,
+                /* calculate permissions for an client in this server */
+                permission::v2::PermissionFlaggedValue calculate_permission(
+                        permission::PermissionType,
                         ClientDbId,
-                        const std::deque<permission::PermissionType>&,
                         ClientType type,
-                        const std::shared_ptr<BasicChannel>& channel,
-                        std::shared_ptr<CalculateCache> cache = nullptr);
+                        ChannelId channel,
+                        bool granted = false,
+                        std::shared_ptr<CalculateCache> cache = nullptr
+                );
 
-                std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculatePermissions2(
-                        ClientDbId /* client db id */,
-                        const std::deque<permission::PermissionType>& /* permissions to calculate */,
-                        ClientType type /* client type for default permissions */,
-                        ChannelId /* target channel id */,
-                        bool /* calculate granted */,
-                        std::shared_ptr<CalculateCache> cache = nullptr /* calculate cache */);
-
-                permission::PermissionValue calculatePermission(permission::PermissionTestType, ClientDbId, permission::PermissionType, ClientType type, const std::shared_ptr<BasicChannel>& channel, std::shared_ptr<CalculateCache> cache = nullptr);
-
-                permission::v2::PermissionFlaggedValue calculatePermission2(permission::PermissionType, ClientDbId, ClientType type, ChannelId channel, std::shared_ptr<CalculateCache> cache = nullptr);
-
-                permission::PermissionValue calculatePermissionGrant(permission::PermissionTestType, ClientDbId, permission::PermissionType, ClientType type, const std::shared_ptr<BasicChannel>& channel);
+                std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
+                        const std::deque<permission::PermissionType>&,
+                        ClientDbId,
+                        ClientType type,
+                        ChannelId channel,
+                        bool granted = false,
+                        std::shared_ptr<CalculateCache> cache = nullptr
+                );
 
                 bool verifyServerPassword(std::string, bool hashed = false);
 

@@ -72,6 +72,24 @@ namespace ts {
 
                 std::shared_ptr<permission::PermissionNameMapper> getPermissionMapper() { return this->permission_mapper; }
                 std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
+
+                permission::v2::PermissionFlaggedValue calculate_permission(
+                        permission::PermissionType,
+                        ClientDbId,
+                        ClientType type,
+                        ChannelId channel,
+                        bool granted = false,
+                        std::shared_ptr<CalculateCache> cache = nullptr
+                );
+
+                std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
+                        const std::deque<permission::PermissionType>&,
+                        ClientDbId,
+                        ClientType type,
+                        ChannelId channel,
+                        bool granted = false,
+                        std::shared_ptr<CalculateCache> cache = nullptr
+                );
             private:
                 std::mutex activeLock;
                 std::condition_variable activeCon;

@@ -529,6 +529,11 @@ void QueryClient::sendCommand(const ts::Command &command, bool) {
     logTrace(LOG_QUERY, "Send command {}", cmd);
 }
 
+void QueryClient::sendCommand(const ts::command_builder &command, bool) {
+    writeMessage(command.build() + config::query::newlineCharacter);
+    logTrace(LOG_QUERY, "Send command {}", command.build());
+}
+
 void QueryClient::tick(const std::chrono::system_clock::time_point &time) {
     ConnectedClient::tick(time);
 }

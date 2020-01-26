@@ -3,7 +3,7 @@ project(TeaSpeak-Server)
 
 set(CMAKE_VERBOSE_MAKEFILE ON)
 #--allow-multiple-definition
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fpermissive -Wall -Wno-reorder -Wno-sign-compare -static-libgcc -static-libstdc++ -g -Wl,--no-whole-archive -pthread ${MEMORY_DEBUG_FLAGS}")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fpermissive -Wall -Wno-reorder -Wno-sign-compare -static-libgcc -static-libstdc++ -g -Wl,--no-whole-archive -pthread ${MEMORY_DEBUG_FLAGS} -Werror=return-type")
 set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
 set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO} -O3")
 
@@ -55,7 +55,12 @@ set(SERVER_SOURCE_FILES
         src/server/VoiceServer.cpp
         src/server/POWHandler.cpp
         src/client/voice/VoiceClientConnection.cpp
-        src/client/ConnectedClientCommandHandler.cpp
+        #src/client/ConnectedClientCommandHandler.cpp
+        src/client/command_handler/channel.cpp
+        src/client/command_handler/client.cpp
+        src/client/command_handler/server.cpp
+        src/client/command_handler/misc.cpp
+
         src/client/ConnectedClientNotifyHandler.cpp
         src/ServerManager.cpp
         src/server/file/FileServer.cpp
@@ -133,7 +138,7 @@ set(SERVER_SOURCE_FILES
 
         src/manager/ConversationManager.cpp
         src/client/SpeakingClientHandshake.cpp
-        )
+        src/client/command_handler/music.cpp src/client/command_handler/file.cpp)
 if (COMPILE_WEB_CLIENT)
     add_definitions(-DCOMPILE_WEB_CLIENT)
 
@@ -146,7 +151,7 @@ if (COMPILE_WEB_CLIENT)
             src/client/web/WSWebClient.cpp
             src/client/web/SampleHandler.cpp
             src/client/web/VoiceBridge.cpp
-            )
+            src/client/command_handler/helpers.h)
 endif ()
 
 add_executable(PermHelper helpers/permgen.cpp)

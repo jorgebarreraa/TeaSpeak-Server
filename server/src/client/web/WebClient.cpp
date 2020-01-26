@@ -157,6 +157,19 @@ void WebClient::sendCommand(const ts::Command &command, bool low) {
     this->sendJson(value);
 }
 
+void WebClient::sendCommand(const ts::command_builder &command, bool low) {
+#if false
+    Json::Value value{};
+    value["type"] = "command2";
+    value["payload"] = command.build();
+    this->sendJson(value);
+#else
+    auto data = command.build();
+    Command parsed_command = Command::parse(pipes::buffer_view{data.data(), data.length()}, true, false);
+    this->sendCommand(parsed_command, low);
+#endif
+}
+
 bool WebClient::closeConnection(const std::chrono::system_clock::time_point& timeout) {
     bool flushing = timeout.time_since_epoch().count() > 0;
 

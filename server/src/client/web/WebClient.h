@@ -26,6 +26,7 @@ namespace ts {
 
                 void sendJson(const Json::Value&);
                 void sendCommand(const ts::Command &command, bool low = false) override;
+                void sendCommand(const ts::command_builder &command, bool low) override;
 
                 bool disconnect(const std::string &reason) override;
                 bool closeConnection(const std::chrono::system_clock::time_point& timeout = std::chrono::system_clock::time_point()) override;

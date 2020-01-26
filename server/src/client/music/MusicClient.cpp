@@ -94,6 +94,7 @@ MusicClient::~MusicClient() {
 }
 
 void MusicClient::sendCommand(const ts::Command &command, bool low) { }
+void MusicClient::sendCommand(const ts::command_builder &command, bool low) { }
 
 bool MusicClient::closeConnection(const std::chrono::system_clock::time_point&) {
     logError(this->getServerId(), "Music manager is forced to disconnect!");
