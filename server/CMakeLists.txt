@@ -284,6 +284,10 @@ target_link_libraries(TeaSpeakServer
         ${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
 )
 
+if (COMPILE_WEB_CLIENT)
+    target_link_libraries(TeaSpeakServer ffi)
+endif ()
+
 include_directories(${LIBRARY_PATH}/boringssl/include/)
 target_link_libraries(TeaSpeakServer
         openssl::ssl::shared
