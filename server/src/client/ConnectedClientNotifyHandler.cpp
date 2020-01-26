@@ -36,16 +36,16 @@ do {                                                                        \
     }                                                                       \
 } while(0)
 
-#define INVOKER_NEW(command, invoker)                                           \
+#define INVOKER_NEW(command, invoker)                                       \
 do {                                                                        \
     if(invoker) {                                                           \
         command.put_unchecked(0, "invokerid", invoker->getClientId());      \
-        command.put_unchecked(0, "invokername", invoker->getDisplayName());      \
-        command.put_unchecked(0, "invokeruid", invoker->getUid());      \
+        command.put_unchecked(0, "invokername", invoker->getDisplayName()); \
+        command.put_unchecked(0, "invokeruid", invoker->getUid());          \
     } else {                                                                \
-        command.put_unchecked(0, "invokerid", "0");      \
-        command.put_unchecked(0, "invokername", "undefined");      \
-        command.put_unchecked(0, "invokeruid", "undefined");      \
+        command.put_unchecked(0, "invokerid", "0");                         \
+        command.put_unchecked(0, "invokername", "undefined");               \
+        command.put_unchecked(0, "invokeruid", "undefined");                \
     }                                                                       \
 } while(0)
 
