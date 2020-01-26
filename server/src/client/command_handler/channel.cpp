@@ -590,9 +590,10 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
     }
 
     {
-        size_t created_tmp = 0, created_semi = 0, created_perm = 0;
+        size_t created_total = 0, created_tmp = 0, created_semi = 0, created_perm = 0;
         auto own_cldbid = this->getClientDatabaseId();
         for(const auto& channel : target_tree->channels()) {
+            created_total++;
             if(channel->properties()[property::CHANNEL_CREATED_BY] == own_cldbid) {
                 if(channel->properties()[property::CHANNEL_FLAG_PERMANENT].as<bool>())
                     created_perm++;
@@ -603,6 +604,8 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
             }
         }
 
+        if(created_total >= this->server->properties()[property::VIRTUALSERVER_MAX_CHANNELS].as<uint64_t>())
+            return command_result{error::channel_limit_reached};
 
         auto max_channels = this->calculate_permission(permission::i_client_max_channels, 0, false, permission_cache);
         if(max_channels.has_value) {
