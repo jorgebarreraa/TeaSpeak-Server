@@ -55,12 +55,9 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
         this->closeConnection(); /* executing final disconnect right now! */
     }
     this->connection->reset();
-    {
-        auto& read_queue = this->connection->packet_buffers()[protocol::COMMAND];
-        unique_lock buffer_lock(read_queue.buffer_lock);
-        read_queue.set_full_index_to(1); /* the first packet (0) is already the clientinitiv packet */
-    }
+    this->connection->register_initiv_packet();
     this->state = ConnectionState::INIT_HIGH;
+    this->crypto.protocol_encrypted = false;
 
     bool use_teaspeak = command.hasParm("teaspeak");
     if(use_teaspeak) {
@@ -157,30 +154,27 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
         }
 
         {
-            this->connection->getCryptHandler()->block(); //Block until the key is setuped
             string error;
             if(!this->connection->getCryptHandler()->setupSharedSecret(this->crypto.alpha, this->crypto.beta, this->crypto.remote_key.get(), this->server->serverKey(), error)){
-                this->connection->getCryptHandler()->unblock();
                 logError(this->server->getServerId(), "Could not setup shared secret! (" + error + ")");
                 return ts::command_result{error::vs_critical};
             }
-            this->connection->getCryptHandler()->unblock();
             this->crypto.protocol_encrypted = true;
         }
     }
     return ts::command_result{error::ok};
 }
 
-ts::command_result VoiceClient::handleCommandClientEk(const std::unique_ptr<protocol::ClientPacket>& packet, Command& cmd) {
+ts::command_result VoiceClient::handleCommandClientEk(Command& cmd) {
     this->last_packet_handshake = system_clock::now();
     debugMessage(this->getServerId(), "{} Got client ek!", CLIENT_STR_LOG_PREFIX);
 
     auto client_key = base64::decode(cmd["ek"]);
-    auto x = this->crypto.chain_data->chain->generatePrivateKey(this->crypto.chain_data->root_key, this->crypto.chain_data->root_index);
+    auto private_key = this->crypto.chain_data->chain->generatePrivateKey(this->crypto.chain_data->root_key, this->crypto.chain_data->root_index);
 
-    this->connection->getCryptHandler()->setupSharedSecretNew(this->crypto.alpha, this->crypto.beta, (char*) x.data(), client_key.data());
+    this->connection->getCryptHandler()->setupSharedSecretNew(this->crypto.alpha, this->crypto.beta, (char*) private_key.data(), client_key.data());
     this->connection->acknowledge_handler.reset();
     this->crypto.protocol_encrypted = true;
-    this->sendAcknowledge(packet->packetId()); //Send the encrypted acknowledge
+    this->sendAcknowledge(2); //Send the encrypted acknowledge (most the times the second packet; If not we're going into the resend loop)
     return ts::command_result{error::ok};
 }

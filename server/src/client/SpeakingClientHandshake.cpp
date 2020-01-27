@@ -1,6 +1,6 @@
 #include "SpeakingClient.h"
 #include <misc/endianness.h>
-#include <src/ServerManager.h>
+#include <src/VirtualServerManager.h>
 #include <netinet/tcp.h>
 #include <src/InstanceHandler.h>
 #include <misc/base64.h>

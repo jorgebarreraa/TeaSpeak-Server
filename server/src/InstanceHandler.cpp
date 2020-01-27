@@ -378,7 +378,7 @@ FwIDAQAB
         }
     }
 
-    this->voiceServerManager = new ServerManager(this);
+    this->voiceServerManager = new VirtualServerManager(this);
     if (!this->voiceServerManager->initialize(true)) {
         logCritical(LOG_INSTANCE, "Could not load servers!");
         delete this->voiceServerManager;

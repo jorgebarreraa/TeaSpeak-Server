@@ -1,6 +1,6 @@
 #include "POWHandler.h"
 #include "src/InstanceHandler.h"
-#include "src/ServerManager.h"
+#include "src/VirtualServerManager.h"
 #include "src/client/voice/VoiceClient.h"
 #include <misc/endianness.h>
 #include <log/LogUtils.h>
@@ -138,7 +138,7 @@ void POWHandler::send_data(const std::shared_ptr<ts::server::POWHandler::Client>
     le2be16(101, &datagram->data[8]);
 
     /* 1 byte flags and type */
-    datagram->data[10] = (uint8_t) (0x08 | 0x80);
+    datagram->data[10] = (uint8_t) (0x08U | 0x80U);
 
     memcpy(&datagram->data[11], buffer.data_ptr(), buffer.length());
     this->server->send_datagram(client->socket, datagram);
@@ -275,27 +275,7 @@ void POWHandler::handle_puzzle_solve(const std::shared_ptr<ts::server::POWHandle
 
     auto voice_client = this->register_verified_client(client);
     if(voice_client) {
-        auto& read_queue = voice_client->connection->packet_buffers()[protocol::COMMAND];
-
-        auto packet = make_unique<protocol::ClientPacket>(protocol::PacketTypeInfo::Command, command);
-        packet->memory_state.id_branded = false;
-        packet->applyPacketId(0, 0); /* first packet */
-
-        {
-            unique_lock buffer_lock(read_queue.buffer_lock);
-            if(read_queue.current_index() == 0) {
-                if(!read_queue.insert_index(0, move(packet))) {
-                    #ifdef POW_ERROR
-                    debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Failed to insert command packet into buffer!", net::to_string(client->address));
-                    #endif
-                    return;
-                }
-            } else {
-                read_queue.push_front(move(packet));
-            }
-        }
-
-        this->server->schedule_execute(&*voice_client);
+        voice_client->connection->force_insert_command(command);
         client->state = LowHandshakeState::COMPLETED;
     } else {
         #ifdef POW_ERROR

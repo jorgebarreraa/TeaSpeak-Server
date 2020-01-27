@@ -8,8 +8,7 @@
 #include "VoiceServer.h"
 #include "src/VirtualServer.h"
 
-namespace ts {
-    namespace server {
+namespace ts::server {
         class POWHandler {
             public:
                 enum LowHandshakeState : uint8_t {
@@ -66,4 +65,3 @@ namespace ts {
                 void reset_client(const std::shared_ptr<Client> &client /* client */);
         };
     }
-}

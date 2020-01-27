@@ -2,7 +2,7 @@
 #include "query/Command.h"
 #include <algorithm>
 #include <src/server/QueryServer.h>
-#include <src/ServerManager.h>
+#include <src/VirtualServerManager.h>
 #include <src/InstanceHandler.h>
 #include "QueryClient.h"
 

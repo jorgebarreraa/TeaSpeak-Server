@@ -72,7 +72,7 @@ namespace ts {
                 std::deque<std::shared_ptr<VoiceClient>> activeConnections;
             public: //lib event
                 void triggerWrite(const std::shared_ptr<VoiceClient> &);
-                void schedule_execute(VoiceClient const *);
+                void schedule_command_handling(VoiceClient const *client);
 
                 void tickHandshakingClients();
                 void execute_resend(const std::chrono::system_clock::time_point& /* now */, std::chrono::system_clock::time_point& /* next resend */);

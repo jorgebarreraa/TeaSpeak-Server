@@ -3,7 +3,7 @@
 #include <log/LogUtils.h>
 #include <misc/std_unique_ptr.h>
 #include <Properties.h>
-#include "ServerManager.h"
+#include "VirtualServerManager.h"
 #include "src/server/VoiceServer.h"
 #include "InstanceHandler.h"
 #include "InstanceHandler.h"
@@ -163,9 +163,9 @@ struct SnapshotPermissionEntry {
     }
 };
 
-std::shared_ptr<VirtualServer> ServerManager::createServerFromSnapshot(shared_ptr<VirtualServer> old, std::string host,
-                                                                  uint16_t port, const ts::Command &arguments,
-                                                                  std::string &error) {
+std::shared_ptr<VirtualServer> VirtualServerManager::createServerFromSnapshot(shared_ptr<VirtualServer> old, std::string host,
+                                                                              uint16_t port, const ts::Command &arguments,
+                                                                              std::string &error) {
     ServerId serverId = 0;
     map<ClientDbId, map<ChannelId, ClientDbId>> channelGroupRelations; //cid is the new cgid
     map<GroupId, GroupId> channelGroupMapping;
@@ -767,7 +767,7 @@ struct DatabaseMusicbot {
     std::string bot_unique_id;
 };
 
-bool ServerManager::createServerSnapshot(Command &cmd, shared_ptr<VirtualServer> server, int version, std::string &error) {
+bool VirtualServerManager::createServerSnapshot(Command &cmd, shared_ptr<VirtualServer> server, int version, std::string &error) {
 
     int index = 0;
 

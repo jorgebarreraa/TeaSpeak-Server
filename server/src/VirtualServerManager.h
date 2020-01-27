@@ -18,7 +18,7 @@ namespace ts {
             size_t onlineClients;
             size_t onlineChannels;
         };
-        class ServerManager {
+        class VirtualServerManager {
             public:
                 enum State {
                     STOPPED,
@@ -27,8 +27,8 @@ namespace ts {
                     STOPPING
                 };
 
-                explicit ServerManager(InstanceHandler*);
-                ~ServerManager();
+                explicit VirtualServerManager(InstanceHandler*);
+                ~VirtualServerManager();
 
                 bool initialize(bool execute_autostart = true);
 
@@ -56,8 +56,6 @@ namespace ts {
                 //Dotn use shared_ptr references to keep sure that they be hold in memory
                 bool createServerSnapshot(Command &cmd, std::shared_ptr<VirtualServer> server, int version, std::string &error);
                 std::shared_ptr<VirtualServer> createServerFromSnapshot(std::shared_ptr<VirtualServer> old, std::string, uint16_t, const ts::Command &, std::string &);
-
-                size_t maxSlotLimit(){ return 254; }
 
                 protocol::PuzzleManager* rsaPuzzles() { return this->puzzles; }
 
@@ -90,7 +88,7 @@ namespace ts {
                 io::VoiceIOManager* _ioManager = nullptr;
 
                 struct {
-                    threads::Thread* thread = nullptr;
+                    std::thread executor{};
                     std::condition_variable condition;
                     std::mutex lock;
                 } acknowledge;

@@ -575,17 +575,6 @@ OnlineClientReport VirtualServer::onlineStats() {
     return response;
 }
 
-std::shared_ptr<ConnectedClient> VirtualServer::findClient(sockaddr_in *addr) {
-    lock_guard lock(this->clients.lock);
-    for(const auto& elm : this->clients.clients) {
-        if(elm && elm->isAddressV4())
-            if(elm->getAddressV4()->sin_addr.s_addr == addr->sin_addr.s_addr)
-                if(elm->getAddressV4()->sin_port == addr->sin_port)
-                    return elm;
-    }
-    return nullptr;
-}
-
 std::shared_ptr<ConnectedClient> VirtualServer::findClient(uint16_t client_id) {
     lock_guard lock(this->clients.lock);
     if(this->clients.clients.size() > client_id)

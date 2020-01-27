@@ -112,15 +112,12 @@ void WebListManager::tick() {
                 logError(_entry->server->getServerId(), "[WebList] Status update failed. Error: " + error);
 
                 if(_entry->fail_count == 1 && retry) {
-                    logMessage(_entry->server->getServerId(), "[WebList] Scheduling next update attempt in 5 seconds.");
-                    _entry->scheduled_request = now + seconds(5);
-                } else if(_entry->fail_count == 2 && retry) {
-                    logMessage(_entry->server->getServerId(), "[WebList] Scheduling next update attempt in 30 seconds.");
-                    _entry->scheduled_request = now + seconds(30);
-                } else if(_entry->fail_count == 3 && retry) {
                     logMessage(_entry->server->getServerId(), "[WebList] Scheduling next update attempt in 1 minute.");
                     _entry->scheduled_request = now + seconds(60);
-                } else if(_entry->fail_count >= 4) {
+                } else if(_entry->fail_count == 2 && retry) {
+                    logMessage(_entry->server->getServerId(), "[WebList] Scheduling next update attempt in 5 minutes.");
+                    _entry->scheduled_request = now + seconds(5 * 60);
+                } else if(_entry->fail_count >= 3) {
                     logMessage(_entry->server->getServerId(), "[WebList] Scheduling next update attempt in 10 minutes.");
                     _entry->scheduled_request = now + minutes(10);
                 }

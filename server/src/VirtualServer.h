@@ -134,7 +134,7 @@ namespace ts {
                 friend class SpeakingClient;
                 friend class music::MusicBotManager;
                 friend class InstanceHandler;
-                friend class ServerManager;
+                friend class VirtualServerManager;
             public:
                 VirtualServer(ServerId serverId, sql::SqlManager*);
                 ~VirtualServer();
@@ -149,7 +149,6 @@ namespace ts {
                 size_t onlineClients();
                 OnlineClientReport onlineStats();
                 size_t onlineChannels(){ return this->channelTree->channel_count(); }
-                std::shared_ptr<ConnectedClient> findClient(sockaddr_in* addr);
                 std::shared_ptr<ConnectedClient> findClient(ClientId clientId);
                 std::deque<std::shared_ptr<ConnectedClient>> findClientsByCldbId(ClientDbId cldbId);
                 std::deque<std::shared_ptr<ConnectedClient>> findClientsByUid(ClientUid uid);

@@ -2,7 +2,7 @@
 #include <breakpad/client/linux/handler/exception_handler.h>
 #include "VirtualServer.h"
 #include "SignalHandler.h"
-#include "ServerManager.h"
+#include "VirtualServerManager.h"
 #include "InstanceHandler.h"
 #include "ShutdownHelper.h"
 #include <csignal>

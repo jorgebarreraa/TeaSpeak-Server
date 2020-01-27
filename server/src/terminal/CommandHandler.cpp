@@ -2,7 +2,7 @@
 #include <src/SignalHandler.h>
 #include <src/VirtualServer.h>
 #include <src/client/ConnectedClient.h>
-#include <src/ServerManager.h>
+#include <src/VirtualServerManager.h>
 #include <src/InstanceHandler.h>
 #include <log/LogUtils.h>
 #include <src/ShutdownHelper.h>

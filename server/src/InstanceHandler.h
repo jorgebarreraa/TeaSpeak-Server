@@ -2,7 +2,7 @@
 
 #include <sql/SqlQuery.h>
 #include <Properties.h>
-#include "ServerManager.h"
+#include "VirtualServerManager.h"
 #include "../../license/shared/LicenseRequest.h"
 #include "lincense/LicenseHelper.h"
 #include <ssl/SSLManager.h>
@@ -38,7 +38,7 @@ namespace ts {
                 std::shared_ptr<ts::ServerChannelTree> getChannelTree() { return this->default_tree; }
                 std::shared_mutex& getChannelTreeLock() { return this->default_tree_lock; }
 
-                ServerManager* getVoiceServerManager(){ return this->voiceServerManager; }
+                VirtualServerManager* getVoiceServerManager(){ return this->voiceServerManager; }
                 FileServer* getFileServer(){ return fileServer; }
                 QueryServer* getQueryServer(){ return queryServer; }
                 DatabaseHelper* databaseHelper(){ return this->dbHelper; }
@@ -107,7 +107,7 @@ namespace ts {
 
                 FileServer* fileServer = nullptr;
                 QueryServer* queryServer = nullptr;
-                ServerManager* voiceServerManager = nullptr;
+                VirtualServerManager* voiceServerManager = nullptr;
                 DatabaseHelper* dbHelper = nullptr;
                 BanManager* banMgr = nullptr;
                 ssl::SSLManager* sslMgr = nullptr;

@@ -2,7 +2,7 @@
 
 #include <protocol/ringbuffer.h>
 #include <protocol/CompressionHandler.h>
-#include <protocol/CryptionHandler.h>
+#include <protocol/CryptHandler.h>
 #include <ThreadPool/Thread.h>
 #include <ThreadPool/Mutex.h>
 #include <protocol/buffers.h>
@@ -10,9 +10,11 @@
 #include <deque>
 #include <event.h>
 #include <condition_variable>
+#include <utility>
 #include <pipes/buffer.h>
 #include "VoiceClient.h"
 #include "protocol/AcknowledgeManager.h"
+#include <protocol/generation.h>
 
 //#define LOG_ACK_SYSTEM
 #ifdef LOG_ACK_SYSTEM
@@ -36,15 +38,33 @@ namespace ts {
                 friend class server::VoiceClient;
                 friend class server::POWHandler;
             public:
-                typedef protocol::PacketRingBuffer<protocol::ClientPacket, 32, std::unique_ptr<protocol::ClientPacket>> packet_buffer_t;
-                typedef std::array<packet_buffer_t, 8> packet_buffers_t;
+                struct CommandFragment {
+                    uint16_t packet_id{0};
+                    uint16_t packet_generation{0};
+
+                    uint8_t packet_flags{0};
+                    uint32_t payload_length : 24;
+                    pipes::buffer payload{};
+
+                    CommandFragment() { this->payload_length = 0; }
+                    CommandFragment(uint16_t packetId, uint16_t packetGeneration, uint8_t packetFlags, uint32_t payloadLength, pipes::buffer payload) : packet_id{packetId}, packet_generation{packetGeneration}, packet_flags{packetFlags},
+                                                                                                                                                               payload_length{payloadLength}, payload{std::move(payload)} {}
+
+                    CommandFragment& operator=(const CommandFragment&) = default;
+                    CommandFragment(const CommandFragment& other) = default;
+                    CommandFragment(CommandFragment&&) = default;
+                };
+                static_assert(sizeof(CommandFragment) == 8 + sizeof(pipes::buffer));
+
+                typedef protocol::PacketRingBuffer<CommandFragment, 32, CommandFragment> command_fragment_buffer_t;
+                typedef std::array<command_fragment_buffer_t, 2> command_packet_reassembler;
 
                 explicit VoiceClientConnection(server::VoiceClient*);
                 virtual ~VoiceClientConnection();
 
                 void sendPacket(const std::shared_ptr<protocol::ServerPacket>& original_packet, bool copy = false, bool prepare_directly = false);
 
-                CryptionHandler* getCryptHandler(){ return &crypt_handler; }
+                CryptHandler* getCryptHandler(){ return &crypt_handler; }
 
                 server::VoiceClient* getClient(){ return client; }
 
@@ -62,12 +82,13 @@ namespace ts {
                 bool wait_empty_write_and_prepare_queue(std::chrono::time_point<std::chrono::system_clock> until = std::chrono::time_point<std::chrono::system_clock>());
 
                 protocol::PacketIdManager& getPacketIdManager() { return this->packet_id_manager; }
-                packet_buffers_t& packet_buffers() { return this->_packet_buffers; }
-
                 void reset();
+
+                void force_insert_command(const pipes::buffer_view& /* payload */);
+                void register_initiv_packet();
                 //buffer::SortedBufferQueue<protocol::ClientPacket>** getReadQueue() { return this->readTypedQueue; }
             protected:
-                void handleDatagramReceived(const pipes::buffer_view&);
+                void handle_incoming_datagram(const pipes::buffer_view &buffer);
                 bool verify_encryption(const pipes::buffer_view& /* full packet */);
 
                 void triggerWrite();
@@ -75,13 +96,13 @@ namespace ts {
                 server::VoiceClient* client = nullptr;
 
                 //Decryption / encryption stuff
-                CryptionHandler crypt_handler;
+                CryptHandler crypt_handler; /* access to CryptHandler is thread save */
                 CompressionHandler compress_handler;
                 AcknowledgeManager acknowledge_handler;
 
                 //Handle stuff
-                void execute_handle_packet(const std::chrono::system_clock::time_point& /* scheduled */);
-                std::unique_ptr<protocol::ClientPacket> next_reassembled_packet(std::unique_lock<std::recursive_timed_mutex>& /* packet channel execute lock */, bool& /* have more */);
+                void execute_handle_command_packets(const std::chrono::system_clock::time_point& /* scheduled */);
+                bool next_reassembled_command(std::unique_lock<std::recursive_timed_mutex> &buffer_execute_lock /* packet channel execute lock */, pipes::buffer & /* buffer*/);
 
 
                 /* ---------- Write declarations ---------- */
@@ -143,9 +164,13 @@ namespace ts {
                 std::atomic<uint8_t> prepare_process_count{0}; /* current thread count preparing a packet */
                 bool prepare_packet_for_write(std::vector<pipes::buffer> &/* buffers which need to be transferred */, const std::shared_ptr<protocol::ServerPacket> &/* the packet */, std::unique_lock<std::mutex>& /* work lock */);
 
+                std::array<protocol::generation_estimator, 9> incoming_generation_estimators{}; /* implementation is thread save */
                 std::recursive_mutex packet_buffer_lock;
-                packet_buffers_t _packet_buffers;
-                uint8_t _packet_buffers_index = 0;
+                command_packet_reassembler _command_fragment_buffers;
+
+                static inline uint8_t command_fragment_buffer_index(uint8_t packet_index) {
+                    return packet_index & 0x1U; /* use 0 for command and 1 for command low */
+                }
 
         };
     }

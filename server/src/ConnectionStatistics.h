@@ -48,14 +48,32 @@ namespace ts {
                         UNKNOWN
                     };
 
+                    constexpr static std::array<category::value, 16> lookup_table{
+                            VOICE, /* Voice */
+                            VOICE, /* VoiceWhisper */
+                            COMMAND, /* Command */
+                            COMMAND, /* CommandLow */
+                            ACK, /* Ping */
+                            ACK, /* Pong */
+                            ACK, /* Ack */
+                            ACK, /* AckLow */
+                            COMMAND, /* */
+
+                            UNKNOWN,
+                            UNKNOWN,
+                            UNKNOWN,
+                            UNKNOWN,
+                            UNKNOWN,
+                            UNKNOWN
+                    };
+
+                    /* much faster than a switch */
+                    inline static category::value from_type(uint8_t type){
+                        return lookup_table[type & 0xFU];
+                    }
+
                     inline static category::value from_type(const protocol::PacketTypeInfo& type){
-                        if(type == protocol::PacketTypeInfo::Command || type == protocol::PacketTypeInfo::CommandLow)
-                            return value::COMMAND;
-                        else if(type == protocol::PacketTypeInfo::Ack || type == protocol::PacketTypeInfo::AckLow)
-                            return value::ACK;
-                        else if(type == protocol::PacketTypeInfo::Voice || type == protocol::PacketTypeInfo::VoiceWhisper)
-                            return value::VOICE;
-                        return value::UNKNOWN;
+                        return from_type(type.type());
                     }
                 };
                 explicit ConnectionStatistics(const std::shared_ptr<ConnectionStatistics>& /* root */, bool /* spawn properties */);

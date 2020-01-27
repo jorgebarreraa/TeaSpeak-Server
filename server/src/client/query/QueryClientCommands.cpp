@@ -2,7 +2,7 @@
 #include "query/Command.h"
 #include <algorithm>
 #include <src/server/QueryServer.h>
-#include <src/ServerManager.h>
+#include <src/VirtualServerManager.h>
 #include <src/InstanceHandler.h>
 #include <log/LogUtils.h>
 #include <misc/digest.h>
@@ -576,7 +576,7 @@ command_result QueryClient::handleCommandServerCreate(Command& cmd) {
     CMD_RESET_IDLE;
     ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_virtualserver_create, 1);
 
-    if(serverInstance->getVoiceServerManager()->getState() != ServerManager::STARTED) {
+    if(serverInstance->getVoiceServerManager()->getState() != VirtualServerManager::STARTED) {
         return command_result{error::vs_critical, "Server manager isn't started yet or not finished starting"};
     }
 
@@ -653,7 +653,7 @@ command_result QueryClient::handleCommandServerDelete(Command& cmd) {
     CMD_RESET_IDLE;
     ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_virtualserver_delete, 1);
 
-    if(serverInstance->getVoiceServerManager()->getState() != ServerManager::STARTED)
+    if(serverInstance->getVoiceServerManager()->getState() != VirtualServerManager::STARTED)
         return command_result{error::vs_critical, "Server manager isn't started yet or not finished starting"};
 
     auto server = serverInstance->getVoiceServerManager()->findServerById(cmd["sid"]);
@@ -665,7 +665,7 @@ command_result QueryClient::handleCommandServerDelete(Command& cmd) {
 command_result QueryClient::handleCommandServerStart(Command& cmd) {
     CMD_RESET_IDLE;
 
-    if(serverInstance->getVoiceServerManager()->getState() != ServerManager::STARTED)
+    if(serverInstance->getVoiceServerManager()->getState() != VirtualServerManager::STARTED)
         return command_result{error::vs_critical, "Server manager isn't started yet or not finished starting"};
 
     auto server = serverInstance->getVoiceServerManager()->findServerById(cmd["sid"]);
@@ -683,7 +683,7 @@ command_result QueryClient::handleCommandServerStart(Command& cmd) {
 command_result QueryClient::handleCommandServerStop(Command& cmd) {
     CMD_RESET_IDLE;
 
-    if(serverInstance->getVoiceServerManager()->getState() != ServerManager::STARTED)
+    if(serverInstance->getVoiceServerManager()->getState() != VirtualServerManager::STARTED)
         return command_result{error::vs_critical, "Server manager isn't started yet or not finished starting"};
 
     auto server = serverInstance->getVoiceServerManager()->findServerById(cmd["sid"]);

@@ -108,7 +108,7 @@ void WebClient::enqueue_raw_packet(const pipes::buffer_view &msg) {
 
 void WebClient::registerMessageProcess() {
     auto weakLock = this->_this;
-    if(serverInstance->getVoiceServerManager()->getState() == ServerManager::STARTED)
+    if(serverInstance->getVoiceServerManager()->getState() == VirtualServerManager::STARTED)
         serverInstance->getVoiceServerManager()->get_executor_loop()->schedule(this->event_handle_packet);
 }
 

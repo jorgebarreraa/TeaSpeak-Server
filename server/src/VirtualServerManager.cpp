@@ -1,16 +1,17 @@
 #include <algorithm>
 #include <log/LogUtils.h>
-#include "ServerManager.h"
+#include "VirtualServerManager.h"
 #include "src/server/VoiceServer.h"
 #include "InstanceHandler.h"
 #include "src/server/file/FileServer.h"
 #include "src/client/ConnectedClient.h"
+#include <ThreadPool/ThreadHelper.h>
 
 using namespace std;
 using namespace std::chrono;
 using namespace ts::server;
 
-ServerManager::ServerManager(InstanceHandler* handle) : handle(handle) {
+VirtualServerManager::VirtualServerManager(InstanceHandler* handle) : handle(handle) {
     this->puzzles = new protocol::PuzzleManager();
     this->handshakeTickers = new threads::Scheduler(1, "handshake ticker");
     this->execute_loop = new event::EventExecutor("executor #");
@@ -20,7 +21,7 @@ ServerManager::ServerManager(InstanceHandler* handle) : handle(handle) {
     this->handshakeTickers->schedule("ticker", [&](){ this->tickHandshakeClients(); }, seconds(1));
 }
 
-ServerManager::~ServerManager() {
+VirtualServerManager::~VirtualServerManager() {
     this->state = State::STOPPED;
     {
         threads::MutexLock lock(this->instanceLock);
@@ -29,9 +30,10 @@ ServerManager::~ServerManager() {
 
     {
         this->acknowledge.condition.notify_all();
-        if(this->acknowledge.thread)
-            this->acknowledge.thread->join();
-        delete this->acknowledge.thread;
+        if(!threads::timed_join(this->acknowledge.executor,std::chrono::seconds{2})) {
+            logCritical(LOG_GENERAL, "Failed to shutdown packet resend thread.");
+            this->acknowledge.executor.detach();
+        }
     }
 
     delete this->puzzles;
@@ -58,7 +60,7 @@ ServerManager::~ServerManager() {
     this->_ioManager = nullptr;
 }
 
-bool ServerManager::initialize(bool autostart) {
+bool VirtualServerManager::initialize(bool autostart) {
     this->execute_loop->initialize(1);
 
     this->state = State::STARTING;
@@ -83,7 +85,7 @@ bool ServerManager::initialize(bool autostart) {
 
     auto beg = system_clock::now();
     size_t server_count = 0;
-    sql::command(this->handle->getSql(), "SELECT `serverId`, `host`, `port` FROM `servers`").query([&](ServerManager* mgr, int length, std::string* values, std::string* columns){
+    sql::command(this->handle->getSql(), "SELECT `serverId`, `host`, `port` FROM `servers`").query([&](VirtualServerManager* mgr, int length, std::string* values, std::string* columns){
         ServerId id = 0;
         std::string host;
         uint16_t port = 0;
@@ -158,7 +160,7 @@ bool ServerManager::initialize(bool autostart) {
     this->adjust_executor_threads();
 
     {
-        this->acknowledge.thread = new threads::Thread(THREAD_SAVE_OPERATIONS, [&] {
+        this->acknowledge.executor = std::thread([&]{
             system_clock::time_point next_execute = system_clock::now() + milliseconds(500);
             while(this->state == State::STARTED || this->state == State::STARTING) {
                 unique_lock<mutex> lock(this->acknowledge.lock);
@@ -180,14 +182,14 @@ bool ServerManager::initialize(bool autostart) {
     return true;
 }
 
-shared_ptr<VirtualServer> ServerManager::findServerById(ServerId sid) {
+shared_ptr<VirtualServer> VirtualServerManager::findServerById(ServerId sid) {
     for(auto server : this->serverInstances())
         if(server->getServerId() == sid)
             return server;
     return nullptr;
 }
 
-shared_ptr<VirtualServer> ServerManager::findServerByPort(uint16_t port) {
+shared_ptr<VirtualServer> VirtualServerManager::findServerByPort(uint16_t port) {
     for(const auto& server : this->serverInstances()){
         if(server->properties()[property::VIRTUALSERVER_PORT] == port) return server;
         if(server->running() && server->getVoiceServer())
@@ -197,7 +199,7 @@ shared_ptr<VirtualServer> ServerManager::findServerByPort(uint16_t port) {
     return nullptr;
 }
 
-uint16_t ServerManager::next_available_port() {
+uint16_t VirtualServerManager::next_available_port() {
     auto instances = this->serverInstances();
     deque<uint16_t> unallowed_ports;
     for(const auto& instance : instances) {
@@ -227,7 +229,7 @@ uint16_t ServerManager::next_available_port() {
     return port;
 }
 
-ts::ServerId ServerManager::next_available_server_id(bool& success) {
+ts::ServerId VirtualServerManager::next_available_server_id(bool& success) {
     auto server_id_base = this->handle->properties()[property::SERVERINSTANCE_VIRTUAL_SERVER_ID_INDEX].as<ServerId>();
     if(server_id_base > 65530) {
         success = false;
@@ -264,7 +266,7 @@ ts::ServerId ServerManager::next_available_server_id(bool& success) {
     return serverId;
 }
 
-ServerReport ServerManager::report() {
+ServerReport VirtualServerManager::report() {
     ServerReport result{};
     for(const auto& sr : this->serverInstances()) {
         result.avariable++;
@@ -279,7 +281,7 @@ ServerReport ServerManager::report() {
     return result;
 }
 
-OnlineClientReport ServerManager::clientReport() {
+OnlineClientReport VirtualServerManager::clientReport() {
     OnlineClientReport result{};
     for(const auto& server : this->serverInstances()) {
         if(!server->running()) continue;
@@ -292,21 +294,21 @@ OnlineClientReport ServerManager::clientReport() {
     return result;
 }
 
-size_t ServerManager::runningServers() {
+size_t VirtualServerManager::runningServers() {
     size_t res = 0;
     for(const auto& sr : this->serverInstances())
         if(sr->running()) res++;
     return res;
 }
 
-size_t ServerManager::usedSlots() {
+size_t VirtualServerManager::usedSlots() {
     size_t res = 0;
     for(const auto& sr : this->serverInstances())
         res += sr->properties()[property::VIRTUALSERVER_MAXCLIENTS].as<size_t>();
     return res;
 }
 
-shared_ptr<VirtualServer> ServerManager::createServer(std::string hosts, uint16_t port) {
+shared_ptr<VirtualServer> VirtualServerManager::createServer(std::string hosts, uint16_t port) {
     bool sid_success = false;
 
     ServerId serverId = this->next_available_server_id(sid_success);
@@ -337,7 +339,7 @@ shared_ptr<VirtualServer> ServerManager::createServer(std::string hosts, uint16_
     return server;
 }
 
-bool ServerManager::deleteServer(shared_ptr<VirtualServer> server) {
+bool VirtualServerManager::deleteServer(shared_ptr<VirtualServer> server) {
     {
         threads::MutexLock l(this->instanceLock);
         bool found = false;
@@ -389,7 +391,7 @@ bool ServerManager::deleteServer(shared_ptr<VirtualServer> server) {
     return true;
 }
 
-void ServerManager::executeAutostart() {
+void VirtualServerManager::executeAutostart() {
     threads::MutexLock l(this->instanceLock);
     auto lastStart = system_clock::time_point();
     for(const auto& server : this->instances){
@@ -408,7 +410,7 @@ void ServerManager::executeAutostart() {
     }
 }
 
-void ServerManager::shutdownAll(const std::string& msg) {
+void VirtualServerManager::shutdownAll(const std::string& msg) {
     for(const auto &server : this->serverInstances())
         server->preStop(msg);
     for(const auto &server : this->serverInstances()){
@@ -418,7 +420,7 @@ void ServerManager::shutdownAll(const std::string& msg) {
     this->execute_loop->shutdown();
 }
 
-void ServerManager::tickHandshakeClients() {
+void VirtualServerManager::tickHandshakeClients() {
     for(const auto& server : this->serverInstances()) {
         auto vserver = server->getVoiceServer();
         if(vserver)

@@ -264,7 +264,7 @@ void VoiceClient::finalDisconnect() {
 }
 
 void VoiceClient::execute_handle_packet(const std::chrono::system_clock::time_point &time) {
-    this->connection->execute_handle_packet(time);
+    this->connection->execute_handle_command_packets(time);
 }
 
 void VoiceClient::send_voice_packet(const pipes::buffer_view &voice_buffer, const SpeakingClient::VoicePacketFlags &flags) {

@@ -642,8 +642,8 @@ bool ConnectedClient::handle_text_command(
                 auto id = vc->getConnection()->getPacketIdManager().currentPacketId(type);
                 auto gen = vc->getConnection()->getPacketIdManager().generationId(type);
                 send_message(_this.lock(), " OUT " + type.name() + " => generation: " + to_string(gen) + " id: " + to_string(id));
-                auto& buffer = vc->getConnection()->packet_buffers()[type.type()];
-                send_message(_this.lock(), " IN  " + type.name() + " => generation: " + to_string(buffer.generation(0)) + " id: " + to_string(buffer.current_index()));
+                //auto& buffer = vc->getConnection()->packet_buffers()[type.type()];
+                //send_message(_this.lock(), " IN  " + type.name() + " => generation: " + to_string(buffer.generation(0)) + " id: " + to_string(buffer.current_index()));
             }
             return true;
         } else if(TARG(0, "disconnect")) {

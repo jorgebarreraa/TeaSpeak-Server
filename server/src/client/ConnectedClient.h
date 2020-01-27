@@ -68,7 +68,7 @@ namespace ts {
                 friend class SpeakingClient;
                 friend class connection::VoiceClientConnection;
                 friend class ts::GroupManager;
-                friend class ServerManager;
+                friend class VirtualServerManager;
             public:
                 explicit ConnectedClient(sql::SqlManager*, const std::shared_ptr<VirtualServer>& server);
                 ~ConnectedClient() override;

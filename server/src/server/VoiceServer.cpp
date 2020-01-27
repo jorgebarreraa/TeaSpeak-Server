@@ -10,7 +10,7 @@
 #include <log/LogUtils.h>
 #include "src/VirtualServer.h"
 #include <misc/endianness.h>
-#include "../ServerManager.h"
+#include "src/VirtualServerManager.h"
 #include "../InstanceHandler.h"
 #include <ThreadPool/Timer.h>
 #include <pipes/buffer.h>
@@ -120,7 +120,7 @@ void VoiceServer::triggerWrite(const std::shared_ptr<VoiceClient>& client) {
     this->io->invoke_write(client);
 }
 
-void VoiceServer::schedule_execute(const ts::server::VoiceClient *client) {
+void VoiceServer::schedule_command_handling(const ts::server::VoiceClient *client) {
     auto vmanager = serverInstance->getVoiceServerManager();
     if(!vmanager)
         return;
@@ -161,8 +161,9 @@ void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &no
 
             if(client->state == ConnectionState::CONNECTED) {
                 client->disconnect(ViewReasonId::VREASON_TIMEOUT, config::messages::timeout::packet_resend_failed, nullptr, true);
-            } else
+            } else {
                 client->closeConnection(system_clock::now() + seconds(1));
+            }
         } else if(!buffers.empty()) {
             {
                 lock_guard client_write_lock(connection->write_queue_lock);
@@ -348,16 +349,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
                     auto new_address = net::to_string(remote_address);
 
                     auto command = "dummy_ipchange old_ip=" + old_address + " new_ip=" + new_address;
-                    auto packet = make_unique<protocol::ClientPacket>(protocol::PacketTypeInfo::Command, pipes::buffer_view{command.data(), command.length()});
-                    packet->memory_state.id_branded = false;
-                    packet->applyPacketId(0, 0);
-
-                    {
-                        auto& buffer = client->connection->packet_buffers()[protocol::COMMAND];
-                        unique_lock buffer_lock(buffer.buffer_lock);
-                        buffer.push_front(move(packet));
-                    }
-
+                    client->connection->force_insert_command(pipes::buffer_view{command.data(), command.length()});
                     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
                     io::DatagramPacket::extract_info(message, client->address_info);
                 }
@@ -367,15 +359,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
         }
 
         if(client->state != ConnectionState::DISCONNECTED){
-#ifdef VC_USE_READ_QUEUE
-            {
-                lock_guard<recursive_mutex> lock(client->connection->queueLock);
-                client->connection->readQueue.push_back(read_buffer.view(0, readBytes).dup(buffer::allocate_buffer(readBytes)));
-            }
-            while(client->state != ConnectionState::DISCONNECTED && client->connection->handleNextDatagram());
-#else
-            client->connection->handleDatagramReceived(read_buffer.view(0, bytes_read));
-#endif
+            client->connection->handle_incoming_datagram(read_buffer.view(0, bytes_read));
             client = nullptr;
         }
     }

@@ -62,7 +62,7 @@ set(SERVER_SOURCE_FILES
         src/client/command_handler/misc.cpp
 
         src/client/ConnectedClientNotifyHandler.cpp
-        src/ServerManager.cpp
+        src/VirtualServerManager.cpp
         src/server/file/FileServer.cpp
         src/channel/ServerChannel.cpp
         src/channel/ClientChannelView.cpp
@@ -235,7 +235,7 @@ target_link_libraries(PermMapHelper
 
 SET(CPACK_PACKAGE_VERSION_MAJOR "1")
 SET(CPACK_PACKAGE_VERSION_MINOR "4")
-SET(CPACK_PACKAGE_VERSION_PATCH "6")
+SET(CPACK_PACKAGE_VERSION_PATCH "7")
 if (BUILD_TYPE_NAME EQUAL OFF)
     SET(CPACK_PACKAGE_VERSION_DATA "beta")
 elseif (BUILD_TYPE_NAME STREQUAL "")

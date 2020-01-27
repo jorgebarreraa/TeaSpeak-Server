@@ -11,7 +11,7 @@
 #include <EventLoop.h>
 #include "../SpeakingClient.h"
 #include "../ConnectedClient.h"
-#include "protocol/CryptionHandler.h"
+#include "protocol/CryptHandler.h"
 #include "VoiceClientConnection.h"
 #include "PrecomputedPuzzles.h"
 #include "../../lincense/TeamSpeakLicense.h"
@@ -73,11 +73,11 @@ namespace ts {
                 void initialize();
                 virtual void tick(const std::chrono::system_clock::time_point &time) override;
 
-                void handlePacketCommand(const std::unique_ptr<protocol::ClientPacket>&);
-                void handlePacketAck(const std::unique_ptr<protocol::ClientPacket>&);
-                void handlePacketVoice(const std::unique_ptr<protocol::ClientPacket>&);
-                void handlePacketPing(const std::unique_ptr<protocol::ClientPacket>&);
-                void handlePacketInit(const std::unique_ptr<protocol::ClientPacket>&);
+                void handlePacketCommand(const pipes::buffer_view&);
+                void handlePacketAck(const protocol::IncomingClientPacketParser&);
+                void handlePacketVoice(const protocol::IncomingClientPacketParser&);
+                void handlePacketPing(const protocol::IncomingClientPacketParser&);
+                void handlePacketInit(const protocol::IncomingClientPacketParser&);
 
                 //Handshake helpers
 
@@ -109,7 +109,7 @@ namespace ts {
 
                 //General TS3 manager commands
                 command_result handleCommandClientInitIv(Command&);
-                command_result handleCommandClientEk(const std::unique_ptr<protocol::ClientPacket>&, Command&);
+                command_result handleCommandClientEk(Command&);
                 command_result handleCommandClientInit(Command&) override;
                 command_result handleCommandClientDisconnect(Command&);
 

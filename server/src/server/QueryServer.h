@@ -68,15 +68,6 @@ namespace ts {
 
                 void unregisterConnection(const std::shared_ptr<QueryClient> &);
 
-                /*
-                std::string createQueryLogin(const std::string &name, ClientUid uid, std::string = "");
-                bool renameQueryLogin(ClientUid uid, const std::string &targetName);
-                std::string resetQueryPassword(const  std::shared_ptr<QueryLoginCredentials>&, std::string = "");
-
-                std::shared_ptr<QueryLoginCredentials> findQueryLoginByName(const std::string &name);
-                std::shared_ptr<QueryLoginCredentials> findQueryLoginByUid(const std::string &uid);
-                */
-
                 std::deque<std::shared_ptr<QueryAccount>> list_query_accounts(OptionalServerId /* server */);
                 std::shared_ptr<QueryAccount> create_query_account(const std::string& /* name */, ServerId /* server */, const std::string& /* owner unique id */, const std::string& /* password */);
                 std::shared_ptr<PasswortedQueryAccount> load_password(const std::shared_ptr<QueryAccount>& /* account */);
