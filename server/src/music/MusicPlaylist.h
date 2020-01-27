@@ -112,6 +112,7 @@ namespace ts {
                 virtual void set_self_ref(const std::shared_ptr<Playlist>& /* playlist */);
 
                 std::atomic<SongId> current_id;
+                /* channel id's are here client database ids! */
                 std::shared_ptr<permission::PermissionManager> _permissions;
                 std::shared_ptr<Properties> _properties;
                 std::weak_ptr<MusicBotManager> manager;

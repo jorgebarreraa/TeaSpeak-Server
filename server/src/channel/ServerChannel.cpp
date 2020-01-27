@@ -338,6 +338,31 @@ bool ServerChannelTree::buildChannelTreeFromTemp() {
     return true;
 }
 
+inline void walk_tree(const std::shared_ptr<TreeView::LinkedTreeEntry>& parent, std::shared_ptr<TreeView::LinkedTreeEntry> head) {
+    auto parent_id = parent ? parent->entry->channelId() : 0;
+    std::shared_ptr<TreeView::LinkedTreeEntry> previous{nullptr};
+    while(head) {
+        head->entry->setParentChannelId(parent_id);
+        if(head->previous != previous) {
+            logCritical(0, "Detect broken channel tree!");
+        } else if(previous) {
+            head->entry->setPreviousChannelId(previous->entry->channelId());
+        } else {
+            head->entry->setPreviousChannelId(0);
+        }
+
+        if(head->child_head)
+            walk_tree(head, head->child_head);
+        previous = head;
+        head = head->next;
+    }
+}
+
+bool ServerChannelTree::updateOrderIds() {
+    walk_tree(nullptr, this->head);
+    return true;
+}
+
 
 inline ssize_t count_characters(const std::string& in) {
     size_t index = 0;
@@ -478,6 +503,7 @@ void ServerChannelTree::loadChannelsFromDatabase() {
     logMessage(this->getServerId(), "Loaded {} saved channels. Assembling...", this->tmpChannelList.size());
     this->initializeTempParents();
     this->buildChannelTreeFromTemp();
+    this->updateOrderIds();
     this->validateChannelNames();
     this->validateChannelIcons();
     //this->printChannelTree();

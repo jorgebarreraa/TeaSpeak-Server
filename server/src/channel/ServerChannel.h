@@ -62,6 +62,7 @@ namespace ts {
 
             bool initializeTempParents();
             bool buildChannelTreeFromTemp();
+            bool updateOrderIds();
             bool validateChannelNames();
             bool validateChannelIcons();
             int loadChannelFromData(int argc, char** data, char** column);
