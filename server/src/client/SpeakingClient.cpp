@@ -490,7 +490,7 @@ command_result SpeakingClient::handleCommandClientInit(Command& cmd) {
             clones_uid++;
         if(client->getPeerIp() == this->getPeerIp())
             clones_ip++;
-        if(client->getHardwareId() == _own_hwid)
+        if(!_own_hwid.empty() && client->getHardwareId() == _own_hwid)
             clones_hwid++;
     });
 

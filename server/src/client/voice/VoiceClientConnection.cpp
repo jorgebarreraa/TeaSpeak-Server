@@ -420,7 +420,7 @@ bool VoiceClientConnection::prepare_packet_for_write(vector<pipes::buffer> &resu
 
     string error = "success";
 
-    if(packet->type().compressable() && !packet->memory_state.fragment_entry) {
+    if(packet->type().compressable() && !packet->memory_state.fragment_entry && false) {
         packet->enable_flag(PacketFlag::Compressed);
         if(!this->compress_handler.progressPacketOut(packet.get(), error)) {
             logError(this->getClient()->getServerId(), "{} Could not compress outgoing packet.\nThis could cause fatal failed for the client.\nError: {}", error);
