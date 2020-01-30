@@ -706,6 +706,7 @@ command_result QueryClient::handleCommandInstanceInfo(Command& cmd) {
         res[e.type().name] = e.as<string>();
     if(!this->properties()[property::CLIENT_LOGIN_NAME].value().empty())
         res["serverinstance_teaspeak"] = true;
+    res["serverinstance_serverquery_max_connections_per_ip"] = res["serverinstance_query_max_connections_per_ip"].as<std::string>();
 
     this->sendCommand(res);
     return command_result{error::ok};
@@ -716,6 +717,9 @@ command_result QueryClient::handleCommandInstanceEdit(Command& cmd) {
 
     for(const auto &key : cmd[0].keys()){
         auto info = property::impl::info<property::InstanceProperties>(key);
+        if(key == "serverinstance_serverquery_max_connections_per_ip")
+            info = property::impl::info(property::SERVERINSTANCE_QUERY_MAX_CONNECTIONS_PER_IP);
+
         if(*info == property::SERVERINSTANCE_UNDEFINED) {
             logError(LOG_QUERY, "Query {} tried to change a non existing instance property: {}", this->getLoggingPeerIp(), key);
             continue;
