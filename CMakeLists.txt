@@ -63,6 +63,8 @@ find_package(spdlog REQUIRED)
 find_package(Jemalloc REQUIRED)
 find_package(Protobuf REQUIRED)
 
+include_directories(${StringVariable_INCLUDE_DIR})
+add_subdirectory(music/)
 
 # LibEvent fucks up the CMAKE_FIND_LIBRARY_SUFFIXES variable
 macro(find_event static)
@@ -88,7 +90,6 @@ include_directories(${LIBEVENT_INCLUDE_DIRS})
 include_directories(${StringVariable_INCLUDE_DIR})
 
 add_definitions(-DINET -DINET6)
-add_subdirectory(music/)
 add_subdirectory(shared/)
 add_subdirectory(server/)
 add_subdirectory(license/)
