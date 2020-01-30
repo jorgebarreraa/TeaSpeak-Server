@@ -13,6 +13,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/environment/)
 
 #disable for debug
 #add_definitions(-DRELEASE_MODE)
+find_event(ON)
 
 include_directories(../music/include/)
 include_directories(../shared/src)
