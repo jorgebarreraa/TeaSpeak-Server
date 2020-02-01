@@ -120,9 +120,9 @@ bool ConnectedClient::notifyGroupPermList(const std::shared_ptr<Group>& group, b
             result.put_unchecked(index, "permid", (uint16_t) (get<0>(permission_data) | PERM_ID_GRANT));
         }
 
-        result.put_unchecked(index, "permvalue", permission.values.value);
-        result.put_unchecked(index, "permnegated", permission.flags.negate);
-        result.put_unchecked(index, "permskip", permission.flags.skip);
+        result.put_unchecked(index, "permvalue", permission.values.grant);
+        result.put_unchecked(index, "permnegated", 0);
+        result.put_unchecked(index, "permskip", 0);
         index++;
     }
 
