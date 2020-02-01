@@ -53,6 +53,19 @@ inline bool solvePuzzle(Puzzle *puzzle){
     return true;
 }
 
+inline bool write_bin_data(mp_int& data, uint8_t* result, size_t length) {
+    ulong n{length};
+    if(auto err = mp_to_unsigned_bin_n(&data, result, &n); err)
+        return false;
+
+    if(n != length) {
+        auto off = length - n;
+        memcpy(result + off, result, n);
+        memset(result, 0, off);
+    }
+    return true;
+}
+
 void PuzzleManager::generatePuzzle() {
     auto puzzle = new Puzzle{};
 
@@ -74,12 +87,14 @@ void PuzzleManager::generatePuzzle() {
     if(!valid_n || !valid_x || !valid_result)
         goto generate_new;
 
-    memset(puzzle->data_x, 0, 64);
-    memset(puzzle->data_n, 0, 64);
-    memset(puzzle->data_result, 0, 64);
-    mp_to_unsigned_bin(&puzzle->x, puzzle->data_x);
-    mp_to_unsigned_bin(&puzzle->n, puzzle->data_n);
-    mp_to_unsigned_bin(&puzzle->result, puzzle->data_result);
+    if(!write_bin_data(puzzle->x, puzzle->data_x, 64))
+        goto generate_new;
+
+    if(!write_bin_data(puzzle->n, puzzle->data_n, 64))
+        goto generate_new;
+
+    if(!write_bin_data(puzzle->result, puzzle->data_result, 64))
+        goto generate_new;
 
     this->cached.push_back(shared_ptr<Puzzle>(puzzle, [](Puzzle* elm){
         mp_clear_multi(&elm->n, &elm->x, &elm->result, nullptr);

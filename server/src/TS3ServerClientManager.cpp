@@ -215,7 +215,7 @@ void VirtualServer::testBanStateChange(const std::shared_ptr<ConnectedClient>& i
             logMessage(this->getServerId(), "Client {} was online, but had an ban whcih effect him has been registered. Disconnecting client.", CLIENT_STR_LOG_PREFIX_(client));
             auto entryTime = ban->until.time_since_epoch().count() > 0 ? (uint64_t) chrono::ceil<seconds>(ban->until - system_clock::now()).count() : 0UL;
             this->notify_client_ban(client, invoker, ban->reason, entryTime);
-            client->closeConnection(system_clock::now() + seconds(1));
+            client->close_connection(system_clock::now() + seconds(1));
         }
     });
 }

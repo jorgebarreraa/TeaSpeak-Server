@@ -232,7 +232,10 @@ namespace ts {
 
                 virtual bool notifyConversationMessageDelete(const ChannelId /* conversation id */, const std::chrono::system_clock::time_point& /* begin timestamp */, const std::chrono::system_clock::time_point& /* begin end */, ClientDbId /* client id */, size_t /* messages */);
 
-                virtual bool closeConnection(const std::chrono::system_clock::time_point &timeout = std::chrono::system_clock::time_point()) = 0;
+                /* this method should be callable from everywhere; the method is non blocking! */
+                virtual bool close_connection(const std::chrono::system_clock::time_point &timeout) = 0;
+
+                /* this method should be callable from everywhere; the method is non blocking! */
                 virtual bool disconnect(const std::string& reason) = 0;
 
                 void resetIdleTime();
@@ -255,6 +258,7 @@ namespace ts {
 
                 inline std::shared_ptr<ConnectedClient> ref() { return _this.lock(); }
 
+                std::shared_mutex& get_channel_lock() { return this->channel_lock; }
                 /*
                  * permission stuff
                  */
@@ -271,18 +275,36 @@ namespace ts {
                 }
                  */
                 bool update_cached_permissions();
+
+                std::shared_lock<std::shared_mutex> require_connected_state(bool blocking = false) {
+                    //try_to_lock_t
+                    std::shared_lock<std::shared_mutex> disconnect_lock{};
+                    if(__glibc_unlikely(blocking))
+                        disconnect_lock = std::shared_lock{this->finalDisconnectLock};
+                    else
+                        disconnect_lock = std::shared_lock{this->finalDisconnectLock, std::try_to_lock};
+
+                    if(__glibc_unlikely(!disconnect_lock))
+                        return disconnect_lock;
+
+                    {
+                        std::lock_guard state_lock{this->state_lock};
+                        if(this->state != ConnectionState::CONNECTED)
+                            return {};
+                    }
+                    return disconnect_lock;
+                }
             protected:
                 std::weak_ptr<ConnectedClient> _this;
+                sockaddr_storage remote_address;
 
                 //General states
                 std::mutex state_lock;
-                ConnectionState state = ConnectionState::UNKNWON;
-                sockaddr_storage remote_address;
+                ConnectionState state{ConnectionState::UNKNWON};
 
                 bool allowedToTalk = false;
 
-                threads::Mutex disconnectLock;
-                std::shared_mutex finalDisconnectLock;
+                std::shared_mutex finalDisconnectLock; /* locked before state lock! */
 
                 std::vector<GroupId> cached_server_groups{}; /* variable locked with channel_lock */
                 GroupId cached_channel_group = 0; /* variable locked with channel_lock */
@@ -510,9 +532,14 @@ namespace ts {
                 command_result handleCommandPlaylistList(Command&);
                 command_result handleCommandPlaylistCreate(Command&);
                 command_result handleCommandPlaylistDelete(Command&);
+
                 command_result handleCommandPlaylistPermList(Command&);
                 command_result handleCommandPlaylistAddPerm(Command&);
                 command_result handleCommandPlaylistDelPerm(Command&);
+
+                command_result handleCommandPlaylistClientPermList(Command&);
+                command_result handleCommandPlaylistClientAddPerm(Command&);
+                command_result handleCommandPlaylistClientDelPerm(Command&);
 
                 /* playlist properties */
                 command_result handleCommandPlaylistInfo(Command&);
@@ -595,5 +622,45 @@ namespace ts {
                     return "";
                 }
         };
+
+        template <typename T>
+        struct ConnectedLockedClient {
+            explicit ConnectedLockedClient(std::shared_ptr<T> client) : client{std::move(client)} {
+                if(this->client)
+                    this->connection_lock = this->client->require_connected_state();
+            }
+
+            inline ConnectedLockedClient<T> &operator=(const ConnectedLockedClient& other) {
+                this->client = other.client;
+                if(other)
+                    this->connection_lock = std::shared_lock{*other.connection_lock.mutex()}; /* if the other is true (state locked & client) than we could easily acquire a shared lock */
+            }
+
+            inline ConnectedLockedClient<T> &operator=(ConnectedLockedClient&& other) {
+                this->client = std::move(other.client);
+                this->connection_lock = std::move(other.connection_lock);
+            }
+
+            inline bool valid() const { return !!this->client && !!this->connection_lock; }
+
+            inline operator bool() const { return this->valid(); }
+
+            inline bool operator!() const { return !this->valid(); }
+
+            template <typename _T>
+            inline bool operator==(const std::shared_ptr<_T>& other) { return this->client.get() == other.get(); }
+
+            T* operator->() { return &*this->client; }
+
+            T &operator*() { return *this->client; }
+
+            std::shared_ptr<T> client;
+            std::shared_lock<std::shared_mutex> connection_lock{};
+        };
     }
+}
+
+template <typename T1, typename T2>
+inline bool operator==(const std::shared_ptr<T1>& a, const ts::server::ConnectedLockedClient<T2>& b) {
+    return a.get() == b.client.get();
 }

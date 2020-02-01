@@ -479,7 +479,7 @@ void VirtualServer::stop(const std::string& reason) {
 
     for(const auto& cl : this->getClients()) { //start disconnecting
         if(cl->getType() == CLIENT_TEAMSPEAK || cl->getType() == CLIENT_TEASPEAK || cl->getType() == CLIENT_WEB) {
-            cl->closeConnection(chrono::system_clock::now() + chrono::seconds(1));
+            cl->close_connection(chrono::system_clock::now() + chrono::seconds(1));
         } else if(cl->getType() == CLIENT_QUERY){
             threads::MutexLock lock(cl->command_lock);
             cl->currentChannel = nullptr;
@@ -575,7 +575,7 @@ OnlineClientReport VirtualServer::onlineStats() {
     return response;
 }
 
-std::shared_ptr<ConnectedClient> VirtualServer::findClient(uint16_t client_id) {
+std::shared_ptr<ConnectedClient> VirtualServer::find_client_by_id(uint16_t client_id) {
     lock_guard lock(this->clients.lock);
     if(this->clients.clients.size() > client_id)
         return this->clients.clients[client_id];

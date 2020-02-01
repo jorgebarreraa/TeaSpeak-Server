@@ -50,7 +50,7 @@ namespace ts {
                 VoiceClient(const std::shared_ptr<VoiceServer>& server,const sockaddr_storage*);
                 ~VoiceClient();
 
-                bool closeConnection(const std::chrono::system_clock::time_point &timeout = std::chrono::system_clock::time_point()) override;
+                bool close_connection(const std::chrono::system_clock::time_point &timeout) override;
                 bool disconnect(const std::string&) override;
                 bool disconnect(ViewReasonId /* reason type */, const std::string& /* reason */, const std::shared_ptr<ts::server::ConnectedClient>& /* invoker */, bool /* notify viewer */);
 

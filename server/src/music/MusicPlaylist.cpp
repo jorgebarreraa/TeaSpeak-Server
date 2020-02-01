@@ -12,10 +12,11 @@ using namespace ts::music;
 using namespace std;
 using namespace std::chrono;
 
-Playlist::Playlist(const std::shared_ptr<ts::music::MusicBotManager> &manager, const std::shared_ptr<ts::Properties> &properties, const std::shared_ptr<permission::PermissionManager>& permissions) : _properties(properties), _permissions(permissions), manager(manager) { }
+Playlist::Playlist(const std::shared_ptr<ts::music::MusicBotManager> &manager, const std::shared_ptr<ts::Properties> &properties, std::shared_ptr<permission::v2::PermissionManager> permissions) :
+        PlaylistPermissions{std::move(permissions)}, _properties(properties), manager(manager) { }
 
 Playlist::~Playlist() {
-    this->destory_tree();
+    this->destroy_tree();
 }
 
 void Playlist::set_self_ref(const std::shared_ptr<ts::music::Playlist> &ref) {
@@ -336,7 +337,7 @@ bool Playlist::build_tree(deque<shared_ptr<PlaylistEntryInfo>> entries) {
     return true;
 }
 
-void Playlist::destory_tree() {
+void Playlist::destroy_tree() {
     unique_lock list_lock(this->playlist_lock);
     auto element = this->playlist_head;
     while(element) {

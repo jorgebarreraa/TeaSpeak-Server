@@ -57,6 +57,8 @@ namespace ts {
                 std::shared_ptr<PlayablePlaylist> create_playlist(ClientDbId /* owner */, const std::string& /* owner name */);
                 bool delete_playlist(PlaylistId /* id */, std::string& /* error */);
 
+                void execute_tick();
+
                 inline std::shared_ptr<server::VirtualServer> ref_server() { return this->handle.lock(); }
                 inline std::shared_ptr<MusicBotManager> ref() { return this->_self.lock(); }
             private:

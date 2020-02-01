@@ -95,7 +95,6 @@ bool VoiceServer::start(const std::deque<std::shared_ptr<VoiceServerBinding>>& b
         if(bindings.empty()) {
             error = "Failed to bind any address!";
             this->running = false;
-            this->bindings.empty();
             return false;
         }
 
@@ -162,13 +161,14 @@ void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &no
             if(client->state == ConnectionState::CONNECTED) {
                 client->disconnect(ViewReasonId::VREASON_TIMEOUT, config::messages::timeout::packet_resend_failed, nullptr, true);
             } else {
-                client->closeConnection(system_clock::now() + seconds(1));
+                client->close_connection(system_clock::now() + seconds(1));
             }
         } else if(!buffers.empty()) {
             {
                 lock_guard client_write_lock(connection->write_queue_lock);
                 connection->write_queue.insert(connection->write_queue.end(), buffers.begin(), buffers.end());
             }
+            //logTrace(client->getServerId(), "{} Resending {} packets.", CLIENT_STR_LOG_PREFIX_(client), buffers.size());
             buffers.clear();
             connection->triggerWrite();
         }
@@ -183,7 +183,7 @@ bool VoiceServer::stop(const std::chrono::milliseconds& flushTimeout) {
     auto list = this->activeConnections;
     this->connectionLock.unlock();
     for(const auto &e : list)
-        e->closeConnection(system_clock::now() + seconds(1));
+        e->close_connection(system_clock::now() + seconds(1));
 
     auto beg = system_clock::now();
     while(!this->activeConnections.empty() && flushTimeout.count() != 0 && system_clock::now() - beg < flushTimeout)
@@ -332,7 +332,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
             } else {
                 auto client_id = (ClientId) be2le16(&raw_read_buffer[10]);
                 if(client_id > 0) {
-                    client = dynamic_pointer_cast<VoiceClient>(voice_server->server->findClient(client_id));
+                    client = dynamic_pointer_cast<VoiceClient>(voice_server->server->find_client_by_id(client_id));
                 } else {
                     client = voice_server->findClient(&remote_address, true);
                 }

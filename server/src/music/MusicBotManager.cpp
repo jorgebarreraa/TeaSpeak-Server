@@ -386,3 +386,16 @@ bool MusicBotManager::delete_playlist(ts::PlaylistId id, std::string &error) {
     }
     return true;
 }
+
+void MusicBotManager::execute_tick() {
+    auto vs = this->handle.lock();
+    if(!vs) return;
+
+    unique_lock playlist_lock(this->playlists_lock);
+    auto playlists = this->playlists_list;
+    playlist_lock.unlock();
+
+    auto db_helper = serverInstance->databaseHelper();
+    for(auto& playlist : playlists)
+        db_helper->savePlaylistPermissions(vs, playlist->playlist_id(), playlist->permission_manager());
+}

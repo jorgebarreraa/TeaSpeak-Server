@@ -135,10 +135,10 @@ bool QueryClient::disconnect(const std::string &reason) {
         cmd["reason"] = reason;
         this->sendCommand(cmd);
     }
-    return this->closeConnection(system_clock::now() + seconds(1));
+    return this->close_connection(system_clock::now() + seconds(1));
 }
 
-bool QueryClient::closeConnection(const std::chrono::system_clock::time_point& flushTimeout) {
+bool QueryClient::close_connection(const std::chrono::system_clock::time_point& flushTimeout) {
     auto ownLock = dynamic_pointer_cast<QueryClient>(_this.lock());
     if(!ownLock) return false;
 
@@ -285,7 +285,7 @@ void QueryClient::handleMessageWrite(int fd, short, void *) {
             }
             else {
                 logError(LOG_QUERY, "{} Failed to write message: {} ({} => {})", CLIENT_STR_LOG_PREFIX, length, errno, strerror(errno));
-                threads::Thread([=](){ ownLock->closeConnection(); }).detach();
+                threads::Thread([=](){ ownLock->close_connection(chrono::system_clock::now() + chrono::seconds{5}); }).detach();
                 return;
             }
         } else {
@@ -321,12 +321,12 @@ void QueryClient::handleMessageRead(int fd, short, void *) {
             logMessage(LOG_QUERY, "{} Connection closed. Client disconnected.", CLIENT_STR_LOG_PREFIX);
             event_del_noblock(this->readEvent);
             std::thread([ownLock]{
-                ownLock->closeConnection();
+                ownLock->close_connection();
             }).detach();
         } else {
             logError(LOG_QUERY, "{} Failed to read! Code: {} errno: {} message: {}", CLIENT_STR_LOG_PREFIX, length, errno, strerror(errno));
             event_del_noblock(this->readEvent);
-            threads::Thread(THREAD_SAVE_OPERATIONS, [ownLock](){ ownLock->closeConnection(); }).detach();
+            threads::Thread(THREAD_SAVE_OPERATIONS, [ownLock](){ ownLock->close_connection(); }).detach();
         }
         return;
     }
@@ -542,7 +542,7 @@ void QueryClient::queryTick() {
     lock_guard<recursive_mutex> lock_tick(this->lock_query_tick);
     if(this->idleTimestamp.time_since_epoch().count() > 0 && system_clock::now() - this->idleTimestamp > minutes(5)){
         debugMessage(LOG_QUERY, "Dropping client " + this->getLoggingPeerIp() + "|" + this->getDisplayName() + ". (Timeout)");
-        this->closeConnection(system_clock::now() + seconds(1));
+        this->close_connection(system_clock::now() + seconds(1));
     }
 
     if(this->connectionType == ConnectionType::UNKNOWN && system_clock::now() - milliseconds(500) > connectedTimestamp) {

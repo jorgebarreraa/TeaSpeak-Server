@@ -96,7 +96,7 @@ MusicClient::~MusicClient() {
 void MusicClient::sendCommand(const ts::Command &command, bool low) { }
 void MusicClient::sendCommand(const ts::command_builder &command, bool low) { }
 
-bool MusicClient::closeConnection(const std::chrono::system_clock::time_point&) {
+bool MusicClient::close_connection(const std::chrono::system_clock::time_point&) {
     logError(this->getServerId(), "Music manager is forced to disconnect!");
 
     /*
@@ -148,7 +148,7 @@ void MusicClient::initialize_bot() {
     auto channel = this->server->getChannelTree()->findChannel(last);
     if(!channel) channel = this->server->getChannelTree()->getDefaultChannel();
 
-    if(this->getClientId() == 0 || this->server->findClient(this->getClientId()) != _this.lock()) {
+    if(this->getClientId() == 0 || this->server->find_client_by_id(this->getClientId()) != _this.lock()) {
         this->server->registerClient(_this.lock());
     }
     {

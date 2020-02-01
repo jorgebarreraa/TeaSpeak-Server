@@ -25,6 +25,7 @@ inline void generate_random(uint8_t *destination, size_t length) {
 ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
     this->last_packet_handshake = system_clock::now();
 
+    std::unique_lock state_lock{this->state_lock};
     if(this->state == ConnectionState::CONNECTED) { /* we've a reconnect */
         if(system_clock::now() - this->lastPingResponse < seconds(5)) {
             logMessage(this->getServerId(), "{} Client initialized session reconnect, but last ping response is not older then 5 seconds ({}). Ignoring attempt",
@@ -43,20 +44,32 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
                    CLIENT_STR_LOG_PREFIX,
                    duration_cast<milliseconds>(system_clock::now() - this->lastPingResponse).count()
         );
+
+        state_lock.unlock();
+
         {
             unique_lock server_channel_lock(this->server->channel_tree_lock); /* we cant get moved if this is locked! */
-            if(this->currentChannel) {
+            if(this->currentChannel)
                 this->server->client_move(this->ref(), nullptr, nullptr, config::messages::timeout::connection_reinitialized, ViewReasonId::VREASON_TIMEOUT, false, server_channel_lock);
-            }
         }
 
         this->finalDisconnect();
-    } else if(this->state == ConnectionState::DISCONNECTING) {
-        this->closeConnection(); /* executing final disconnect right now! */
+        state_lock.lock();
+    } else if(this->state >= ConnectionState::DISCONNECTING) {
+        state_lock.unlock();
+        std::shared_lock disconnect_finish{this->finalDisconnectLock}; /* await until the last disconnect has been processed */
+        state_lock.lock();
+        this->state = ConnectionState::INIT_HIGH;
+    } else if(this->state == ConnectionState::INIT_HIGH) {
+        logTrace(this->getServerId(), "{} Received a duplicated initiv. It seems like our initivexpand2 hasn't yet reached the client. The acknowledge handle should handle this issue for us.", CLIENT_STR_LOG_PREFIX);
+        return command_result{error::ok};
+    } else {
+        this->state = ConnectionState::INIT_HIGH;
     }
+    state_lock.unlock();
+
     this->connection->reset();
     this->connection->register_initiv_packet();
-    this->state = ConnectionState::INIT_HIGH;
     this->crypto.protocol_encrypted = false;
 
     bool use_teaspeak = command.hasParm("teaspeak");

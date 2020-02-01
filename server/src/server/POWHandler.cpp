@@ -258,7 +258,6 @@ void POWHandler::handle_puzzle_solve(const std::shared_ptr<ts::server::POWHandle
     /* validate data */
     {
         /* should we validate x,n and level as well? */
-
         if(memcmp(client->rsa_challenge->data_result, &buffer[4 + 1 + 2 * 64 + 04 + 100], 64) != 0) {
             #ifdef POW_ERROR
             debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle solution! Resetting client", net::to_string(client->address));
@@ -302,7 +301,7 @@ shared_ptr<VoiceClient> POWHandler::register_verified_client(const std::shared_p
         voice_client->initialize();
 
         voice_client->socket = client->socket;
-        voice_client->state = ConnectionState::INIT_HIGH;
+        voice_client->state = ConnectionState::INIT_LOW;
         memcpy(&voice_client->address_info, &client->address_info, sizeof(client->address_info));
 
         {

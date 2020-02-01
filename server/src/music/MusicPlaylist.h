@@ -6,6 +6,7 @@
 #include <atomic>
 #include <MusicPlayer.h>
 #include "MusicBotManager.h"
+#include "PlaylistPermissions.h"
 
 namespace ts {
     namespace server {
@@ -61,7 +62,7 @@ namespace ts {
         };
 
         //TODO add some kind of play history?
-        class Playlist {
+        class Playlist : public PlaylistPermissions {
                 friend class MusicBotManager;
             public:
                 struct Type {
@@ -71,7 +72,7 @@ namespace ts {
                     };
                 };
 
-                Playlist(const std::shared_ptr<MusicBotManager>& /* manager */, const std::shared_ptr<Properties>& /* properties */, const std::shared_ptr<permission::PermissionManager>& /* permissions */);
+                Playlist(const std::shared_ptr<MusicBotManager>& /* manager */, const std::shared_ptr<Properties>& /* properties */, std::shared_ptr<permission::v2::PermissionManager> /* permissions */);
                 virtual ~Playlist();
 
                 void load_songs();
@@ -84,13 +85,7 @@ namespace ts {
                 virtual bool delete_song(SongId /* song */);
                 virtual bool reorder_song(SongId /* song */, SongId /* new id */);
 
-                inline Properties& properties() {
-                    return *this->_properties;
-                }
-
-                inline std::shared_ptr<permission::PermissionManager> permissions() {
-                    return this->_permissions;
-                }
+                inline Properties& properties() const { return *this->_properties; }
 
                 inline PlaylistId playlist_id() {
                     return this->properties()[property::PLAYLIST_ID].as<PlaylistId>();
@@ -110,10 +105,9 @@ namespace ts {
                 inline std::shared_ptr<Playlist> ref() { return std::dynamic_pointer_cast<T>(this->_self.lock()); }
             protected:
                 virtual void set_self_ref(const std::shared_ptr<Playlist>& /* playlist */);
+                bool is_playlist_owner(ClientDbId database_id) const override { return this->properties()[property::PLAYLIST_OWNER_DBID].as_save<ClientDbId>() == database_id; }
 
                 std::atomic<SongId> current_id;
-                /* channel id's are here client database ids! */
-                std::shared_ptr<permission::PermissionManager> _permissions;
                 std::shared_ptr<Properties> _properties;
                 std::weak_ptr<MusicBotManager> manager;
                 std::weak_ptr<Playlist> _self;
@@ -140,7 +134,7 @@ namespace ts {
 
                 std::deque<std::shared_ptr<PlaylistEntryInfo>> load_entries();
                 bool build_tree(std::deque<std::shared_ptr<PlaylistEntryInfo>> /* entries */);
-                void destory_tree();
+                void destroy_tree();
 
                 bool sql_remove(const std::shared_ptr<PlaylistEntryInfo>& /* entry */);
                 bool sql_add(const std::shared_ptr<PlaylistEntryInfo>& /* entry */); /* also assigns an ID */

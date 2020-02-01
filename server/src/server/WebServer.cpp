@@ -189,7 +189,7 @@ void WebControlServer::stop() {
     this->clientLock.unlock();
 
     for(const auto& e : clList) {
-        e->closeConnection(system_clock::now());
+        e->close_connection(system_clock::now());
     }
 
 

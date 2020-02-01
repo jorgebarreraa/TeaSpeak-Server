@@ -230,11 +230,12 @@ namespace terminal {
                     break;
                 case ChatMessageMode::TEXTMODE_PRIVATE:
                     {
-                        auto client = server->findClient(cmd.arguments[2].as<ClientId>());
+                        ConnectedLockedClient<ConnectedClient> client{server->find_client_by_id(cmd.arguments[2].as<ClientId>())};
                         if(!client){
                             logError("Cloud not find manager from clid");
                             return false;
                         }
+
                         client->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, server->getServerRoot(), client->getClientId(), 0, system_clock::now(), message);
                     }
                     break;

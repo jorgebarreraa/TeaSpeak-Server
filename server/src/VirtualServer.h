@@ -149,7 +149,7 @@ namespace ts {
                 size_t onlineClients();
                 OnlineClientReport onlineStats();
                 size_t onlineChannels(){ return this->channelTree->channel_count(); }
-                std::shared_ptr<ConnectedClient> findClient(ClientId clientId);
+                std::shared_ptr<ConnectedClient> find_client_by_id(ClientId /* client id */);
                 std::deque<std::shared_ptr<ConnectedClient>> findClientsByCldbId(ClientDbId cldbId);
                 std::deque<std::shared_ptr<ConnectedClient>> findClientsByUid(ClientUid uid);
                 std::shared_ptr<ConnectedClient> findClient(std::string name, bool ignoreCase = true);

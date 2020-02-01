@@ -57,7 +57,7 @@ namespace ts {
                 void sendCommand(const ts::command_builder &command, bool low) override;
 
                 bool disconnect(const std::string &reason) override;
-                bool closeConnection(const std::chrono::system_clock::time_point& = std::chrono::system_clock::time_point()) override;
+                bool close_connection(const std::chrono::system_clock::time_point& = std::chrono::system_clock::time_point()) override;
                 void initialize_bot();
 
                 //Music stuff

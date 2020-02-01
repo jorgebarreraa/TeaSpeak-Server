@@ -116,7 +116,7 @@ void VoiceClient::tick(const std::chrono::system_clock::time_point &time) {
                                  this->state == ConnectionState::INIT_HIGH ? "INIT_HIGH" : "INIT_LOW",
                                  duration_cast<seconds>(time - this->last_packet_handshake).count()
                     );
-                    this->closeConnection(system_clock::now() + seconds(1));
+                    this->close_connection(system_clock::now() + seconds(1));
                 }
             }
         }
@@ -128,115 +128,130 @@ bool VoiceClient::disconnect(const std::string &reason) {
 }
 
 bool VoiceClient::disconnect(ts::ViewReasonId reason_id, const std::string &reason, const std::shared_ptr<ts::server::ConnectedClient>& invoker, bool notify_viewer) {
+    /*
+     * We don't have to lock the disconnect lock here, because we're not really unregistering the client.
+     * Its only for the clients own flavour and everything which the client receives after will be ignored :)
+     */
+
+    ConnectionState old_state{};
     {
-        threads::MutexLock disconnect_lock(this->disconnectLock);
-        if(this->state == ConnectionState::DISCONNECTING || this->state == ConnectionState::DISCONNECTED) return false; //Already disconnecting/disconnected
+        std::lock_guard state_lock{this->state_lock};
+        if(this->state == ConnectionState::DISCONNECTING || this->state == ConnectionState::DISCONNECTED)
+            return false; //Already disconnecting/disconnected
+
+        old_state = this->state;
         this->state = ConnectionState::DISCONNECTING;
     }
 
-    Command cmd("notifyclientleftview");
-    cmd["reasonmsg"] = reason;
-    cmd["reasonid"] = reason_id;
-    cmd["clid"] = this->getClientId();
-    cmd["cfid"] = this->currentChannel ? this->currentChannel->channelId() : 0; //Failed when cid = 0????
-    cmd["ctid"] = 0;
+    if(old_state == ConnectionState::CONNECTED) {
+        /* Client has been successflly initialized; Send normal disconnect. */
 
-    if (invoker) {
-        cmd["invokerid"] = invoker->getClientId();
-        cmd["invokername"] = invoker->getDisplayName();
-        cmd["invokeruid"] = invoker->getUid();
-    }
+        Command cmd("notifyclientleftview");
+        cmd["reasonmsg"] = reason;
+        cmd["reasonid"] = reason_id;
+        cmd["clid"] = this->getClientId();
+        cmd["cfid"] = this->currentChannel ? this->currentChannel->channelId() : 0; //Failed when cid = 0????
+        cmd["ctid"] = 0;
 
-    if(notify_viewer && this->server) {
-        unique_lock channel_lock(this->server->channel_tree_lock);
-        this->server->client_move(this->ref(), nullptr, invoker, reason, reason_id, false, channel_lock);
+        if (invoker) {
+            cmd["invokerid"] = invoker->getClientId();
+            cmd["invokername"] = invoker->getDisplayName();
+            cmd["invokeruid"] = invoker->getUid();
+        }
+
+        if(notify_viewer && this->server) {
+            unique_lock channel_lock(this->server->channel_tree_lock);
+            this->server->client_move(this->ref(), nullptr, invoker, reason, reason_id, false, channel_lock);
+        } else {
+            threads::MutexLock lock(this->command_lock);
+            auto server_channel = dynamic_pointer_cast<ServerChannel>(this->currentChannel);
+            if(server_channel)
+                server_channel->unregister_client(_this.lock());
+            this->currentChannel = nullptr;
+        }
+
+        auto listener = make_unique<threads::Future<bool>>();
+        auto weak_self = this->_this;
+        listener->waitAndGetLater([weak_self](bool* success) {
+            if(weak_self.expired()) return;
+            auto self = weak_self.lock();
+            if(!self) return;
+
+            if(!success || !*success) {
+                debugMessage(self->getServerId(), "{} Failed to receive disconnect acknowledge!", CLIENT_STR_LOG_PREFIX_(self));
+            } else
+                debugMessage(self->getServerId(), "{} Received disconnect acknowledge!", CLIENT_STR_LOG_PREFIX_(self));
+
+            self->close_connection(chrono::system_clock::time_point{}); /* we received the ack, we do not need to flush anything */
+        }, system_clock::now() + seconds(5));
+        this->sendCommand0(cmd.build(), false, false, std::move(listener));
     } else {
-        threads::MutexLock lock(this->command_lock);
-        auto server_channel = dynamic_pointer_cast<ServerChannel>(this->currentChannel);
-        if(server_channel)
-            server_channel->unregister_client(_this.lock());
-        this->currentChannel = nullptr;
+        //TODO: Extra case for INIT_HIGH?
+        this->close_connection(chrono::system_clock::now() + chrono::seconds{5});
     }
-
-    auto listener = make_unique<threads::Future<bool>>();
-    auto weak_self = this->_this;
-    listener->waitAndGetLater([weak_self](bool* success) {
-        if(weak_self.expired()) return;
-        auto self = weak_self.lock();
-        if(!self || self->state != DISCONNECTING) return;
-
-        if(!success || !*success) {
-            debugMessage(self->getServerId(), "{} Failed to receive disconnect acknowledge!", CLIENT_STR_LOG_PREFIX_(self));
-        } else
-            debugMessage(self->getServerId(), "{} Received disconnect acknowledge!", CLIENT_STR_LOG_PREFIX_(self));
-
-        self->closeConnection();
-    }, system_clock::now() + seconds(5));
-    this->sendCommand0(cmd.build(), false, false, std::move(listener));
     return true;
 }
 
-bool VoiceClient::closeConnection(const system_clock::time_point &timeout) {
+bool VoiceClient::close_connection(const system_clock::time_point &timeout) {
     auto self_lock  = dynamic_pointer_cast<VoiceClient>(_this.lock());
     assert(self_lock); //Should never happen!
 
-    threads::MutexLock disconnect_lock(this->disconnectLock);
     bool flush = timeout.time_since_epoch().count() > 0;
-    if((this->state == ConnectionState::DISCONNECTING && flush && this->flushing_thread) || this->state == ConnectionState::DISCONNECTED){
-        debugMessage(this->getServerId(), "{} Tried to disconnect, but isn't connected anymore! State: {}", CLIENT_STR_LOG_PREFIX, this->state);
-        return false;
+    {
+        std::lock_guard state_lock{this->state_lock};
+
+        if(this->state == ConnectionState::DISCONNECTED) return false;
+        else if(this->state == ConnectionState::DISCONNECTING) {
+            /* here is nothing to pay attention for */
+        } else if(this->state == ConnectionState::DISCONNECTING_FLUSHING) {
+            if(!flush) {
+                this->state = ConnectionState::DISCONNECTED;
+                return true; /* the flush thread will execute the final disconnect */
+            } else {
+                //TODO: May update the flush timeout if its less then the other one?
+                return true;
+            }
+        }
+        this->state = flush ? ConnectionState::DISCONNECTING_FLUSHING : ConnectionState::DISCONNECTED;
     }
-    this->state = flush ? ConnectionState::DISCONNECTING : ConnectionState::DISCONNECTED;
 
     debugMessage(this->getServerId(), "{} Closing voice client connection. (Flush: {})", CLIENT_STR_LOG_PREFIX, flush);
-    if(flush) {
-        this->flushing_thread = std::make_shared<threads::Thread>(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, [this, self_lock, timeout](){
-            //We could use this here cause its locked by self_locked
+    //TODO: Move this out into a thread pool?
+    this->flushing_thread = std::make_shared<threads::Thread>(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, [this, self_lock, timeout, flush]{
+        {
+            /* Await that all commands have been processed. It does not make sense to unregister the client while command handling. */
+            std::lock_guard cmd_lock{this->command_lock};
+        }
+
+        if(flush) {
             debugMessage(this->getServerId(), "{} Awaiting write prepare, write and acknowledge queue flushed", CLIENT_STR_LOG_PREFIX);
-            auto connection = this->getConnection();
-
-            this->getConnection()->wait_empty_write_and_prepare_queue(timeout);
-            debugMessage(this->getServerId(), "{} Write prepare queue progressed", CLIENT_STR_LOG_PREFIX);
-            while(this->state == DISCONNECTING){
+            while(this->state == DISCONNECTING_FLUSHING) {
                 if(system_clock::now() > timeout){
-                    debugMessage(this->getServerId(), "{} Cant flush io!", CLIENT_STR_LOG_PREFIX);
+                    auto write_queue_flushed = this->connection->wait_empty_write_and_prepare_queue(timeout);
+                    auto acknowledge_received = connection->acknowledge_handler.awaiting_acknowledge() == 0;
 
-                    if(!this->connection->wait_empty_write_and_prepare_queue(timeout)) {
-                        debugMessage(this->getServerId(), "{}   Write queue not empty!", CLIENT_STR_LOG_PREFIX);
-                    }
-                    {
-                        auto reminding = connection->acknowledge_handler.awaiting_acknowledge();
-                        if(reminding > 0)
-                            debugMessage(this->getServerId(), "{} Could not get acknowledge for all commands before disconnecting. Acknowledges left: {}", CLIENT_STR_LOG_PREFIX, reminding);
-                    }
+                    if(write_queue_flushed && acknowledge_received)
+                        break;
+
+                    debugMessage(this->getServerId(), "{} Failed to flush pending messages. Acknowledges pending: {} Buffers pending: {}", CLIENT_STR_LOG_PREFIX, acknowledge_received, write_queue_flushed);
                     break;
                 }
                 if(!this->connection->wait_empty_write_and_prepare_queue(timeout))
                     continue;
 
-                {
-                    if(connection->acknowledge_handler.awaiting_acknowledge() > 0) {
-                        usleep(5000);
-                        continue;
-                    }
+                if(connection->acknowledge_handler.awaiting_acknowledge() > 0) {
+                    usleep(5000);
+                    continue;
                 }
                 debugMessage(this->getServerId(), "{} Write and acknowledge queue are flushed", CLIENT_STR_LOG_PREFIX);
                 break;
             }
-            if(this->state != DISCONNECTING) return;
-            this->finalDisconnect();
-        });
-        flushing_thread->name("Flush thread VC").execute();
-        return true;
-    } else {
-        this->state = DISCONNECTED;
-        auto f_thread = this->flushing_thread;
-        if(f_thread) {
-            threads::NegatedMutexLock l(this->disconnectLock); //Unlock the close lock again until the flush queue has finished (may with close may by interupt)
-            f_thread->join();
         }
-        this->finalDisconnect();
-    }
+
+        if(this->state > DISCONNECTING) /* it could happen that the client "reconnects" while flushing this shit */
+            this->finalDisconnect();
+    });
+    flushing_thread->name("Flush thread VC").execute();
     return true;
 }
 
@@ -244,7 +259,6 @@ void VoiceClient::finalDisconnect() {
     auto ownLock = dynamic_pointer_cast<VoiceClient>(_this.lock());
     assert(ownLock);
 
-    threads::MutexLock disconnect_lock(this->disconnectLock);
     lock_guard disconnect_lock_final(this->finalDisconnectLock);
     if(this->final_disconnected) {
         logError(this->getServerId(), "Tried to final disconnect {}/{} twice", this->getLoggingPeerIp() + ":" + to_string(this->getPeerPort()), this->getDisplayName());

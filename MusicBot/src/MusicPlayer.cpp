@@ -15,12 +15,12 @@ void log::log(const Level& lvl, const std::string& msg) {
 }
 
 void AbstractMusicPlayer::registerEventHandler(const std::string& key, const std::function<void(MusicEvent)>& function) {
-    threads::MutexLock lock(this->eventLock);
+    std::lock_guard lock(this->eventLock);
     this->eventHandlers.emplace_back(key, function);
 }
 
 void AbstractMusicPlayer::unregisterEventHandler(const std::string& string) {
-    threads::MutexLock lock(this->eventLock);
+    std::lock_guard lock(this->eventLock);
     for(const auto& entry : this->eventHandlers){
         if(entry.first == string) {
             this->eventHandlers.erase(find_if(this->eventHandlers.begin(), this->eventHandlers.end(), [string](const std::pair<std::string, std::function<void(MusicEvent)>>& elm){ return elm.first == string; }));
@@ -30,7 +30,7 @@ void AbstractMusicPlayer::unregisterEventHandler(const std::string& string) {
 }
 
 void AbstractMusicPlayer::fireEvent(MusicEvent event) {
-    threads::MutexLock lock(this->eventLock);
+    std::lock_guard lock(this->eventLock);
     auto listCopy = this->eventHandlers; //Copy for remove while fire
     for(const auto& entry : listCopy)
         entry.second(event);
@@ -38,18 +38,18 @@ void AbstractMusicPlayer::fireEvent(MusicEvent event) {
 
 const char* music::stateNames[] = {"uninitialised", "playing", "paused", "stopped"};
 
-static threads::Mutex staticLock;
+static std::mutex staticLock;
 static std::deque<std::shared_ptr<PlayerProvider>> types;
 
 std::deque<std::shared_ptr<PlayerProvider>> manager::registeredTypes(){ return types; }
 void registerType(const std::shared_ptr<PlayerProvider>& provider) {
-    threads::MutexLock l(staticLock);
+    std::lock_guard l(staticLock);
     types.push_back(provider);
 }
 
 //empty for not set
 std::shared_ptr<PlayerProvider> manager::resolveProvider(const std::string& provName, const std::string& str) {
-    threads::MutexLock l(staticLock);
+    std::lock_guard l(staticLock);
     vector<std::shared_ptr<PlayerProvider>> provs;
     for(const auto& prov : types){
         auto p = prov.get();
@@ -111,11 +111,11 @@ void manager::loadProviders(const std::string& path) {
 }
 
 void manager::register_provider(const std::shared_ptr<music::manager::PlayerProvider> &provider) {
-	threads::MutexLock l(staticLock);
+    std::lock_guard l(staticLock);
     types.push_back(provider);
 }
 
 void manager::finalizeProviders() {
-	threads::MutexLock l(staticLock);
+    std::lock_guard l(staticLock);
 	types.clear();
 }

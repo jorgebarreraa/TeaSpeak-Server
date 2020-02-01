@@ -50,10 +50,10 @@ using namespace ts::token;
 
 command_result ConnectedClient::handleCommandClientGetVariables(Command &cmd) {
     CMD_REQ_SERVER;
-    auto client = this->server->findClient(cmd["clid"].as<ClientId>());
+    ConnectedLockedClient client{this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     shared_lock tree_lock(this->channel_lock);
 
-    if (!client || (client != this && !this->isClientVisible(client, false)))
+    if (!client || (client.client != this && !this->isClientVisible(client.client, false)))
         return command_result{error::client_invalid_id, ""};
 
     deque<shared_ptr<property::PropertyDescription>> props;
@@ -61,7 +61,7 @@ command_result ConnectedClient::handleCommandClientGetVariables(Command &cmd) {
         props.push_back(property::info((property::ClientProperties) prop.type().property_index));
     }
 
-    this->notifyClientUpdated(client, props, false);
+    this->notifyClientUpdated(client.client, props, false);
     return command_result{error::ok};
 }
 
@@ -69,26 +69,26 @@ command_result ConnectedClient::handleCommandClientKick(Command &cmd) {
     CMD_REQ_SERVER;
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
-    auto client = this->server->findClient(cmd["clid"].as<ClientId>());
+    ConnectedLockedClient client{this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     if (!client) return command_result{error::client_invalid_id};
     if (client->getType() == CLIENT_MUSIC) return command_result{error::client_invalid_type, "You cant kick a music bot!"};
     std::shared_ptr<BasicChannel> targetChannel = nullptr;
     auto type = cmd["reasonid"].as<ViewReasonId>();
     if (type == ViewReasonId::VREASON_CHANNEL_KICK) {
-        auto channel = client->currentChannel;
+        auto channel = client->getChannel();
         ACTION_REQUIRES_PERMISSION(permission::i_client_kick_from_channel_power, client->calculate_permission(permission::i_client_needed_kick_from_channel_power, client->getChannelId()), client->getChannelId());
         targetChannel = this->server->channelTree->getDefaultChannel();
     } else if (type == ViewReasonId::VREASON_SERVER_KICK) {
-        auto channel = client->currentChannel;
+        auto channel = client->getChannel();
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::i_client_kick_from_server_power, client->calculate_permission(permission::i_client_needed_kick_from_server_power, client->getChannelId()));
         targetChannel = nullptr;
     } else return command_result{error::not_implemented};
 
     if (targetChannel) {
-        this->server->notify_client_kick(client, this->ref(), cmd["reasonmsg"].as<std::string>(), targetChannel);
+        this->server->notify_client_kick(client.client, this->ref(), cmd["reasonmsg"].as<std::string>(), targetChannel);
     } else {
-        this->server->notify_client_kick(client, this->ref(), cmd["reasonmsg"].as<std::string>(), nullptr);
-        client->closeConnection(system_clock::now() + seconds(1));
+        this->server->notify_client_kick(client.client, this->ref(), cmd["reasonmsg"].as<std::string>(), nullptr);
+        client->close_connection(system_clock::now() + seconds(1));
     }
 
     return command_result{error::ok};
@@ -139,13 +139,13 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
 
     shared_lock server_channel_r_lock(this->server->channel_tree_lock);
     auto target_client_id = cmd["clid"].as<ClientId>();
-    auto target_client = target_client_id == 0 ? this->ref() : this->server->findClient(target_client_id);
+    ConnectedLockedClient target_client{target_client_id == 0 ? this->ref() : this->server->find_client_by_id(target_client_id)};
     if(!target_client) {
         return command_result{error::client_invalid_id, "Invalid target clid"};
     }
 
-    if(!target_client->currentChannel) {
-        if(target_client != this)
+    if(!target_client->getChannel()) {
+        if(target_client.client != this)
             return command_result{error::client_invalid_id, "Invalid target clid"};
     }
     auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
@@ -188,18 +188,18 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
         }
     }
 
-    if (target_client != this)
+    if (target_client.client != this)
         ACTION_REQUIRES_PERMISSION(permission::i_client_move_power, target_client->calculate_permission(permission::i_client_needed_move_power, target_client->getChannelId()), target_client->getChannelId());
 
     server_channel_r_lock.unlock();
     unique_lock server_channel_w_lock(this->server->channel_tree_lock);
     auto oldChannel = target_client->getChannel();
     this->server->client_move(
-            target_client,
+            target_client.client,
             channel,
-            target_client == this ? nullptr : _this.lock(),
+            target_client.client == this ? nullptr : _this.lock(),
             "",
-            target_client == this ? ViewReasonId::VREASON_USER_ACTION : ViewReasonId::VREASON_MOVED,
+            target_client.client == this ? ViewReasonId::VREASON_USER_ACTION : ViewReasonId::VREASON_MOVED,
             true,
             server_channel_w_lock
     );
@@ -221,7 +221,7 @@ command_result ConnectedClient::handleCommandClientPoke(Command &cmd) {
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
-    auto client = this->server->findClient(cmd["clid"].as<ClientId>());
+    ConnectedLockedClient client{ this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     if (!client) return command_result{error::client_invalid_id};
     if (client->getType() == CLIENT_MUSIC) return command_result{error::client_invalid_type};
     ACTION_REQUIRES_PERMISSION(permission::i_client_poke_power, client->calculate_permission(permission::i_client_needed_poke_power, client->getChannelId()), client->getChannelId());
@@ -235,7 +235,7 @@ command_result ConnectedClient::handleCommandClientChatComposing(Command &cmd) {
     CMD_REQ_SERVER;
     CMD_CHK_AND_INC_FLOOD_POINTS(0);
 
-    auto client = this->server->findClient(cmd["clid"].as<ClientId>());
+    ConnectedLockedClient client{this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     if (!client) return command_result{error::client_invalid_id};
 
     client->notifyClientChatComposing(_this.lock());
@@ -246,16 +246,16 @@ command_result ConnectedClient::handleCommandClientChatClosed(Command &cmd) {
     CMD_REQ_SERVER;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    auto client = this->server->findClient(cmd["clid"].as<ClientId>());
+    ConnectedLockedClient<ConnectedClient> client{this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     if (!client) return command_result{error::client_invalid_id};
     {
         unique_lock channel_lock(this->channel_lock);
-        this->openChats.erase(remove_if(this->openChats.begin(), this->openChats.end(), [client](const weak_ptr<ConnectedClient>& weak) {
+        this->openChats.erase(remove_if(this->openChats.begin(), this->openChats.end(), [&](const weak_ptr<ConnectedClient>& weak) {
             return weak.lock() == client;
         }), this->openChats.end());
     }
     {
-        unique_lock channel_lock(client->channel_lock);
+        unique_lock channel_lock(client->get_channel_lock());
         client->openChats.erase(remove_if(client->openChats.begin(), client->openChats.end(), [&](const weak_ptr<ConnectedClient>& weak) {
             return weak.lock().get() == this;
         }), client->openChats.end());
@@ -421,9 +421,9 @@ command_result ConnectedClient::handleCommandClientDBEdit(Command &cmd) {
 command_result ConnectedClient::handleCommandClientEdit(ts::Command &cmd) {
     CMD_REQ_SERVER;
 
-    auto client = this->server->findClient(cmd["clid"].as<ClientId>());
+    ConnectedLockedClient client{this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     if (!client) return command_result{error::client_invalid_id};
-    return this->handleCommandClientEdit(cmd, client);
+    return this->handleCommandClientEdit(cmd, client.client);
 }
 
 command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std::shared_ptr<ConnectedClient>& client) {
@@ -657,14 +657,14 @@ command_result ConnectedClient::handleCommandClientMute(Command &cmd) {
     CMD_REQ_SERVER;
     CMD_RESET_IDLE;
 
-    auto client = this->server->findClient(cmd["clid"].as<ClientId>());
+    ConnectedLockedClient client{this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     if (!client || client->getClientId() == this->getClientId()) return command_result{error::client_invalid_id};
 
     {
         unique_lock channel_lock(this->channel_lock);
         for(const auto& weak : this->mutedClients)
             if(weak.lock() == client) return command_result{error::ok};
-        this->mutedClients.push_back(client);
+        this->mutedClients.push_back(client.client);
     }
 
     if (config::voice::notifyMuted)
@@ -677,12 +677,12 @@ command_result ConnectedClient::handleCommandClientUnmute(Command &cmd) {
     CMD_REQ_SERVER;
     CMD_RESET_IDLE;
 
-    auto client = this->server->findClient(cmd["clid"].as<ClientId>());
+    ConnectedLockedClient client{this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     if (!client || client->getClientId() == this->getClientId()) return command_result{error::client_invalid_id};
 
     {
         unique_lock channel_lock(this->channel_lock);
-        this->mutedClients.erase(std::remove_if(this->mutedClients.begin(), this->mutedClients.end(), [client](const weak_ptr<ConnectedClient>& weak) {
+        this->mutedClients.erase(std::remove_if(this->mutedClients.begin(), this->mutedClients.end(), [&](const weak_ptr<ConnectedClient>& weak) {
             auto c = weak.lock();
             return !c || c  == client;
         }), this->mutedClients.end());
@@ -1119,7 +1119,7 @@ command_result ConnectedClient::handleCommandClientInfo(Command &cmd) {
         auto client_id = cmd[index]["clid"].as<ClientId>();
         if(client_id == 0) continue;
 
-        auto client = this->server->findClient(client_id);
+        ConnectedLockedClient client{this->server->find_client_by_id(client_id)};
         if(!client) {
             trigger_error = true;
             continue;

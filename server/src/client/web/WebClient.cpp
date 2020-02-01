@@ -170,7 +170,7 @@ void WebClient::sendCommand(const ts::command_builder &command, bool low) {
 #endif
 }
 
-bool WebClient::closeConnection(const std::chrono::system_clock::time_point& timeout) {
+bool WebClient::close_connection(const std::chrono::system_clock::time_point& timeout) {
     bool flushing = timeout.time_since_epoch().count() > 0;
 
     auto self_lock = dynamic_pointer_cast<WebClient>(_this.lock());
@@ -250,7 +250,7 @@ command_result WebClient::handleCommand(Command &command) {
         if(command.command() == "clientinit") {
             auto result = this->handleCommandClientInit(command);
             if(result.error_code())
-                this->closeConnection(system_clock::now() + seconds(1));
+                this->close_connection(system_clock::now() + seconds(1));
             return result;
         }
     }
@@ -317,7 +317,7 @@ void WebClient::onWSDisconnected(const string& error) {
     }
 
     debugMessage(this->getServerId(), "{} WS disconnected ({}). Application data: {}", CLIENT_STR_LOG_PREFIX, close_code, message);
-    this->closeConnection(); //TODO?
+    this->close_connection(); //TODO?
 }
 
 void WebClient::onWSMessage(const pipes::WSMessage &message) {
@@ -634,7 +634,7 @@ bool WebClient::disconnect(const std::string &reason) {
         this->server->client_move(this->ref(), nullptr, this->server->serverRoot, reason, ViewReasonId::VREASON_SERVER_KICK, false, server_channel_lock);
         this->server->unregisterClient(_this.lock(), "disconnected", server_channel_lock);
     }
-    return this->closeConnection(system_clock::now() + seconds(1));
+    return this->close_connection(system_clock::now() + seconds(1));
 }
 
 command_result WebClient::handleCommandClientInit(Command &command) {

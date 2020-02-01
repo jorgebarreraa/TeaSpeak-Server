@@ -121,7 +121,7 @@ command_result QueryClient::handleCommand(Command& cmd) {
 
 command_result QueryClient::handleCommandExit(Command &) {
     logMessage(LOG_QUERY, "[Query] {}:{} disconnected. (Requested by client)", this->getLoggingPeerIp(), this->getPeerPort());
-    this->closeConnection(system_clock::now() + seconds(1));
+    this->close_connection(system_clock::now() + seconds(1));
     return command_result{error::ok};
 }
 
@@ -154,7 +154,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
                 if(this->handle->loginAttempts[this->getPeerIp()] > 3) {
                     this->handle->queryBann[this->getPeerIp()] = system_clock::now() + seconds(serverInstance->properties()[property::SERVERINSTANCE_SERVERQUERY_BAN_TIME].as<uint64_t>()); //TODO configurable | Disconnect all others?
                     this->postCommandHandler.emplace_back([&](){
-                        this->closeConnection(system_clock::now() + seconds(1));
+                        this->close_connection(system_clock::now() + seconds(1));
                     });
                     return command_result{error::ban_flooding};
                 }
