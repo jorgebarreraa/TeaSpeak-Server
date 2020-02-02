@@ -1,16 +1,11 @@
 #include <memory>
 
-#include <spdlog/sinks/rotating_file_sink.h>
-
-#include <iostream>
 #include <bitset>
 #include <algorithm>
-#include <openssl/sha.h>
 #include "../../build.h"
 #include "../ConnectedClient.h"
 #include "../InternalClient.h"
 #include "../../server/file/FileServer.h"
-#include "../../server/VoiceServer.h"
 #include "../voice/VoiceClient.h"
 #include "PermissionManager.h"
 #include "../../InstanceHandler.h"
@@ -21,9 +16,7 @@
 #include "../../weblist/WebListManager.h"
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
-#include <experimental/filesystem>
 #include <cstdint>
-#include <StringVariable.h>
 
 #include "helpers.h"
 
@@ -32,14 +25,9 @@
 #include <misc/sassert.h>
 #include <misc/base64.h>
 #include <misc/hex.h>
-#include <misc/digest.h>
 #include <misc/rnd.h>
-#include <misc/timer.h>
-#include <misc/strobf.h>
-#include <misc/scope_guard.h>
 #include <bbcode/bbcodes.h>
 
-namespace fs = std::experimental::filesystem;
 using namespace std::chrono;
 using namespace std;
 using namespace ts;
