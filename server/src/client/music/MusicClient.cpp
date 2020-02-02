@@ -159,8 +159,7 @@ void MusicClient::initialize_bot() {
 }
 
 void MusicClient::broadcast_text_message(const std::string &message) {
-    for(const auto& cl : this->server->getClientsByChannel<VoiceClient>(this->currentChannel))
-        cl->sendChannelMessage(_this.lock(), message);
+    this->server->send_text_message(this->currentChannel, this->ref(), message);
 }
 
 //https://en.wikipedia.org/wiki/Decibel
@@ -230,8 +229,10 @@ void MusicClient::handle_event_song_replay_failed() {
 void MusicClient::replay_next_song() {
     auto playlist = this->playlist();
     if(playlist) {
-        auto song = playlist->pop_next();
-        if(song)
+        bool await_load;
+        if(auto song = playlist->current_song(await_load); song)
             this->replay_song(song);
+        else if(!await_load)
+            playlist->next();
     }
 }

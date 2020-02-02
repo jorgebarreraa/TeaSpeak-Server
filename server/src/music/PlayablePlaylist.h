@@ -27,22 +27,27 @@ namespace ts {
                 PlayablePlaylist(const std::shared_ptr<MusicBotManager>& /* manager */, const std::shared_ptr<Properties>& /* properties */, const std::shared_ptr<permission::v2::PermissionManager>& /* permissions */);
                 virtual ~PlayablePlaylist();
 
+                void load_songs() override;
+
                 inline ReplayMode::value replay_mode() { return this->properties()[property::PLAYLIST_REPLAY_MODE].as<ReplayMode::value>(); }
                 inline void set_replay_mode(ReplayMode::value mode) { this->properties()[property::PLAYLIST_REPLAY_MODE] = mode; }
 
                 inline SongId currently_playing() { return this->properties()[property::PLAYLIST_CURRENT_SONG_ID]; }
                 bool set_current_song(SongId /* song */);
 
-                std::shared_ptr<music::PlayableSong> pop_next();
+                void previous();
+                void next();
+                std::shared_ptr<music::PlayableSong> current_song(bool& await_load);
                 inline std::shared_ptr<server::MusicClient> current_bot() { return this->_current_bot.lock(); }
             protected:
                 std::mutex currently_playing_lock;
-                std::weak_ptr<PlaylistEntryInfo> loading_entry;
+                std::weak_ptr<PlaylistEntryInfo> current_loading_entry;
                 std::weak_ptr<server::MusicClient> _current_bot;
 
                 void set_self_ref(const std::shared_ptr<Playlist> &ptr) override;
 
-                std::shared_ptr<PlaylistEntryInfo> pop_next_entry();
+                std::shared_ptr<PlaylistEntryInfo> playlist_previous_entry();
+                std::shared_ptr<PlaylistEntryInfo> playlist_next_entry();
         };
     }
 }

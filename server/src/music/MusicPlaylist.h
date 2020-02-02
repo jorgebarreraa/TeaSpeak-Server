@@ -5,6 +5,7 @@
 #include <shared_mutex>
 #include <atomic>
 #include <MusicPlayer.h>
+#include <query/command3.h>
 #include "MusicBotManager.h"
 #include "PlaylistPermissions.h"
 
@@ -56,7 +57,7 @@ namespace ts {
                     assert(this->entry);
 
                     this->previous_song = song;
-                    this->entry->previous_song_id = 0;
+                    this->entry->previous_song_id = song ? song->entry->id : 0;
                     this->modified = true;
                 }
         };
@@ -75,7 +76,7 @@ namespace ts {
                 Playlist(const std::shared_ptr<MusicBotManager>& /* manager */, const std::shared_ptr<Properties>& /* properties */, std::shared_ptr<permission::v2::PermissionManager> /* permissions */);
                 virtual ~Playlist();
 
-                void load_songs();
+                virtual void load_songs();
                 inline bool loaded() { return this->_songs_loaded; };
 
                 virtual std::deque<std::shared_ptr<PlaylistEntryInfo>> list_songs();
@@ -103,6 +104,11 @@ namespace ts {
 
                 template <typename T = Playlist, typename std::enable_if<std::is_base_of<Playlist, T>::value, int>::type = 0>
                 inline std::shared_ptr<Playlist> ref() { return std::dynamic_pointer_cast<T>(this->_self.lock()); }
+
+
+                void add_subscriber(const std::shared_ptr<server::ConnectedClient>&);
+                void remove_subscriber(const std::shared_ptr<server::ConnectedClient>&);
+                bool is_subscriber(const std::shared_ptr<server::ConnectedClient>&);
             protected:
                 virtual void set_self_ref(const std::shared_ptr<Playlist>& /* playlist */);
                 bool is_playlist_owner(ClientDbId database_id) const override { return this->properties()[property::PLAYLIST_OWNER_DBID].as_save<ClientDbId>() == database_id; }
@@ -117,8 +123,13 @@ namespace ts {
                 std::shared_ptr<server::VirtualServer> get_server();
                 ServerId get_server_id();
 
-                std::shared_mutex playlist_lock;
-                std::shared_ptr<PlaylistEntry> playlist_head;
+                std::shared_mutex playlist_lock{};
+                std::shared_ptr<PlaylistEntry> playlist_head{};
+
+                std::mutex subscriber_lock{};
+                std::deque<std::weak_ptr<server::ConnectedClient>> subscribers{};
+
+                virtual std::deque<std::shared_ptr<PlaylistEntryInfo>> _list_songs(const std::unique_lock<std::shared_mutex>& /* playlist lock */);
 
                 /* playlist functions are threadsave */
                 std::shared_ptr<PlaylistEntry> playlist_find(const std::unique_lock<std::shared_mutex>& /* playlist lock */, SongId /* song */);
@@ -140,6 +151,12 @@ namespace ts {
                 bool sql_add(const std::shared_ptr<PlaylistEntryInfo>& /* entry */); /* also assigns an ID */
                 bool sql_apply_changes(const std::shared_ptr<PlaylistEntryInfo>& /* entry */);
                 bool sql_flush_all_changes();
+
+                void broadcast_notify(const command_builder& /* command */);
+                bool notify_song_add(const std::shared_ptr<PlaylistEntryInfo>& /* entry */);
+                bool notify_song_remove(const std::shared_ptr<PlaylistEntryInfo>& /* entry */);
+                bool notify_song_reorder(const std::shared_ptr<PlaylistEntryInfo>& /* entry */);
+                bool notify_song_loaded(const std::shared_ptr<PlaylistEntryInfo>& /* entry */);
 
                 void enqueue_load(const std::shared_ptr<PlaylistEntryInfo>& /* entry */);
                 void execute_async_load(const std::shared_ptr<ts::music::PlaylistEntryInfo> &/* entry */);

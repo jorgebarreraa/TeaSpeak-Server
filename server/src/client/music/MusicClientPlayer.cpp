@@ -150,8 +150,8 @@ void MusicClient::tick(const std::chrono::system_clock::time_point &time) {
     else if(!this->current_song()) {
         auto playlist = this->playlist();
         if(playlist) { /* may bot just got initialized */
-            auto song = playlist->pop_next();
-            if(song) {
+            bool await_load;
+            if(auto song = playlist->current_song(await_load); song) {
                 auto player_state = this->_player_state;
                 this->replay_song(song, [player_state](const shared_ptr<::music::MusicPlayer>& player){
                     if(player_state == ReplayState::STOPPED)
@@ -161,9 +161,11 @@ void MusicClient::tick(const std::chrono::system_clock::time_point &time) {
                     else
                         player->play();
                 });
+            } else if(!await_load) {
+                this->replay_next_song();
             }
         }
-        if(!playlist || !this->current_song()){
+        if(!playlist || !this->current_song()) {
             this->changePlayerState(ReplayState::SLEEPING);
         }
     }
@@ -224,14 +226,46 @@ void MusicClient::player_pause() {
 
 void MusicClient::forwardSong() {
     auto song = this->current_song();
+    auto playlist = this->playlist();
     this->handle_event_song_ended();
+
+    /* explicitly wanted a "next" song so start over again */
+    if(playlist->properties()[property::PLAYLIST_FLAG_FINISHED].as<bool>()) {
+        playlist->properties()[property::PLAYLIST_FLAG_FINISHED] = false;
+        this->handle_event_song_ended();
+    }
     if(song == this->current_song())
         this->player_reset(true);
 }
 
-void MusicClient::rewindSong() {
+void MusicClient::resetSong() {
+    auto song = this->current_song();
+
+    auto playlist = this->playlist();
+    if(playlist) {
+        bool await_load;
+        if(auto song = playlist->current_song(await_load); song) {
+            this->replay_song(song);
+            return;
+        }
+    }
     this->player_reset(true);
-    logError(this->getServerId(), "MusicClient::rewindSong hasn't been implemented yet!");
+}
+
+void MusicClient::rewindSong() {
+    auto song = this->current_song();
+
+    auto playlist = this->playlist();
+    if(playlist) {
+        playlist->previous();
+
+        bool await_load;
+        if(auto song = playlist->current_song(await_load); song) {
+            this->replay_song(song);
+            return;
+        }
+    }
+    this->player_reset(true);
 }
 
 void MusicClient::musicEventHandler(const std::weak_ptr<ts::music::PlayableSong>& weak_player, ::music::MusicEvent event) {

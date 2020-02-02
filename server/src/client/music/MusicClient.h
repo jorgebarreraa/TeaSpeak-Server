@@ -75,6 +75,7 @@ namespace ts {
                 void player_pause();
 
                 void forwardSong();
+                void resetSong();
                 void rewindSong();
 
                 std::shared_ptr<music::MusicPlayer> current_player();

@@ -1175,3 +1175,44 @@ void VirtualServer::ensureValidDefaultGroups() {
         this->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_ADMIN_GROUP] = admin_channel_group->groupId();
     }
 }
+
+void VirtualServer::send_text_message(const std::shared_ptr<BasicChannel> &channel, const std::shared_ptr<ConnectedClient> &client, const std::string &message) {
+    assert(channel);
+    assert(client);
+
+    auto client_id = client->getClientId();
+    auto channel_id = channel->channelId();
+    auto now = chrono::system_clock::now();
+
+    bool conversation_private = channel->properties()[property::CHANNEL_FLAG_CONVERSATION_PRIVATE].as<bool>();
+    auto flag_password = channel->properties()[property::CHANNEL_FLAG_PASSWORD].as<bool>();
+    for(const auto& client : this->getClients()) {
+        if(client->connectionState() != ConnectionState::CONNECTED)
+            continue;
+
+        auto type = client->getType();
+        if(type == ClientType::CLIENT_INTERNAL || type == ClientType::CLIENT_MUSIC)
+            continue;
+
+        auto own_channel = client->currentChannel == channel;
+        if(conversation_private && !own_channel)
+            continue;
+
+        if(type != ClientType::CLIENT_TEAMSPEAK || own_channel) {
+            if(!own_channel && &*client != client) {
+                if(flag_password)
+                    continue; /* TODO: Send notification about new message. The client then could request messages via message history */
+
+                if(!client->calculate_and_get_join_state(channel))
+                    continue;
+            }
+            client->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, client, client_id, channel_id, now, message);
+        }
+    }
+
+    if(!conversation_private) {
+        auto conversations = this->conversation_manager();
+        auto conversation = conversations->get_or_create(channel->channelId());
+        conversation->register_message(client->getClientDatabaseId(), client->getUid(), this->getDisplayName(), now, message);
+    }
+}

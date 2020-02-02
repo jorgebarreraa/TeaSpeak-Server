@@ -25,5 +25,5 @@ permission::PermissionType PlaylistPermissions::client_has_permissions(
     return permission::v2::permission_granted(
             this->permission_manager()->permission_value_flagged(needed_permission),
             this->calculate_client_specific_permissions(granted_permission, client),
-            flags & do_no_require_granted) ? permission::ok : needed_permission;
+            (flags & do_no_require_granted) == 0) ? permission::ok : granted_permission;
 }

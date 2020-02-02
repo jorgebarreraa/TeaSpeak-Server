@@ -4,7 +4,6 @@
 #include "src/VirtualServer.h"
 #include "src/client/ConnectedClient.h"
 #include <log/LogUtils.h>
-#include "src/client/music/internal_provider/channel_replay/ChannelProvider.h"
 #include "MusicPlayer.h"
 
 using namespace ts;
@@ -350,10 +349,16 @@ void Playlist::destroy_tree() {
     }
 }
 
-std::deque<std::shared_ptr<PlaylistEntryInfo>> Playlist::list_songs() {
+std::deque<std::shared_ptr<PlaylistEntryInfo> > Playlist::list_songs() {
+    unique_lock list_lock(this->playlist_lock);
+    return this->_list_songs(list_lock);
+}
+
+std::deque<std::shared_ptr<PlaylistEntryInfo>> Playlist::_list_songs(const std::unique_lock<std::shared_mutex>& lock) {
+    assert(lock.owns_lock());
+
     deque<shared_ptr<PlaylistEntryInfo>> result;
 
-    unique_lock list_lock(this->playlist_lock);
     auto head = this->playlist_head;
     while(head) {
         result.push_back(head->entry);
@@ -402,13 +407,19 @@ std::shared_ptr<PlaylistEntryInfo> Playlist::add_song(ClientDbId client, const s
     }
     auto order_entry = this->playlist_find(list_lock, entry->previous_song_id);
     this->playlist_insert(list_lock, list_entry, order_entry);
+
     if(order_entry ? order_entry->entry->id : 0 != order || list_entry->modified) {
         list_entry->modified = false;
         entry->previous_song_id = list_entry->previous_song ? list_entry->previous_song->entry->id : 0;
+        list_lock.unlock();
+
         this->sql_apply_changes(entry);
+    } else {
+        list_lock.unlock();
     }
 
     this->enqueue_load(entry);
+    this->notify_song_add(entry);
     this->properties()[property::PLAYLIST_FLAG_FINISHED] = false;
     return entry;
 }
@@ -422,6 +433,7 @@ bool Playlist::delete_song(ts::SongId id) {
     list_lock.unlock();
 
     this->sql_remove(song->entry);
+    this->notify_song_remove(song->entry);
     return true;
 }
 
@@ -431,15 +443,18 @@ bool Playlist::reorder_song(ts::SongId song_id, ts::SongId order_id) {
     auto order = this->playlist_find(list_lock, order_id);
     if(!song) return false;
     if(!order && order_id != 0) return false;
+    if(song->previous_song == order) return true;
 
     if(!this->playlist_reorder(list_lock, song, order)) return false;
     list_lock.unlock();
 
     this->sql_flush_all_changes();
+    this->notify_song_reorder(song->entry);
     return true;
 }
 
 void Playlist::enqueue_load(const std::shared_ptr<ts::music::PlaylistEntryInfo> &entry) {
+    assert(entry);
     if(entry->load_future) return; /* song has been already loaded or parsed */
 
     entry->load_start = system_clock::now();
@@ -525,6 +540,7 @@ void Playlist::execute_async_load(const std::shared_ptr<ts::music::PlaylistEntry
         auto provider = ::music::manager::resolveProvider(entry->url_loader, entry->url);
         if(!provider) {
             entry->load_future->executionFailed("failed to load info provider");
+            this->notify_song_loaded(entry);
             return;
         }
 
@@ -542,11 +558,15 @@ void Playlist::execute_async_load(const std::shared_ptr<ts::music::PlaylistEntry
                     auto casted = static_pointer_cast<UrlPlaylistInfo>(result);
                 } else if(result->type == UrlType::TYPE_STREAM || result->type == UrlType::TYPE_VIDEO) {
                     auto casted = static_pointer_cast<UrlSongInfo>(result);
+                    root["length"] = chrono::ceil<chrono::milliseconds>(casted->length).count();
                     root["title"] = casted->title;
                     root["description"] = casted->description;
-                    for(const auto& meta : casted->metadata) {
-                        root["metadata"][meta.first] = meta.second;
+                    if(casted->thumbnail) {
+                        if(auto thump = dynamic_pointer_cast<::music::ThumbnailUrl>(casted->thumbnail); thump)
+                            root["thumbnail"] = thump->url();
                     }
+                    for(const auto& meta : casted->metadata)
+                        root["metadata"][meta.first] = meta.second;
                 }
 
                 entry->metadata = root.toStyledString();
@@ -580,11 +600,109 @@ void Playlist::execute_async_load(const std::shared_ptr<ts::music::PlaylistEntry
             entry->load_future->executionSucceed(result);
             entry->loaded = true;
 
-            if(result->type != UrlType::TYPE_PLAYLIST) /* we've already deleted this entry if this is a playlist entry*/
+            /* we've already deleted this entry if this is a playlist entry */
+            if(result->type != UrlType::TYPE_PLAYLIST) {
                 this->sql_apply_changes(entry);
+                this->notify_song_loaded(entry);
+            }
         } else {
             entry->load_future->executionFailed("failed to load info: " + info_future.errorMegssage());
+            this->notify_song_loaded(entry);
             return;
         }
     }
+}
+
+void Playlist::add_subscriber(const std::shared_ptr<server::ConnectedClient> &client) {
+    std::lock_guard slock{this->subscriber_lock};
+    this->subscribers.push_back(client);
+}
+
+void Playlist::remove_subscriber(const std::shared_ptr<server::ConnectedClient> &tclient) {
+    std::lock_guard slock{this->subscriber_lock};
+    this->subscribers.erase(std::remove_if(this->subscribers.begin(), this->subscribers.end(), [&](const std::weak_ptr<server::ConnectedClient>& wclient) {
+        server::ConnectedLockedClient client{wclient.lock()};
+        if(!client || client == tclient) return true;
+
+        return false;
+    }), this->subscribers.end());
+}
+
+inline bool write_song(const std::shared_ptr<PlaylistEntryInfo> &entry, command_builder& builder, size_t index) {
+    if(!entry) {
+        builder.put_unchecked(index, "song_id", "0");
+        return true;
+    }
+
+    builder.put_unchecked(index, "song_id", entry->id);
+    builder.put_unchecked(index, "song_previous_song_id", entry->previous_song_id);
+
+    builder.put_unchecked(index, "song_url", entry->url);
+    builder.put_unchecked(index, "song_url_loader", entry->url_loader);
+    builder.put_unchecked(index, "song_loaded", entry->loaded);
+
+    builder.put_unchecked(index, "song_invoker", entry->invoker);
+    builder.put_unchecked(index, "song_metadata", entry->metadata);
+
+    return true;
+}
+
+void Playlist::broadcast_notify(const ts::command_builder &command) {
+    std::lock_guard slock{this->subscriber_lock};
+    this->subscribers.erase(std::remove_if(this->subscribers.begin(), this->subscribers.end(), [&](const std::weak_ptr<server::ConnectedClient>& wclient) {
+        server::ConnectedLockedClient client{wclient.lock()};
+        if(!client) return true;
+
+        client->sendCommand(command);
+        return false;
+    }), this->subscribers.end());
+}
+
+bool Playlist::notify_song_add(const std::shared_ptr<PlaylistEntryInfo> &entry) {
+    command_builder result{"notifyplaylistsongadd"};
+
+    result.put_unchecked(0, "playlist_id", this->playlist_id());
+    write_song(entry, result, 0);
+
+    this->broadcast_notify(result);
+    return true;
+}
+
+bool Playlist::notify_song_remove(const std::shared_ptr<PlaylistEntryInfo> &entry) {
+    command_builder result{"notifyplaylistsongremove"};
+
+    result.put_unchecked(0, "playlist_id", this->playlist_id());
+    result.put_unchecked(0, "song_id", entry->id);
+
+    this->broadcast_notify(result);
+    return true;
+}
+
+bool Playlist::notify_song_reorder(const std::shared_ptr<PlaylistEntryInfo> &entry) {
+    command_builder result{"notifyplaylistsongreorder"};
+
+    result.put_unchecked(0, "playlist_id", this->playlist_id());
+    result.put_unchecked(0, "song_id", entry->id);
+    result.put_unchecked(0, "song_previous_song_id", entry->previous_song_id);
+
+    this->broadcast_notify(result);
+    return true;
+}
+
+bool Playlist::notify_song_loaded(const std::shared_ptr<PlaylistEntryInfo> &entry) {
+    command_builder result{"notifyplaylistsongloaded"};
+
+    result.put_unchecked(0, "playlist_id", this->playlist_id());
+    result.put_unchecked(0, "song_id", entry->id);
+
+    if(entry->load_future && entry->load_future->failed()) {
+        result.put_unchecked(0, "success", "0");
+        result.put_unchecked(0, "load_error_msg", entry->load_future->errorMegssage());
+    } else {
+        result.put_unchecked(0, "success", "1");
+        result.put_unchecked(0, "song_metadata", entry->metadata);
+    }
+
+    this->broadcast_notify(result);
+    return true;
 }

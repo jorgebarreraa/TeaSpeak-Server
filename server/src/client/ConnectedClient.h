@@ -3,6 +3,7 @@
 #include <MusicPlayer.h>
 #include <misc/net.h>
 #include <cstdint>
+#include <src/music/PlayablePlaylist.h>
 #include "music/Song.h"
 #include "../channel/ClientChannelView.h"
 #include "DataClient.h"
@@ -294,6 +295,10 @@ namespace ts {
                     }
                     return disconnect_lock;
                 }
+
+                inline bool playlist_subscribed(const std::shared_ptr<ts::music::Playlist>& playlist) const {
+                    return this->_subscribed_playlist.lock() == playlist;
+                }
             protected:
                 std::weak_ptr<ConnectedClient> _this;
                 sockaddr_storage remote_address;
@@ -362,6 +367,7 @@ namespace ts {
 
                 std::weak_ptr<MusicClient> selectedBot;
                 std::weak_ptr<MusicClient> subscribed_bot;
+                std::weak_ptr<ts::music::Playlist> _subscribed_playlist{};
 
                 virtual void tick(const std::chrono::system_clock::time_point &time);
                 //Locked by everything who has something todo with command handling
@@ -532,6 +538,7 @@ namespace ts {
                 command_result handleCommandPlaylistList(Command&);
                 command_result handleCommandPlaylistCreate(Command&);
                 command_result handleCommandPlaylistDelete(Command&);
+                command_result handleCommandPlaylistSetSubscription(Command&);
 
                 command_result handleCommandPlaylistPermList(Command&);
                 command_result handleCommandPlaylistAddPerm(Command&);
@@ -546,6 +553,7 @@ namespace ts {
                 command_result handleCommandPlaylistEdit(Command&);
 
                 command_result handleCommandPlaylistSongList(Command&);
+                command_result handleCommandPlaylistSongSetCurrent(Command&);
                 command_result handleCommandPlaylistSongAdd(Command&);
                 command_result handleCommandPlaylistSongReorder(Command&);
                 command_result handleCommandPlaylistSongRemove(Command&);

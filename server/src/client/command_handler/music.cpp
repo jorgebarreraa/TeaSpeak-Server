@@ -798,6 +798,23 @@ command_result ConnectedClient::handleCommandPlaylistSongList(ts::Command &cmd) 
     return command_result{error::ok};
 }
 
+command_result ConnectedClient::handleCommandPlaylistSongSetCurrent(ts::Command &cmd) {
+    CMD_REF_SERVER(ref_server);
+    CMD_RESET_IDLE;
+    CMD_CHK_AND_INC_FLOOD_POINTS(25);
+
+    auto playlist = ref_server->musicManager->find_playlist(cmd["playlist_id"]);
+    if(!playlist) return command_result{error::playlist_invalid_id};
+
+    if(auto perr = playlist->client_has_permissions(this->ref(), permission::i_playlist_song_needed_move_power, permission::i_playlist_song_move_power); perr)
+        return command_result{perr};
+
+    if(!playlist->set_current_song(cmd["song_id"]))
+        return command_result{error::playlist_invalid_song_id};
+
+    return command_result{error::ok};
+}
+
 command_result ConnectedClient::handleCommandPlaylistSongAdd(ts::Command &cmd) {
     CMD_REF_SERVER(ref_server);
     CMD_RESET_IDLE;
@@ -822,10 +839,6 @@ command_result ConnectedClient::handleCommandPlaylistSongAdd(ts::Command &cmd) {
 
     auto song = playlist->add_song(_this.lock(), cmd["url"], cmd["invoker"], cmd["previous"]);
     if(!song) return command_result{error::vs_critical};
-
-    Command notify(this->notify_response_command("notifyplaylistsongadd"));
-    notify["song_id"] = song->id;
-    this->sendCommand(notify);
 
     return command_result{error::ok};
 }
@@ -1047,6 +1060,33 @@ command_result ConnectedClient::handleCommandMusicBotPlaylistAssign(ts::Command 
 
     if(!ref_server->musicManager->assign_playlist(bot, playlist))
         return command_result{error::vs_critical};
+
+    return command_result{error::ok};
+}
+
+command_result ConnectedClient::handleCommandPlaylistSetSubscription(ts::Command &cmd) {
+    CMD_REF_SERVER(ref_server);
+    CMD_RESET_IDLE;
+    CMD_CHK_AND_INC_FLOOD_POINTS(5);
+
+    if(!config::music::enabled) return command_result{error::music_disabled};
+
+    auto playlist = ref_server->musicManager->find_playlist(cmd["playlist_id"]);
+    if(!playlist && cmd["playlist_id"] != 0) return command_result{error::playlist_invalid_id};
+
+    {
+        auto old_playlist = this->_subscribed_playlist.lock();
+        if(old_playlist)
+            old_playlist->remove_subscriber(_this.lock());
+    }
+
+    if(playlist) {
+        if(auto perr = playlist->client_has_permissions(this->ref(), permission::i_playlist_needed_view_power, permission::i_playlist_view_power); perr)
+            return command_result{perr};
+
+        playlist->add_subscriber(_this.lock());
+        this->_subscribed_playlist = playlist;
+    }
 
     return command_result{error::ok};
 }

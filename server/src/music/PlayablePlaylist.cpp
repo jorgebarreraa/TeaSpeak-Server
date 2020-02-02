@@ -14,51 +14,73 @@ PlayablePlaylist::PlayablePlaylist(const std::shared_ptr<MusicBotManager> &handl
 
 PlayablePlaylist::~PlayablePlaylist() {}
 
+void PlayablePlaylist::load_songs() {
+    Playlist::load_songs();
+
+    unique_lock playlist_lock(this->playlist_lock);
+    auto song_id = this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as_save<SongId>();
+    auto current_song = this->playlist_find(playlist_lock, song_id);
+    if(!current_song && song_id != 0) {
+        logWarning(this->get_server_id(), "[Playlist] Failed to reinitialize current song index for playlist {}. Song {} is missing.", this->playlist_id(), song_id);
+        this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = 0;
+    }
+    if(current_song) {
+        this->current_loading_entry = current_song->entry;
+        this->enqueue_load(current_song->entry);
+    }
+}
+
 void PlayablePlaylist::set_self_ref(const std::shared_ptr<Playlist> &ptr) {
     Playlist::set_self_ref(ptr);
 }
 
-std::shared_ptr<ts::music::PlayableSong> PlayablePlaylist::pop_next() {
+void PlayablePlaylist::previous() {
     unique_lock lock(this->currently_playing_lock);
 
-    auto entry = this->loading_entry.lock();
-    if(!entry) {
-        lock.unlock();
-        entry = this->pop_next_entry();
-        lock.lock();
-        this->loading_entry = entry;
+    auto entry = this->playlist_previous_entry();
+    if(entry) this->enqueue_load(entry);
+    this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = entry ? entry->id : 0;
+    this->current_loading_entry = entry;
+}
 
-        auto id = entry ? entry->id : 0;
-        if(this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as<SongId>() != id)
-            this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = id;
-    }
+void PlayablePlaylist::next() {
+    unique_lock lock(this->currently_playing_lock);
+
+    auto entry = this->playlist_next_entry();
+    if(entry) this->enqueue_load(entry);
+    this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = entry ? entry->id : 0;
+    this->current_loading_entry = entry;
+}
+
+std::shared_ptr<ts::music::PlayableSong> PlayablePlaylist::current_song(bool& await_load) {
+    await_load = false;
+
+    unique_lock lock(this->currently_playing_lock);
+    auto entry = this->current_loading_entry.lock();
+
+    auto id = entry ? entry->id : 0;
+    if(this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as<SongId>() != id) /* should not happen */
+        this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = id;
+
     if(!entry) return nullptr;
-
-    if(!entry->load_future) {
-        this->loading_entry.reset();
-        return nullptr; /* skip this entry */
-    }
+    if(!entry->load_future) return nullptr; /* skip this entry */
 
     if(entry->load_future->state() == threads::FutureState::WORKING) {
         if(entry->load_start + seconds(30) < system_clock::now()) {
-            this->loading_entry.reset();
-            logError(this->get_server_id(), "[PlayList] Failed to load song info. Error: {}. Timeout. Removing song", entry->load_future->errorMegssage());
-            this->delete_song(entry->id); /* acquired playlist */
+            this->delete_song(entry->id); /* delete song because we cant load it */
 
             return PlayableSong::create({
                     entry->id,
                     entry->url,
                     entry->invoker
-            }, MusicClient::failedLoader("Failed to parse song info. Info loader timeouted!"));
+            }, MusicClient::failedLoader("Song failed to load"));
         }
 
+        await_load = true;
         return nullptr;
     }
 
-    this->loading_entry.reset(); /* reset the loading entry because we're returning it when succeeded, else we skip*/
     if(!entry->load_future->succeeded() || !entry->load_future->getValue(nullptr)) {
-        //TODO log error within channel?
-        logError(this->get_server_id(), "[PlayList] Failed to load song info. Error: {}. Removing song", entry->load_future->errorMegssage());
         this->delete_song(entry->id); /* acquired playlist */
 
         /* return promise */
@@ -66,7 +88,7 @@ std::shared_ptr<ts::music::PlayableSong> PlayablePlaylist::pop_next() {
                 entry->id,
                 entry->url,
                 entry->invoker
-        }, MusicClient::failedLoader("Failed to parse song info: " + entry->load_future->errorMegssage()));
+        }, MusicClient::failedLoader(entry->load_future->errorMegssage()));
     }
 
     auto result = entry->load_future->getValue(nullptr);
@@ -85,19 +107,19 @@ std::shared_ptr<ts::music::PlayableSong> PlayablePlaylist::pop_next() {
     }, MusicClient::providerLoader(entry->url_loader));
 }
 
-std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::pop_next_entry() {
-    if(!this->playlist_head) return nullptr; /* fuzzy check if we're not maybe empty */
-
+std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::playlist_next_entry() {
+    if(!this->playlist_head) return nullptr; /* fuzzy check if we're not empty */
     auto replay_mode = this->properties()[property::PLAYLIST_REPLAY_MODE].as<ReplayMode::value>();
-    auto songs = this->list_songs();
-    if(songs.empty()) return nullptr; /* we've nothing to play */
 
     unique_lock playlist_lock(this->playlist_lock);
     auto current_song = this->playlist_find(playlist_lock, this->currently_playing());
 
     if(replay_mode == ReplayMode::SINGLE_LOOPED) {
         if(current_song) return current_song->entry;
-        return songs.front();
+        if(this->playlist_head) return this->playlist_head->entry;
+
+        this->properties()[property::PLAYLIST_FLAG_FINISHED] = true;
+        return nullptr;
     }
 
     std::shared_ptr<PlaylistEntryInfo> result;
@@ -112,13 +134,17 @@ std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::pop_next_entry() {
                 result = nullptr;
             }
         } else if(replay_mode == ReplayMode::LINEAR_LOOPED || !this->properties()[property::PLAYLIST_FLAG_FINISHED]) {
-            result = songs.front();
+            result = this->playlist_head ? this->playlist_head->entry : nullptr;
         }
     } else if(replay_mode == ReplayMode::SHUFFLE) {
+        auto songs = this->_list_songs(playlist_lock);
+
         //TODO may add a already played list?
-        if(songs.size() == 1) {
+        if(songs.size() == 0) {
             this->properties()[property::PLAYLIST_FLAG_FINISHED] = true;
             result = nullptr;
+        } else if(songs.size() == 1) {
+            result = songs.front();
         } else {
             size_t index;
             while(songs[index = (rand() % songs.size())] == (!current_song ? nullptr : current_song->entry)) { }
@@ -127,18 +153,48 @@ std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::pop_next_entry() {
         }
     }
     playlist_lock.unlock();
-
-    if(current_song && this->properties()[property::PLAYLIST_FLAG_DELETE_PLAYED].as<bool>())
+    if(current_song && this->properties()[property::PLAYLIST_FLAG_DELETE_PLAYED].as<bool>()) {
         this->delete_song(current_song->entry->id);
+    }
     return result;
+}
+
+std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::playlist_previous_entry() {
+    if(!this->playlist_head) return nullptr; /* fuzzy check if we're not empty */
+    auto replay_mode = this->properties()[property::PLAYLIST_REPLAY_MODE].as<ReplayMode::value>();
+
+    unique_lock playlist_lock(this->playlist_lock);
+    this->properties()[property::PLAYLIST_FLAG_FINISHED] = false;
+
+    auto current_song = this->playlist_find(playlist_lock, this->currently_playing());
+    if(current_song) {
+        if(replay_mode == ReplayMode::LINEAR || replay_mode == ReplayMode::LINEAR_LOOPED) {
+            if(current_song->previous_song) return current_song->previous_song->entry;
+            if(!this->playlist_head) return nullptr;
+
+            if(replay_mode == ReplayMode::LINEAR)
+                return this->playlist_head->entry;
+
+            auto tail = this->playlist_head;
+            while(tail->next_song) tail = tail->next_song;
+            return tail->entry;
+        } else if(replay_mode == ReplayMode::SINGLE_LOOPED) {
+            return current_song ? current_song->entry : this->playlist_head ? this->playlist_head->entry : nullptr;
+        } else {
+            return current_song ? current_song->entry : nullptr; /* not possible to rewind shuffle mode  */
+        }
+    } else {
+        return this->playlist_head ? this->playlist_head->entry : nullptr;
+    }
 }
 
 bool PlayablePlaylist::set_current_song(SongId song_id) {
     {
         unique_lock playlist_lock(this->playlist_lock);
         auto current_song = this->playlist_find(playlist_lock, song_id);
-        this->loading_entry = current_song->entry;
+        if(!current_song && song_id != 0) return false;
 
+        this->current_loading_entry = current_song->entry;
         if(current_song) {
             this->enqueue_load(current_song->entry);
             auto id = current_song ? current_song->entry->id : 0;
@@ -148,7 +204,7 @@ bool PlayablePlaylist::set_current_song(SongId song_id) {
     }
     {
         auto bot = this->current_bot();
-        bot->forwardSong(); /* skip to the song */
+        bot->resetSong(); /* reset the song and use the song which is supposed to be the "current" */
     }
 
     return true;

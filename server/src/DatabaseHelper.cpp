@@ -532,7 +532,7 @@ void DatabaseHelper::savePlaylistPermissions(const std::shared_ptr<VirtualServer
         sql::command(this->sql, query,
                      variable{":serverId", server ? server->getServerId() : 0},
                      variable{":id", pid},
-                     variable{":chId", 0},
+                     variable{":chId", update.channel_id},
                      variable{":type", permission::SQL_PERM_PLAYLIST},
 
                      variable{":permId", permission_data->name},
