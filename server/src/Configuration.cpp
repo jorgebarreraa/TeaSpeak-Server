@@ -318,7 +318,7 @@ void read_bindings(YAML::Node& root, const std::deque<std::shared_ptr<EntryBindi
 inline string apply_comments(stringstream &in, map<string, deque<string>>& comments);
 std::deque<std::shared_ptr<EntryBinding>> create_local_bindings(int& version, std::string& license);
 
-#define CURRENT_CONFIG_VERSION 14
+#define CURRENT_CONFIG_VERSION 15
 static std::string _config_path;
 vector<string> config::parseConfig(const std::string& path) {
     _config_path = path;
@@ -409,6 +409,29 @@ vector<string> config::parseConfig(const std::string& path) {
                         auto node_ft = resolveNode(config, "binding.file.host").back();
                         if(node_ft.IsDefined() && node_ft.as<string>() == "0.0.0.0")
                             node_ft = node_ft.as<string>() + ",[::]";
+                    }
+                    case 14:
+                    {
+                        {
+                            auto nodes_key = resolveNode(config, "threads.voice.execute_limit").back();
+                            if(nodes_key.IsDefined() && nodes_key.as<uint32_t>() == 10)
+                                nodes_key = "5";
+                        }
+                        {
+                            auto nodes_key = resolveNode(config, "threads.voice.io_limit").back();
+                            if(nodes_key.IsDefined() && nodes_key.as<uint32_t>() == 10)
+                                nodes_key = "5";
+                        }
+                        {
+                            auto nodes_key = resolveNode(config, "threads.web.io_loops").back();
+                            if(nodes_key.IsDefined() && nodes_key.as<uint32_t>() == 4)
+                                nodes_key = "2";
+                        }
+                        {
+                            auto nodes_key = resolveNode(config, "threads.music.execute_limit").back();
+                            if(nodes_key.IsDefined() && nodes_key.as<uint32_t>() == 15)
+                                nodes_key = "2";
+                        }
                     }
                     default:
                         break;
@@ -1566,7 +1589,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             BIND_GROUP(music);
             {
                 CREATE_BINDING("execute_limit", 0);
-                BIND_INTEGRAL(config::threads::music::execute_limit, 15, 1, 1024);
+                BIND_INTEGRAL(config::threads::music::execute_limit, 5, 1, 1024);
                 ADD_DESCRIPTION("Max number of threads for command handling on the instance");
                 ADD_SENSITIVE();
             }
@@ -1579,7 +1602,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
         }
         {
             CREATE_BINDING("web.io_loops", 0);
-            BIND_INTEGRAL(config::threads::web::io_loops, 4, 1, 128);
+            BIND_INTEGRAL(config::threads::web::io_loops, 2, 1, 128);
             ADD_DESCRIPTION("Thread pool size for the ticking task of a VirtualServer");
             ADD_SENSITIVE();
         }
@@ -1599,7 +1622,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             }
             {
                 CREATE_BINDING("execute_limit", 0);
-                BIND_INTEGRAL(config::threads::voice::execute_limit, 10, 1, 1024);
+                BIND_INTEGRAL(config::threads::voice::execute_limit, 5, 1, 1024);
                 ADD_DESCRIPTION("Max number of threads for command handling threads within the instance");
                 ADD_SENSITIVE();
             }
@@ -1617,7 +1640,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             }
             {
                 CREATE_BINDING("io_limit", 0);
-                BIND_INTEGRAL(config::threads::voice::io_limit, 10, 1, 1024);
+                BIND_INTEGRAL(config::threads::voice::io_limit, 5, 1, 1024);
                 ADD_DESCRIPTION("Max IO threads");
                 ADD_SENSITIVE();
             }
