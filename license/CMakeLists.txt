@@ -68,6 +68,7 @@ target_link_libraries(TeaLicenseServer
         mysqlclient.a
         jsoncpp_lib
         ${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
+        ffi
         openssl::ssl::shared
         openssl::crypto::shared
         pthread
