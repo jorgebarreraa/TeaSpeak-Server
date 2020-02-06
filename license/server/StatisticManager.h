@@ -17,6 +17,19 @@ namespace license {
 		};
 
 		struct HistoryStatistics {
+		    enum HistoryPeriod {
+		        DAY,
+		        WEEK,
+		        MONTH,
+		        HALF_YEAR,
+		        YEAR
+		    };
+		    enum HistoryOffset {
+		        NOW,
+		        ONE_BEFORE,
+		        SEVEN_BEFORE,
+		        TWELVE_BEFORE
+		    };
 			enum HistoryType {
 				LAST_DAY,
 				DAY_YESTERDAY,

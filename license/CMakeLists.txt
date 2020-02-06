@@ -45,44 +45,34 @@ add_executable(TeaLicenseServer ${LICENCE_SOURCE_FILES} ${PROTO_SRCS} ${PROTO_HD
 )
 
 target_link_libraries(TeaLicenseServer
-		${LIBRARY_PATH_THREAD_POOL}    #Static
-		TeaSpeak            #Static
-		TeaLicenseHelper    #Static
-		${LIBRARY_PATH_TERMINAL}   #Static
-		${LIBRARY_PATH_VARIBALES}
-		${LIBRARY_PATH_YAML}
-		pthread
-		stdc++fs
-        libevent::core
-        libevent::pthreads
-		${LIBRARY_PATH_OPUS}
-		${LIBRARY_PATH_JSON}
-		${LIBRARY_PATH_PROTOBUF}
+        threadpool::static    #Static
+        TeaSpeak            #Static
+        TeaLicenseHelper    #Static
+        CXXTerminal::static  #Static
+        ${StringVariable_LIBRARIES_STATIC}
+        # stdc++fs
+        libevent::core libevent::pthreads
+        yaml-cpp
+        ${LIBRARY_PATH_PROTOBUF}
+        ${ed25519_LIBRARIES_STATIC}
 
-		#We're forsed to use boringssl caused by the fact that boringssl is already within webrtc!
+        #We're forsed to use boringssl caused by the fact that boringssl is already within webrtc!
 
-		#Require a so
-		sqlite3
+        #Require a so
+        sqlite3
+        protobuf::libprotobuf
 
-		${LIBRARY_PATH_BREAKPAD}
-		${LIBRARY_PATH_PROTOBUF}
+        tomcrypt::static
+        tommath::static
 
-		#${LIBWEBRTC_LIBRARIES} #ATTENTIAN! WebRTC does not work with crypto! (Already contains a crypto version)
-		${LIBRARY_TOM_CRYPT}
-		${LIBRARY_TOM_MATH}
-
-		mysqlclient.a
-
-		${LIBRARY_PATH_ED255}
-
-		${LIBRARY_PATH_DATA_PIPES}
-		${LIBRARY_PATH_NICE}
-		${LIBRARY_PATH_GLIBC}
-
-		${LIBRARY_PATH_BORINGSSL_SSL}
-		${LIBRARY_PATH_BORINGSSL_CRYPTO}
-		dl
-		z
+        mysqlclient.a
+        jsoncpp_lib
+        ${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
+        openssl::ssl::shared
+        openssl::crypto::shared
+        pthread
+        dl
+        z
 )
 include_directories(${LIBRARY_PATH}/boringssl/include/)
 
