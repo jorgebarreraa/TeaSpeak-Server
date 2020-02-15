@@ -903,7 +903,7 @@ std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlag
     for(const auto& permission : permissions) {
         permission::v2::PermissionFlaggedValue value{0, false};
 
-        for(const auto &gr : this->getGroupManager()->getServerGroups(cldbid, type)){
+        for(const auto &gr : server_groups){
             auto group_permissions = gr->group->permissions();
             auto flagged_permissions = granted ? group_permissions->permission_granted_flagged(permission) : group_permissions->permission_value_flagged(permission);
             if(flagged_permissions.has_value)
