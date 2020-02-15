@@ -12,11 +12,11 @@ namespace ts {
 
     namespace protocol {
         struct Puzzle {
-            mp_int x{};
-            mp_int n{};
-            int level = 0;
+            mp_int x;
+            mp_int n;
+            int level;
 
-            mp_int result{};
+            mp_int result;
 
             uint8_t data_x[64];
             uint8_t data_n[64];

@@ -638,6 +638,9 @@ bool WebClient::disconnect(const std::string &reason) {
 }
 
 command_result WebClient::handleCommandClientInit(Command &command) {
+    if(!config::server::clients::teaweb)
+        return command_result{error::client_type_is_not_allowed};
+
     return SpeakingClient::handleCommandClientInit(command);
 }
 

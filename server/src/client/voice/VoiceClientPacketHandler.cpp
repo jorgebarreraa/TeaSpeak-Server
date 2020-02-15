@@ -12,7 +12,7 @@ using namespace ts::protocol;
 
 //#define PKT_LOG_PING
 /* should never happen! */
-void VoiceClient::handlePacketInit(const ts::protocol::IncomingClientPacketParser &) {}
+void VoiceClient::handlePacketInit(const ts::protocol::ClientPacketParser &) {}
 
 //TODO Packet handlers -> move back to voice client?
 void VoiceClient::handlePacketCommand(const pipes::buffer_view& command_string) {
@@ -42,8 +42,7 @@ void VoiceClient::handlePacketCommand(const pipes::buffer_view& command_string) 
     result.release_details();
 }
 
-void VoiceClient::handlePacketPing(const protocol::IncomingClientPacketParser& packet) {
-    (void) packet.payload().length();
+void VoiceClient::handlePacketPing(const protocol::ClientPacketParser& packet) {
     if (packet.type() == protocol::PONG) {
         if(packet.payload_length() < 2) return;
 
@@ -53,7 +52,7 @@ void VoiceClient::handlePacketPing(const protocol::IncomingClientPacketParser& p
             logMessage(this->getServerId(), "{}[Ping] Got a valid pong for ping {}. Required time: {}", CLIENT_STR_LOG_PREFIX, id, duration_cast<microseconds>(system_clock::now() - this->lastPingRequest).count() / 1000.f);
 #endif
             this->lastPingResponse = system_clock::now();
-            this->ping = duration_cast<milliseconds>(this->lastPingResponse - this->lastPingRequest);
+            this->ping = std::chrono::duration_cast<std::chrono::milliseconds>(this->lastPingResponse - this->lastPingRequest);
         }
 #ifdef PKT_LOG_PING
         else {
@@ -73,7 +72,7 @@ void VoiceClient::handlePacketPing(const protocol::IncomingClientPacketParser& p
     this->connection->sendPacket(pkt);
 }
 
-void VoiceClient::handlePacketVoice(const protocol::IncomingClientPacketParser& packet) {
+void VoiceClient::handlePacketVoice(const protocol::ClientPacketParser& packet) {
     if (packet.type() == protocol::VOICE) {
         SpeakingClient::handlePacketVoice(packet.payload(), (packet.flags() & PacketFlag::Compressed) > 0, (packet.flags() & PacketFlag::Fragmented) > 0);
     } else if(packet.type() == protocol::VOICE_WHISPER) {
@@ -81,8 +80,8 @@ void VoiceClient::handlePacketVoice(const protocol::IncomingClientPacketParser& 
     }
 }
 
-void VoiceClient::handlePacketAck(const protocol::IncomingClientPacketParser& packet) {
-    string error;
+void VoiceClient::handlePacketAck(const protocol::ClientPacketParser& packet) {
+    string error{};
     if(!this->connection->acknowledge_handler.process_acknowledge(packet.type(), packet.payload(), error))
         debugMessage(this->getServerId(), "{} Failed to handle acknowledge: {}", CLIENT_STR_LOG_PREFIX, error);
 }

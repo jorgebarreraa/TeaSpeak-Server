@@ -266,8 +266,6 @@ target_link_libraries(TeaSpeakServer
         yaml-cpp
         ${LIBRARY_PATH_PROTOBUF}
 
-        #We're forsed to use boringssl caused by the fact that boringssl is already within webrtc!
-
         #Require a so
         sqlite3
 
@@ -278,14 +276,15 @@ target_link_libraries(TeaSpeakServer
         tomcrypt::static
         tommath::static
 
-        mysqlclient.a
+        /usr/local/mysql/lib/libmysqlclient.a
+        #mysqlclient.a
         jsoncpp_lib
         ${ed25519_LIBRARIES_STATIC}
         ${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
 )
 
 if (COMPILE_WEB_CLIENT)
-    target_link_libraries(TeaSpeakServer ffi)
+    target_link_libraries(TeaSpeakServer ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10)
 endif ()
 
 include_directories(${LIBRARY_PATH}/boringssl/include/)
@@ -294,7 +293,7 @@ target_link_libraries(TeaSpeakServer
         openssl::crypto::shared
         dl
         z
-        )
+)
 
 set(DISABLE_JEMALLOC ON)
 if (NOT DISABLE_JEMALLOC)

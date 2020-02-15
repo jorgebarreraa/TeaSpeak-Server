@@ -76,10 +76,8 @@ void PuzzleManager::generatePuzzle() {
     rndNum(&puzzle->n, 64);
     puzzle->level = ts::config::voice::RsaPuzzleLevel;
 
-    if(!solvePuzzle(puzzle)) {
-        //logFatal("RSA fail at " + to_string(this->cached.size()));
+    if(!solvePuzzle(puzzle))
         goto generate_new;
-    }
 
     auto valid_x = mp_unsigned_bin_size(&puzzle->x) <= 64;
     auto valid_n = mp_unsigned_bin_size(&puzzle->n) <= 64;

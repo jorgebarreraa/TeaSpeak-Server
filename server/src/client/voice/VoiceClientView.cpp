@@ -1,5 +1,3 @@
-#include <tommath.h>
-#include <misc/endianness.h>
 #include <Definitions.h>
 #include <log/LogUtils.h>
 #include "../../InstanceHandler.h"

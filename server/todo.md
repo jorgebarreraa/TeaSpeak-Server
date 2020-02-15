@@ -5,15 +5,12 @@ commands ftinit* activate again!
 #Sevrer
 ##Done
 
-##Bugs
-- Default channel visibility!
-
 ##TODO
 - check client version sign
 - server tmp password manager
 - snapshot deploy channel passwords (https://hashcat.net/forum/thread-4437-post-25511.html)
 
-##Future
+##Feature
 - Ghost clients / interception system / client hide
 - Permanent|Temp privileges keys
 - permissions system improvement

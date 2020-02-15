@@ -90,6 +90,8 @@ include_directories(${LIBEVENT_INCLUDE_DIRS})
 include_directories(${StringVariable_INCLUDE_DIR})
 
 add_definitions(-DINET -DINET6)
+include_directories(/usr/local/mysql/include/)
+
 add_subdirectory(shared/)
 add_subdirectory(server/)
 add_subdirectory(license/)

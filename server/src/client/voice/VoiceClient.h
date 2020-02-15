@@ -74,10 +74,10 @@ namespace ts {
                 virtual void tick(const std::chrono::system_clock::time_point &time) override;
 
                 void handlePacketCommand(const pipes::buffer_view&);
-                void handlePacketAck(const protocol::IncomingClientPacketParser&);
-                void handlePacketVoice(const protocol::IncomingClientPacketParser&);
-                void handlePacketPing(const protocol::IncomingClientPacketParser&);
-                void handlePacketInit(const protocol::IncomingClientPacketParser&);
+                void handlePacketAck(const protocol::ClientPacketParser&);
+                void handlePacketVoice(const protocol::ClientPacketParser&);
+                void handlePacketPing(const protocol::ClientPacketParser&);
+                void handlePacketInit(const protocol::ClientPacketParser&);
 
                 //Handshake helpers
 

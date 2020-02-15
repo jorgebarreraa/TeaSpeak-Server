@@ -50,6 +50,10 @@ bool config::server::badges::allow_badges;
 bool config::server::badges::allow_overwolf;
 bool config::server::authentication::name;
 
+bool config::server::clients::teamspeak;
+bool config::server::clients::teaweb;
+bool config::server::clients::teaspeak;
+
 uint16_t config::voice::default_voice_port;
 size_t config::voice::DefaultPuzzlePrecomputeSize;
 bool config::server::delete_missing_icon_permissions;
@@ -1258,6 +1262,27 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
                 CREATE_BINDING("name", FLAG_RELOADABLE);
                 BIND_BOOL(config::server::authentication::name, false);
                 ADD_DESCRIPTION("Allow or disallow client authentication just by their name");
+                ADD_NOTE_RELOADABLE();
+            }
+        }
+        {
+            BIND_GROUP(clients);
+            {
+                CREATE_BINDING("teamspeak", FLAG_RELOADABLE);
+                BIND_BOOL(config::server::clients::teamspeak, true);
+                ADD_DESCRIPTION("Allow/disallow the TeamSpeak 3 client to join the server.");
+                ADD_NOTE_RELOADABLE();
+            }
+            {
+                CREATE_BINDING("teaweb", FLAG_RELOADABLE);
+                BIND_BOOL(config::server::clients::teaweb, true);
+                ADD_DESCRIPTION("Allow/disallow the TeaSpeak - Web client to join the server.");
+                ADD_NOTE_RELOADABLE();
+            }
+            {
+                CREATE_BINDING("teaspeak", FLAG_RELOADABLE);
+                BIND_BOOL(config::server::clients::teaspeak, true);
+                ADD_DESCRIPTION("Allow/disallow the TeaSpeak - Client to join the server.");
                 ADD_NOTE_RELOADABLE();
             }
         }

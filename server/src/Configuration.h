@@ -13,208 +13,212 @@
 namespace YAML {
     class Node;
 }
-namespace ts {
-    namespace config {
-        struct EntryBinding {
-            std::string key;
-            std::map<std::string, std::deque<std::string>> description;
-            uint8_t flags = 0;
+namespace ts::config {
+    struct EntryBinding {
+        std::string key;
+        std::map<std::string, std::deque<std::string>> description;
+        uint8_t flags = 0;
 
-            int type = 0; /* 0 = unbound | 1 = string | 2 = number | 3 = boolean | 4 = user defined */
-            int bounded_by = 0; /* 0 = unbound | 1 = config | 2 = command line */
+        int type = 0; /* 0 = unbound | 1 = string | 2 = number | 3 = boolean | 4 = user defined */
+        int bounded_by = 0; /* 0 = unbound | 1 = config | 2 = command line */
 
-            std::function<std::deque<std::string>()> default_value;
-            std::function<std::string()> value_description;
-            std::function<void(YAML::Node&)> set_default;
-            std::function<void(YAML::Node&)> read_config;
-            std::function<void(const std::string&)> read_argument;
-        };
+        std::function<std::deque<std::string>()> default_value;
+        std::function<std::string()> value_description;
+        std::function<void(YAML::Node&)> set_default;
+        std::function<void(YAML::Node&)> read_config;
+        std::function<void(const std::string&)> read_argument;
+    };
 
-        extern std::vector<std::string> parseConfig(const std::string& /* path */);
-        extern std::vector<std::string> reload();
-        extern std::deque<std::shared_ptr<EntryBinding>> create_bindings();
+    extern std::vector<std::string> parseConfig(const std::string& /* path */);
+    extern std::vector<std::string> reload();
+    extern std::deque<std::shared_ptr<EntryBinding>> create_bindings();
 
-        namespace database {
-            extern std::string url;
-            namespace sqlite {
-                extern std::string journal_mode;
-                extern std::string locking_mode;
-                extern std::string sync_mode;
-            }
+    namespace database {
+        extern std::string url;
+        namespace sqlite {
+            extern std::string journal_mode;
+            extern std::string locking_mode;
+            extern std::string sync_mode;
+        }
+    }
+
+    extern std::shared_ptr<license::License> license;
+    extern std::shared_ptr<license::License> license_original;
+
+    extern bool experimental_31;
+    extern std::string permission_mapping_file;
+
+    namespace binding {
+        extern bool enforce_default_voice_host;
+        extern std::string DefaultVoiceHost;
+        extern std::string DefaultWebHost;
+        extern std::string DefaultQueryHost;
+        extern std::string DefaultFileHost;
+
+        extern uint16_t DefaultQueryPort;
+        extern uint16_t DefaultFilePort;
+    }
+
+    namespace server {
+        extern std::string DefaultServerVersion;
+        extern std::string DefaultServerPlatform;
+
+        extern bool delete_old_bans;
+        extern bool delete_missing_icon_permissions;
+
+        extern LicenseType DefaultServerLicense;
+
+        extern bool strict_ut8_mode;
+
+        extern bool enable_teamspeak_weblist;
+        extern bool show_invisible_clients_as_online;
+        extern bool disable_ip_saving;
+
+        namespace badges {
+            extern bool allow_overwolf;
+            extern bool allow_badges;
         }
 
-        extern std::shared_ptr<license::License> license;
-        extern std::shared_ptr<license::License> license_original;
-
-        extern bool experimental_31;
-        extern std::string permission_mapping_file;
-
-        namespace binding {
-            extern bool enforce_default_voice_host;
-            extern std::string DefaultVoiceHost;
-            extern std::string DefaultWebHost;
-            extern std::string DefaultQueryHost;
-            extern std::string DefaultFileHost;
-
-            extern uint16_t DefaultQueryPort;
-            extern uint16_t DefaultFilePort;
+        namespace authentication {
+            extern bool name;
         }
 
-        namespace server {
-            extern std::string DefaultServerVersion;
-            extern std::string DefaultServerPlatform;
-
-            extern bool delete_old_bans;
-            extern bool delete_missing_icon_permissions;
-
-            extern LicenseType DefaultServerLicense;
-
-            extern bool strict_ut8_mode;
-
-            extern bool enable_teamspeak_weblist;
-            extern bool show_invisible_clients_as_online;
-            extern bool disable_ip_saving;
-
-            namespace badges {
-                extern bool allow_overwolf;
-                extern bool allow_badges;
-            }
-
-            namespace authentication {
-                extern bool name;
-            }
-
-            extern ssize_t max_virtual_server;
+        namespace clients {
+            extern bool teamspeak;
+            extern bool teaspeak;
+            extern bool teaweb;
         }
 
-        namespace voice {
-            extern size_t DefaultPuzzlePrecomputeSize;
-            extern int RsaPuzzleLevel;
-            extern bool enforce_coocie_handshake;
+        extern ssize_t max_virtual_server;
+    }
+
+    namespace voice {
+        extern size_t DefaultPuzzlePrecomputeSize;
+        extern int RsaPuzzleLevel;
+        extern bool enforce_coocie_handshake;
 
 
-            extern bool notifyMuted;
-            extern int connectLimit;
-            extern int clientConnectLimit;
+        extern bool notifyMuted;
+        extern int connectLimit;
+        extern int clientConnectLimit;
 
-            extern bool suppress_myts_warnings;
-            extern uint16_t default_voice_port;
+        extern bool suppress_myts_warnings;
+        extern uint16_t default_voice_port;
 
-            extern bool warn_on_permission_editor;
-            extern bool allow_session_reinitialize;
+        extern bool warn_on_permission_editor;
+        extern bool allow_session_reinitialize;
+    }
+
+    namespace geo {
+        extern std::string countryFlag;
+        extern bool staticFlag;
+
+        extern std::string mappingFile;
+        extern geoloc::ProviderType type;
+
+        extern bool vpn_block;
+        extern std::string vpn_file;
+    }
+
+    namespace query {
+        extern std::string motd;
+        extern std::string newlineCharacter;
+
+        extern int sslMode;
+        namespace ssl {
+            extern std::string keyFile;
+            extern std::string certFile;
         }
+    }
 
-        namespace geo {
-            extern std::string countryFlag;
-            extern bool staticFlag;
+    namespace music {
+        extern bool enabled;
+        extern std::string command_prefix;
+    }
 
-            extern std::string mappingFile;
-            extern geoloc::ProviderType type;
+    namespace messages {
+        extern std::string serverStopped;
+        extern std::string applicationStopped;
+        extern std::string applicationCrashed;
 
-            extern bool vpn_block;
-            extern std::string vpn_file;
-        }
+        extern std::string idle_time_exceeded;
 
-        namespace query {
-            extern std::string motd;
-            extern std::string newlineCharacter;
+        extern std::string mute_notify_message;
+        extern std::string unmute_notify_message;
 
-            extern int sslMode;
-            namespace ssl {
-                extern std::string keyFile;
-                extern std::string certFile;
-            }
+        extern std::string kick_invalid_hardware_id;
+        extern std::string kick_invalid_badges;
+        extern std::string kick_invalid_command;
+
+        extern std::string kick_vpn;
+
+        extern std::string teamspeak_permission_editor;
+
+        namespace shutdown {
+            extern std::string scheduled;
+            extern std::string interval;
+            extern std::string now;
+            extern std::string canceled;
+
+            extern std::vector<std::pair<std::chrono::seconds, std::string>> intervals;
         }
 
         namespace music {
-            extern bool enabled;
-            extern std::string command_prefix;
+            extern std::string song_announcement;
         }
 
-        namespace messages {
-            extern std::string serverStopped;
-            extern std::string applicationStopped;
-            extern std::string applicationCrashed;
+        namespace timeout {
+            extern std::string packet_resend_failed;
+            extern std::string connection_reinitialized;
+        }
+    }
 
-            extern std::string idle_time_exceeded;
+    namespace web {
+        extern bool activated;
 
-            extern std::string mute_notify_message;
-            extern std::string unmute_notify_message;
+        namespace ssl {
+            /* servername; private key file; public key file*/
+            extern std::deque<std::tuple<std::string, std::string, std::string>> certificates;
+        }
 
-            extern std::string kick_invalid_hardware_id;
-            extern std::string kick_invalid_badges;
-            extern std::string kick_invalid_command;
+        extern uint16_t webrtc_port_min;
+        extern uint16_t webrtc_port_max;
+        extern std::deque<std::string> ice_servers;
+        extern bool enable_upnp;
+    }
 
-            extern std::string kick_vpn;
+    namespace threads {
+        extern size_t ticking;
 
-            extern std::string teamspeak_permission_editor;
+        namespace voice {
+            extern size_t execute_per_server;
+            extern size_t execute_limit;
 
-            namespace shutdown {
-                extern std::string scheduled;
-                extern std::string interval;
-                extern std::string now;
-                extern std::string canceled;
+            extern size_t events_per_server;
+            extern size_t io_min;
+            extern size_t io_per_server;
+            extern size_t io_limit;
 
-                extern std::vector<std::pair<std::chrono::seconds, std::string>> intervals;
-            }
+            extern bool bind_io_thread_to_kernel_thread;
+        }
 
-            namespace music {
-                extern std::string song_announcement;
-            }
-
-            namespace timeout {
-                extern std::string packet_resend_failed;
-                extern std::string connection_reinitialized;
-            }
+        namespace music {
+            extern size_t execute_per_bot;
+            extern size_t execute_limit;
         }
 
         namespace web {
-            extern bool activated;
-
-            namespace ssl {
-                /* servername; private key file; public key file*/
-                extern std::deque<std::tuple<std::string, std::string, std::string>> certificates;
-            }
-
-            extern uint16_t webrtc_port_min;
-            extern uint16_t webrtc_port_max;
-            extern std::deque<std::string> ice_servers;
-            extern bool enable_upnp;
+            extern size_t io_loops;
         }
-
-        namespace threads {
-            extern size_t ticking;
-
-            namespace voice {
-                extern size_t execute_per_server;
-                extern size_t execute_limit;
-
-                extern size_t events_per_server;
-                extern size_t io_min;
-                extern size_t io_per_server;
-                extern size_t io_limit;
-
-                extern bool bind_io_thread_to_kernel_thread;
-            }
-
-            namespace music {
-                extern size_t execute_per_bot;
-                extern size_t execute_limit;
-            }
-
-            namespace web {
-                extern size_t io_loops;
-            }
-        }
-
-        namespace log {
-            extern std::string path;
-            extern size_t vs_size;
-            extern spdlog::level::level_enum logfileLevel;
-            extern bool logfileColored;
-            extern spdlog::level::level_enum terminalLevel;
-        }
-
-        extern std::string crash_path;
     }
+
+    namespace log {
+        extern std::string path;
+        extern size_t vs_size;
+        extern spdlog::level::level_enum logfileLevel;
+        extern bool logfileColored;
+        extern spdlog::level::level_enum terminalLevel;
+    }
+
+    extern std::string crash_path;
 }
