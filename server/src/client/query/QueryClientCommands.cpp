@@ -603,7 +603,7 @@ command_result QueryClient::handleCommandServerCreate(Command& cmd) {
         uint16_t port = cmd[0].has("virtualserver_port") ? cmd["virtualserver_port"].as<uint16_t>() : freePort;
         {
             auto _start = system_clock::now();
-            server = serverInstance->getVoiceServerManager()->createServer(host, port);
+            server = serverInstance->getVoiceServerManager()->create_server(host, port);
             auto _end = system_clock::now();
             time_create = duration_cast<milliseconds>(_end - _start);
         }

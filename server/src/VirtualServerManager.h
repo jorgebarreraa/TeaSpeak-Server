@@ -32,7 +32,7 @@ namespace ts {
 
                 bool initialize(bool execute_autostart = true);
 
-                std::shared_ptr<VirtualServer> createServer(std::string, uint16_t);
+                std::shared_ptr<VirtualServer> create_server(std::string hosts, uint16_t port);
                 bool deleteServer(std::shared_ptr<VirtualServer>);
 
                 std::shared_ptr<VirtualServer> findServerById(ServerId);

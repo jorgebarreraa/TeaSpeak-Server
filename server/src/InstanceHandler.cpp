@@ -388,7 +388,8 @@ FwIDAQAB
 
     if (voiceServerManager->serverInstances().empty()) {
         logMessage(LOG_INSTANCE, "§aCreating new TeaSpeak server...");
-        auto server = voiceServerManager->createServer(config::binding::DefaultVoiceHost, config::voice::default_voice_port);
+        auto server = voiceServerManager->create_server(config::binding::DefaultVoiceHost,
+                                                        config::voice::default_voice_port);
         if (!server)
             logCritical(LOG_INSTANCE, "§cCould not create a new server!");
         else {

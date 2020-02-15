@@ -45,6 +45,7 @@ bool config::server::enable_teamspeak_weblist;
 bool config::server::strict_ut8_mode;
 bool config::server::show_invisible_clients_as_online;
 bool config::server::disable_ip_saving;
+bool config::server::default_music_bot;
 ssize_t config::server::max_virtual_server;
 bool config::server::badges::allow_badges;
 bool config::server::badges::allow_overwolf;
@@ -1233,7 +1234,12 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
         {
             CREATE_BINDING("disable_ip_saving", 0);
             BIND_BOOL(config::server::disable_ip_saving, false);
-            ADD_DESCRIPTION("Disable the saving of IP addresses within the database");
+            ADD_DESCRIPTION("Disable the saving of IP addresses within the database.");
+        }
+        {
+            CREATE_BINDING("default_music_bot", 0);
+            BIND_BOOL(config::server::default_music_bot, true);
+            ADD_DESCRIPTION("Add by default a new music bot to each created virtual server.");
         }
         {
             CREATE_BINDING("max_virtual_servers",  FLAG_RELOADABLE);

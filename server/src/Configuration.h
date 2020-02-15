@@ -73,6 +73,7 @@ namespace ts::config {
         extern bool enable_teamspeak_weblist;
         extern bool show_invisible_clients_as_online;
         extern bool disable_ip_saving;
+        extern bool default_music_bot;
 
         namespace badges {
             extern bool allow_overwolf;
