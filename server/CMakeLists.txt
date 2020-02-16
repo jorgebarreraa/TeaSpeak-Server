@@ -276,7 +276,7 @@ target_link_libraries(TeaSpeakServer
         tomcrypt::static
         tommath::static
 
-        mysqlclient::static
+        mysqlclient.a
         jsoncpp_lib
         ${ed25519_LIBRARIES_STATIC}
         ${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
