@@ -1203,7 +1203,7 @@ void VirtualServer::send_text_message(const std::shared_ptr<BasicChannel> &chann
                 if(flag_password)
                     continue; /* TODO: Send notification about new message. The client then could request messages via message history */
 
-                if(!client->calculate_and_get_join_state(channel))
+                if(auto err_perm{client->calculate_and_get_join_state(channel)}; err_perm)
                     continue;
             }
             client->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, sender, client_id, channel_id, now, message);
