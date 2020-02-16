@@ -53,7 +53,7 @@ find_package(Boringssl REQUIRED)
 find_package(ThreadPool REQUIRED)
 find_package(CXXTerminal REQUIRED)
 find_package(StringVariable REQUIRED)
-
+find_package(mysqlclient REQUIRED)
 find_package(yaml-cpp REQUIRED)
 find_package(jsoncpp REQUIRED)
 find_package(Ed25519 REQUIRED)
@@ -90,7 +90,6 @@ include_directories(${LIBEVENT_INCLUDE_DIRS})
 include_directories(${StringVariable_INCLUDE_DIR})
 
 add_definitions(-DINET -DINET6)
-include_directories(/usr/local/mysql/include/)
 
 add_subdirectory(shared/)
 add_subdirectory(server/)

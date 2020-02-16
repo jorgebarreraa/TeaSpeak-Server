@@ -183,10 +183,10 @@ std::shared_ptr<VirtualServer> VirtualServerManager::createServerFromSnapshot(sh
     }
     ServerId log_server_id = old ? old->getServerId() : serverId;
 
-    futures.push_back({
+    futures.emplace_back(
         "server id register",
         sql::command(this->handle->getSql(), "INSERT INTO `servers` (`serverId`, `host`, `port`) VALUES (:sid, :host, :port)", variable{":sid", serverId}, variable{":host", host}, variable{":port", port}).executeLater()
-    });
+    );
     sql::model sql_insert_channel(this->handle->getSql(), "INSERT INTO `channels` (`serverId`, `channelId`, `type`, `parentId`) VALUES (:sid, :id, :type, :pid)", variable{":sid", serverId});
     sql::model sql_insert_group_assignment(this->handle->getSql(), "INSERT INTO `assignedGroups` (`serverId`, `cldbid`, `groupId`, `channelId`, `until`) VALUES (:sid, :cldbid, :gid, :chid, :until)", variable{":sid", serverId}, variable{":until", 0});
     sql::model sql_insert_permission(this->handle->getSql(), "INSERT INTO `permissions` (`serverId`, `type`, `id`, `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate`) VALUES (:serverId, :type, :id, :chId, :permId, :value, :grant, :flag_skip, :flag_negate)",
@@ -215,7 +215,7 @@ std::shared_ptr<VirtualServer> VirtualServerManager::createServerFromSnapshot(sh
                 }
             }
             debugMessage(LOG_GENERAL, PREFIX + " Having server key {} = {}", key, arguments[index][key].as<std::string>());
-            futures.push_back({
+            futures.emplace_back(
                 "server property import proprty=" + key,
                 sql_insert_property.command().values(
                         variable{":type", property::PropertyType::PROP_TYPE_SERVER},
@@ -223,7 +223,7 @@ std::shared_ptr<VirtualServer> VirtualServerManager::createServerFromSnapshot(sh
                         variable{":key", key},
                         variable{":value", arguments[index][key].string()}
                 ).executeLater()
-            });
+            );
         }
 
         if(arguments[index].has("end_virtualserver")) break;
@@ -245,10 +245,10 @@ std::shared_ptr<VirtualServer> VirtualServerManager::createServerFromSnapshot(sh
                 if (arguments[index].has("end_channels")) break;
 
                 auto channel_id = arguments[index]["channel_id"].string();
-                futures.push_back({
+                futures.emplace_back(
                     "channel register cid=" + channel_id,
                     sql_insert_channel.command().values(variable{":id", channel_id}, variable{":type", -1}, variable{":pid", arguments[index]["channel_pid"].string()}).executeLater()
-                }); //TODO findout type!
+                ); //TODO findout type!
                 for (const auto &key : arguments[index].keys()) {
                     if(key == "channel_id") continue;
                     if(key == "channel_pid") continue;

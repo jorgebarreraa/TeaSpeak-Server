@@ -276,8 +276,7 @@ target_link_libraries(TeaSpeakServer
         tomcrypt::static
         tommath::static
 
-        /usr/local/mysql/lib/libmysqlclient.a
-        #mysqlclient.a
+        mysqlclient::static
         jsoncpp_lib
         ${ed25519_LIBRARIES_STATIC}
         ${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
@@ -294,6 +293,14 @@ target_link_libraries(TeaSpeakServer
         dl
         z
 )
+
+#check_include_file(mysql.h HAVE_MYSQL_MYSQL_H)
+#if (NOT HAVE_MYSQL_MYSQL_H)
+#    check_include_file(mysql.h HAVE_MYSQL_H)
+#    if (NOT HAVE_MYSQL_H)
+#        message(FATAL_ERROR "Missing MySQL header")
+#    endif ()
+#endif ()
 
 set(DISABLE_JEMALLOC ON)
 if (NOT DISABLE_JEMALLOC)
