@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <log/LogUtils.h>
 #include <experimental/filesystem>
-#include "MusicPlayer.h"
+#include "teaspeak/MusicPlayer.h"
 
 using namespace std;
 using namespace music;

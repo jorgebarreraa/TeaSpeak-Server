@@ -1,6 +1,6 @@
 #pragma once
 
-#include <MusicPlayer.h>
+#include <teaspeak/MusicPlayer.h>
 #include <misc/net.h>
 #include <cstdint>
 #include <src/music/PlayablePlaylist.h>
@@ -544,6 +544,7 @@ namespace ts {
                 command_result handleCommandPlaylistAddPerm(Command&);
                 command_result handleCommandPlaylistDelPerm(Command&);
 
+                command_result handleCommandPlaylistClientList(Command&);
                 command_result handleCommandPlaylistClientPermList(Command&);
                 command_result handleCommandPlaylistClientAddPerm(Command&);
                 command_result handleCommandPlaylistClientDelPerm(Command&);

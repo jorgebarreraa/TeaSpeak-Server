@@ -2,7 +2,7 @@
 
 #include "../ConnectedClient.h"
 #include "Song.h"
-#include <MusicPlayer.h>
+#include <teaspeak/MusicPlayer.h>
 
 #include <utility>
 

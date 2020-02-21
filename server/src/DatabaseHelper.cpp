@@ -159,79 +159,6 @@ void DatabaseHelper::deleteClient(const std::shared_ptr<VirtualServer>& server, 
     //TODO delete complains
 }
 
-struct PermissionArguments {
-    sql::command& command;
-    PermissionManager* manager;
-    VirtualServer* server;
-
-    inline int serverId() { return this->server ? this->server->getServerId() : 0; }
-};
-inline sql::result load_permissions(const std::shared_ptr<VirtualServer>& server, PermissionManager* manager, sql::command& command) {
-    auto start = system_clock::now();
-
-    auto data = PermissionArguments{command, manager, server.get()};
-    return command.query([](PermissionArguments* data, int length, char** values, char** names){
-        permission::PermissionType key = permission::PermissionType::undefined;
-        permission::PermissionValue value = 0, granted = 0;
-        bool negated = false, skipped = false;
-        std::shared_ptr<BasicChannel> channel;
-
-        int index;
-        try {
-            for(index = 0; index < length; index++) {
-                if(strcmp(names[index], "permId") == 0) {
-                    key = permission::resolvePermissionData(values[index])->type;
-                    if(key == permission::unknown){
-                        debugMessage(data->serverId(), "[SQL] Permission entry contains invalid permission type! Type: {} Command: {}", values[index], data->command.sqlCommand());
-                        return 0;
-                    }
-                    if(key == permission::undefined){
-                        debugMessage(data->serverId(), "[SQL] Permission entry contains undefined permission type! Type: {} Command: {}", values[index], data->command.sqlCommand());
-                        return 0;
-                    }
-                } else if(strcmp(names[index], "channelId") == 0) {
-                    auto channelId = stoull(values[index]);
-                    if(channelId > 0) {
-                        if(!data->server)
-                            logError(data->serverId(), "[SQL] Cant find channel for channel bound permission (No server given)! Command: {} ChannelID: {}", data->command.sqlCommand(), values[index]);
-                        else {
-                            channel = data->server->getChannelTree()->findChannel(channelId);
-                            if(!channel)
-                                logError(data->serverId(), "[SQL] Cant find channel for channel bound permission! Command: {} ChannelID: {}", data->command.sqlCommand(), values[index]);
-                        }
-                    }
-                } else if(strcmp(names[index], "value") == 0) {
-                    value = stoi(values[index]);
-                } else if(strcmp(names[index], "grant") == 0) {
-                    granted = stoi(values[index]);
-                } else if(strcmp(names[index], "flag_skip") == 0)
-                    skipped = strcmp(values[index], "1") == 0;
-                else if(strcmp(names[index], "flag_negate") == 0)
-                    negated = strcmp(values[index], "1") == 0;
-            }
-        } catch(std::exception& ex) {
-            logError(data->serverId(), "[SQL] Cant load permissions! Failed to parse value! Command: {} Message: {} Key: {} Value: {}", data->command.sqlCommand(), ex.what(),names[index], values[index]);
-            return 0;
-        }
-
-        if(key == permission::undefined) {
-            debugMessage(data->serverId(), "[SQL] Permission entry misses permission type! Command: {}", data->command.sqlCommand());
-            return 0;
-        }
-
-        auto permission = data->manager->registerPermission(key, value, channel);
-        permission->granted = granted;
-        permission->value = value;
-        permission->dbReference = true;
-        permission->flag_negate = negated;
-        permission->flag_skip = skipped;
-        return 0;
-    }, &data);
-
-    auto end = system_clock::now();
-    auto time = end - start;
-    logTrace(server ? server->getServerId() : 0, "[SQL] load_permissions(\"{}\") took {}ms", command.sqlCommand(), duration_cast<milliseconds>(time).count());
-}
 inline sql::result load_permissions_v2(const std::shared_ptr<VirtualServer>& server, v2::PermissionManager* manager, sql::command& command, bool test_channel /* only used for client permissions (client channel permissions) */) {
     auto start = system_clock::now();
 
@@ -493,7 +420,10 @@ std::shared_ptr<permission::v2::PermissionManager> DatabaseHelper::loadPlaylistP
 
             for(const auto& perm : entry->permissions) {
                 if(perm->type == permission::SQL_PERM_PLAYLIST && perm->id == playlist_id) {
-                    result->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
+                    if(perm->channelId)
+                        result->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->channelId, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
+                    else
+                        result->load_permission(perm->permission->type, {perm->value, perm->grant}, perm->flag_skip, perm->flag_negate, perm->value != permNotGranted, perm->grant != permNotGranted);
                 }
             }
         }

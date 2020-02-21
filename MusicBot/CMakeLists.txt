@@ -17,5 +17,6 @@ add_library(TeaMusic SHARED src/MusicPlayer.cpp)
 target_link_libraries(TeaMusic PUBLIC TeaSpeak libevent::core libevent::pthreads)
 
 #The test file
-#add_executable(TeaMusicTest ${MUSIC_SOURCE_FILES} main.cpp)
-#target_link_libraries(TeaMusicTest ProviderFFMpeg ProviderYT ProviderOpus TeaMusic pthread ThreadPool opus asound opusfile stdc++fs dl mpg123 avformat avcodec avutil TeaSpeak CXXTerminal event jsoncpp)
+add_executable(TeaMusicTest ${MUSIC_SOURCE_FILES} main.cpp)
+target_link_libraries(TeaMusicTest ProviderFFMpeg ProviderYT TeaMusic pthread asound dl stdc++fs)
+#ThreadPool opus asound opusfile stdc++fs dl TeaSpeak CXXTerminal event jsoncpp

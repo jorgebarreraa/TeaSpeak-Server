@@ -38,11 +38,12 @@ namespace ts {
 
                 bool enabled = false;
             private:
-                struct event_base* event_base = nullptr;
-                std::thread event_base_dispatch;
+                struct event_base* event_base{nullptr};
+                std::thread event_base_dispatch{};
 
-                std::mutex entry_lock;
-                std::deque<std::shared_ptr<Entry>> entries;
+                std::mutex entry_lock{};
+                std::condition_variable entry_cv{};
+                std::deque<std::shared_ptr<Entry>> entries{};
         };
     }
 }

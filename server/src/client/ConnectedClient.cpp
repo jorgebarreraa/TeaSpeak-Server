@@ -15,6 +15,8 @@
 #include "../InstanceHandler.h"
 #include "ConnectedClient.h"
 
+#include <event.h>
+
 using namespace std;
 using namespace std::chrono;
 using namespace ts;

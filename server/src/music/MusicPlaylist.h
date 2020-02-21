@@ -4,7 +4,7 @@
 #include <Properties.h>
 #include <shared_mutex>
 #include <atomic>
-#include <MusicPlayer.h>
+#include <teaspeak/MusicPlayer.h>
 #include <query/command3.h>
 #include "MusicBotManager.h"
 #include "PlaylistPermissions.h"

@@ -4,7 +4,7 @@
 #include "src/VirtualServer.h"
 #include "src/client/ConnectedClient.h"
 #include <log/LogUtils.h>
-#include "MusicPlayer.h"
+#include "teaspeak/MusicPlayer.h"
 
 using namespace ts;
 using namespace ts::music;

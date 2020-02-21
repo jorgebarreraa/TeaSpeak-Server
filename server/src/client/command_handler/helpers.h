@@ -82,6 +82,7 @@ if (permission::resolvePermissionData(permType)->type == permission::PermissionT
 
 inline bool permission_require_granted_value(ts::permission::PermissionType type) {
     using namespace ts;
+    /*
     switch (type) {
         case permission::i_permission_modify_power:
 
@@ -122,6 +123,33 @@ inline bool permission_require_granted_value(ts::permission::PermissionType type
             return true;
         default:
             return false;
+    }
+     */
+
+    switch (type) {
+        case permission::i_icon_id:
+        case permission::i_max_icon_filesize:
+        case permission::i_client_max_avatar_filesize:
+
+        case permission::i_client_max_channels:
+        case permission::i_client_max_permanent_channels:
+        case permission::i_client_max_semi_channels:
+        case permission::i_client_max_temporary_channels:
+
+        case permission::i_channel_max_depth:
+        case permission::i_channel_min_depth:
+        case permission::i_client_max_channel_subscriptions:
+
+        case permission::i_client_music_create_modify_max_volume:
+        case permission::i_max_playlist_size:
+        case permission::i_max_playlists:
+
+        case permission::i_client_ban_max_bantime:
+        case permission::i_client_max_idletime:
+        case permission::i_group_sort_id:
+            return false;
+        default:
+            return true;
     }
 }
 

@@ -3,11 +3,9 @@
 #include "src/client/voice/VoiceClient.h"
 #include <misc/endianness.h>
 #include <log/LogUtils.h>
-#include <misc/memtracker.h>
 #include <ThreadPool/Timer.h>
 #include <StringVariable.h>
 #include "../../InstanceHandler.h"
-#include "Song.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -16,14 +14,13 @@ using namespace ts::server;
 
 #define EVENT_HANDLER_NAME "ts_music"
 
-extern InstanceHandler* serverInstance;
 void MusicClient::player_reset(bool trigger_change) {
     unique_lock song_lock(this->current_song_lock);
     auto song = std::move(this->_current_song);
     song_lock.unlock();
 
-    if(this->player.task > 0)
-        music::MusicBotManager::tick_music.cancelExecute(this->player.task);
+    if(this->playback.task > 0)
+        music::MusicBotManager::tick_music.cancelExecute(this->playback.task);
 
 
     if(song) {
@@ -49,9 +46,8 @@ void MusicClient::player_reset(bool trigger_change) {
 do {                                                                                                    \
     this->player_reset(false);                                                                          \
     this->handle_event_song_replay_failed();                                                            \
-    if(!this->current_song()) {                                                                         \
-        this->_player_state = ReplayState::SLEEPING;                                                    \
-    }                                                                                                   \
+    if(!this->current_song()) \
+        this->changePlayerState(ReplayState::SLEEPING);\
     this->broadcast_text_message(message);                                                              \
     return;                                                                                             \
 } while(0)
@@ -65,7 +61,7 @@ void MusicClient::replay_song(const shared_ptr<music::PlayableSong> &entry, cons
 
     unique_lock song_lock(this->current_song_lock);
     auto loader = entry->get_loader(this->getServer(), true);
-    if(!loader) REPLAY_ERROR(this, "An error occurrent while trying to replay the next song! (loader is empty)");
+    if(!loader) REPLAY_ERROR(this, "An error occurred while trying to replay the next song! (loader is empty)");
     this->changePlayerState(ReplayState::LOADING);
     this->_current_song = entry;
     song_lock.unlock();
@@ -85,7 +81,7 @@ void MusicClient::replay_song(const shared_ptr<music::PlayableSong> &entry, cons
 
             if(loader->succeeded() && player) {
                 if(!player->initialize(2)) //TODO Channel count dynamic
-                    REPLAY_ERROR(self, "An error occurrent while trying to replay the next song! (Failed to initialize player. (" + player->error() + "))");
+                    REPLAY_ERROR(self, "An error occurred while trying to replay the next song! (Failed to initialize player. (" + player->error() + "))");
 
                 weak_ptr weak_song = entry;
                 player->registerEventHandler(EVENT_HANDLER_NAME, [weak_song, weak_self](::music::MusicEvent event) {
@@ -131,7 +127,7 @@ void MusicClient::replay_song(const shared_ptr<music::PlayableSong> &entry, cons
                     self->playMusic();
             } else {
                 if(loader->state() == threads::FutureState::WORKING) {
-                    REPLAY_ERROR(self, "An error occurrent while trying to replay the next song! (Loader load timeout!)");
+                    REPLAY_ERROR(self, "An error occurred while trying to replay the next song! (Loader load timeout!)");
                 } else {
                     REPLAY_ERROR(self, "Got an error while trying to load next song: " + loader->errorMegssage());
                 }
@@ -284,8 +280,8 @@ void MusicClient::musicEventHandler(const std::weak_ptr<ts::music::PlayableSong>
         this->changePlayerState(ReplayState::PLAYING);
     } else if(event == ::music::EVENT_PAUSE || event == ::music::EVENT_STOP){
         debugMessage(this->getServerId(), "[MusicBot] Got stop or pause event from player. Stopping bot!");
-        music::MusicBotManager::tick_music.cancelExecute(this->player.task);
-        this->player.task = 0;
+        music::MusicBotManager::tick_music.cancelExecute(this->playback.task);
+        this->playback.task = 0;
         song_lock.unlock();
 
         this->changePlayerState(event == ::music::EVENT_PAUSE ? ReplayState::PAUSED : ReplayState::STOPPED);
@@ -298,12 +294,23 @@ void MusicClient::musicEventHandler(const std::weak_ptr<ts::music::PlayableSong>
         this->handle_event_song_ended();
         if(song == this->current_song())
             this->player_reset(true);
+    } else if(event == ::music::EVENT_ABORT) {
+        debugMessage(this->getServerId(), "[MusicBot] Got abort event from music player. Playing next song!");
+        song_lock.unlock();
+        this->broadcast_text_message("Song replay aborted due to an unrecoverable error. Replaying next song.");
+
+        auto song = this->current_song();
+        this->handle_event_song_ended();
+        if(song == this->current_song())
+            this->player_reset(true);
+    } else if(event == ::music::EVENT_INFO_UPDATE) {
+
     }
 }
 
 void MusicClient::volume_modifier(float vol) {
-    this->player.volume_modifier = vol;
-    this->properties()[property::CLIENT_PLAYER_VOLUME] = this->player.volume_modifier;
+    this->playback.volume_modifier = vol;
+    this->properties()[property::CLIENT_PLAYER_VOLUME] = this->playback.volume_modifier;
     this->server->notifyClientPropertyUpdates(_this.lock(), std::deque<property::ClientProperties>{property::CLIENT_PLAYER_VOLUME});
 }
 
@@ -315,7 +322,7 @@ void MusicClient::schedule_music_tick(const unique_lock<recursive_timed_mutex>& 
 
     weak_ptr weak_self = dynamic_pointer_cast<MusicClient>(this->ref());
     weak_ptr weak_song = song;
-    this->player.task = music::MusicBotManager::tick_music.executeLater([weak_self, weak_song] {
+    this->playback.task = music::MusicBotManager::tick_music.executeLater([weak_self, weak_song] {
         shared_ptr<MusicClient> self = weak_self.lock();
         auto song = weak_song.lock();
 
@@ -347,7 +354,7 @@ void MusicClient::schedule_music_tick(const unique_lock<recursive_timed_mutex>& 
 void MusicClient::schedule_stop_broadcast() {
     weak_ptr weak_self = dynamic_pointer_cast<MusicClient>(this->ref());
 
-    this->player.task = music::MusicBotManager::tick_music.executeLater([weak_self] {
+    this->playback.task = music::MusicBotManager::tick_music.executeLater([weak_self] {
         auto self = weak_self.lock();
 
         if(!self) return; /* we're outdated */

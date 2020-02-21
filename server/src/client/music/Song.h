@@ -5,7 +5,7 @@
 #include <functional>
 
 #include <Definitions.h>
-#include <MusicPlayer.h>
+#include <teaspeak/MusicPlayer.h>
 
 namespace ts {
     namespace server {
@@ -64,13 +64,13 @@ namespace ts {
                     return data->player;
                 }
 
-                std::string getUrl() const override { return this->data_static._song_url; }
-                ts::ClientDbId  getInvoker() const override { return this->data_static._song_invoker; }
-                ts::SongId getSongId() const override  { return this->data_static._song_id; }
+                [[nodiscard]] std::string getUrl() const override { return this->data_static._song_url; }
+                [[nodiscard]] ts::ClientDbId  getInvoker() const override { return this->data_static._song_invoker; }
+                [[nodiscard]] ts::SongId getSongId() const override  { return this->data_static._song_id; }
 
-                inline bool song_loaded() const { return this->data_loaded != nullptr; }
-                inline std::shared_ptr<LoadedData> song_loaded_data() const { return this->data_loaded; }
-                inline std::shared_ptr<PlayableSong> ref() { return this->_self.lock(); }
+                [[nodiscard]] inline bool song_loaded() const { return this->data_loaded != nullptr; }
+                [[nodiscard]] inline std::shared_ptr<LoadedData> song_loaded_data() const { return this->data_loaded; }
+                [[nodiscard]] inline std::shared_ptr<PlayableSong> ref() { return this->_self.lock(); }
 
                 inline void set_song_id(SongId id) {
                     this->data_static._song_id = id;

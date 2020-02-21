@@ -1,7 +1,7 @@
 #pragma once
 
 #include <memory>
-#include <MusicPlayer.h>
+#include <teaspeak/MusicPlayer.h>
 
 namespace music {
     namespace provider {

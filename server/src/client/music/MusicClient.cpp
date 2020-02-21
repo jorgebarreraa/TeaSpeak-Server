@@ -2,26 +2,12 @@
 #include "src/client/voice/VoiceClient.h"
 #include <misc/endianness.h>
 #include <log/LogUtils.h>
-#include <misc/memtracker.h>
 #include <ThreadPool/Timer.h>
-#include "Song.h"
 
 using namespace std;
 using namespace std::chrono;
 using namespace ts;
 using namespace ts::server;
-
-MusicClient::loader_t MusicClient::ytLoader() {
-    return providerLoader("YouTube");
-}
-
-MusicClient::loader_t MusicClient::ffmpegLoader() {
-    return providerLoader("FFMpeg");
-}
-
-MusicClient::loader_t MusicClient::channelLoader() {
-    return providerLoader("ChannelProvider");
-}
 
 MusicClient::loader_t MusicClient::failedLoader(const std::string &message) {
     return make_shared<music::PlayableSong::song_loader_t>([message] (const shared_ptr<VirtualServer>, const shared_ptr<music::PlayableSong>&, std::string& error) mutable -> std::shared_ptr<music::PlayableSong::LoadedData> {
@@ -123,9 +109,8 @@ bool server::MusicClient::notifyClientMoved(
         std::shared_ptr<ConnectedClient> invoker,
         bool lock_channel_tree) {
 
-    if(&*client == this) {
-        this->properties()[property::CLIENT_LAST_CHANNEL] = target_channel ? target_channel->channelId() : 0;
-    }
+    if(&*client == this && target_channel)
+        this->properties()[property::CLIENT_LAST_CHANNEL] = target_channel->channelId();
     return true;
 }
 
@@ -155,7 +140,7 @@ void MusicClient::initialize_bot() {
         unique_lock server_channel_lock(this->server->channel_tree_lock);
         this->server->client_move(this->ref(), channel, nullptr, "", ViewReasonId::VREASON_USER_ACTION, true, server_channel_lock);
     }
-    this->player.volume_modifier = this->properties()[property::CLIENT_PLAYER_VOLUME];
+    this->playback.volume_modifier = this->properties()[property::CLIENT_PLAYER_VOLUME];
 }
 
 void MusicClient::broadcast_text_message(const std::string &message) {
@@ -168,7 +153,7 @@ void MusicClient::apply_volume(const std::shared_ptr<::music::SampleSegment> &se
         for(int channel = 0; channel < seg->channels; channel++){
             int16_t lane = seg->segments[sample * seg->channels + channel];
             //lane *= pow(10.f, this->_volumeModifier * .05f);
-            lane *= this->player.volume_modifier;
+            lane *= this->playback.volume_modifier;
             seg->segments[sample * seg->channels + channel] = (int16_t) lane;
         }
     }

@@ -99,12 +99,10 @@ void LicenseHelper::tick() {
     }
 }
 void LicenseHelper::do_request(bool verbose) {
-    if(verbose) {
-        if(config::license && config::license->isPremium())
-            logMessage(LOG_INSTANCE, strobf("Validating license").c_str());
-        else
-            logMessage(LOG_INSTANCE, strobf("Validating instance integrity").c_str());
-    }
+    if(config::license && config::license->isPremium())
+        logMessage(LOG_INSTANCE, strobf("Validating license").c_str());
+    else
+        logMessage(LOG_INSTANCE, strobf("Validating instance integrity").c_str());
 
     this->last_request = system_clock::now();
     this->scheduled_request = this->last_request + minutes(10); /* some kind of timeout */
@@ -146,7 +144,6 @@ void LicenseHelper::do_request(bool verbose) {
             return;
         }
         server_addr.sin_addr.s_addr = ((in_addr*) license_host->h_addr)->s_addr;
-        logger::logger(0)->debug(strobf("Requesting server {}").c_str(), inet_ntoa(server_addr.sin_addr));
         int first = server_addr.sin_addr.s_addr >> 24;
         if(first == 0 || first == 127 || first == 255) {
             if(config::license->isPremium()) {
@@ -176,12 +173,11 @@ void LicenseHelper::do_request(bool verbose) {
 }
 
 void LicenseHelper::handle_request_failed(bool verbose, const std::string& error) {
-    if(verbose) {
-        if(config::license && config::license->isPremium())
-            logError(LOG_INSTANCE, strobf("License validation failed: {}").c_str(), error);
-        else
-            logError(LOG_INSTANCE, strobf("Instance integrity check failed: {}").c_str(), error);
-    }
+    if(config::license && config::license->isPremium())
+        logError(LOG_INSTANCE, strobf("License validation failed: {}").c_str(), error);
+    else
+        logError(LOG_INSTANCE, strobf("Instance integrity check failed: {}").c_str(), error);
+
     this->request_fail_count++;
     milliseconds next_request;
 

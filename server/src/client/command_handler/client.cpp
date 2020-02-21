@@ -1055,7 +1055,9 @@ command_result ConnectedClient::handleCommandClientDBFind(Command &cmd) {
     args.cmd = Command(this->getType() == CLIENT_QUERY ? "" : "notifyclientdbfind");
     args.full = cmd.hasParm("details");
     args.ip = permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_remoteaddress_view, 0));
-    auto res = sql::command(this->sql, string() + "SELECT * FROM `clients` WHERE `serverId` = :sid AND `" + (uid ? "clientUid" : "lastName") + "` LIKE '" + pattern + "' LIMIT 50", variable{":sid", this->server->getServerId()}).query(
+    auto res = sql::command(this->sql, "SELECT * FROM `clients` WHERE `serverId` = :sid AND `" + std::string{uid ? "clientUid" : "lastName"} + "` LIKE :pattern LIMIT 50",
+            variable{":sid", this->server->getServerId()},
+            variable{":pattern", pattern}).query(
             [&](DBFindArgs *ptr, int len, char **values, char **names) {
                 for (int index = 0; index < len; index++)
                     if (strcmp(names[index], "cldbid") == 0)
