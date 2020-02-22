@@ -25,7 +25,7 @@ namespace ts {
 
                 static void adjustTickPool();
 
-                MusicBotManager(const std::shared_ptr<server::VirtualServer>&);
+                explicit MusicBotManager(const std::shared_ptr<server::VirtualServer>&);
                 ~MusicBotManager();
 
                 void load_bots();

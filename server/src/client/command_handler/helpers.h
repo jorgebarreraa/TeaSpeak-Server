@@ -130,6 +130,8 @@ inline bool permission_require_granted_value(ts::permission::PermissionType type
         case permission::i_icon_id:
         case permission::i_max_icon_filesize:
         case permission::i_client_max_avatar_filesize:
+        case permission::i_ft_quota_mb_download_per_client:
+        case permission::i_ft_quota_mb_upload_per_client:
 
         case permission::i_client_max_channels:
         case permission::i_client_max_permanent_channels:

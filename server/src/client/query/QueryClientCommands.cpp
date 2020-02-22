@@ -303,8 +303,7 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
             target = serverInstance->getVoiceServerManager()->findServerById(static_cast<ServerId>(stol(parm)));
 
     if(!target && (!cmd[0].has("0") && (!cmd[0].has("sid") || !cmd["sid"] == 0))) return command_result{error::server_invalid_id, "Invalid server id"};
-
-
+    if(target && target->getState() != ServerState::ONLINE) return command_result{error::server_is_not_running};
     if(target == this->server) return command_result{error::ok};
 
     if(target) {
@@ -375,8 +374,8 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
 command_result QueryClient::handleCommandJoin(Command &) {
     CMD_REQ_SERVER;
     CMD_RESET_IDLE;
-    if(!this->server->running())
-        return command_result{error::server_is_not_running, "server isnt started yet"};
+    if(this->server->state != ServerState::ONLINE)
+        return command_result{error::server_is_not_running};
 
     if(this->currentChannel)
         return command_result{error::server_already_joined, "already joined!"};
@@ -670,7 +669,18 @@ command_result QueryClient::handleCommandServerStart(Command& cmd) {
 
     auto server = serverInstance->getVoiceServerManager()->findServerById(cmd["sid"]);
     if(!server) return command_result{error::server_invalid_id, "invalid bounded server"};
-    if(server->running()) return command_result{error::server_running, "server already running"};
+
+    switch (server->state) {
+        case ServerState::BOOTING:
+            return command_result{error::server_is_booting};
+        case ServerState::ONLINE:
+            return command_result{error::server_running};
+        case ServerState::SUSPENDING:
+            return command_result{error::server_is_shutting_down};
+        case ServerState::DELETING:
+            return command_result{error::server_invalid_id};
+        case ServerState::OFFLINE: break;
+    }
 
     if(!permission::v2::permission_granted(1, server->calculate_permission(permission::b_virtualserver_start, this->getClientDatabaseId(), ClientType::CLIENT_QUERY, 0)))
         ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_virtualserver_start_any, 1);
@@ -688,7 +698,17 @@ command_result QueryClient::handleCommandServerStop(Command& cmd) {
 
     auto server = serverInstance->getVoiceServerManager()->findServerById(cmd["sid"]);
     if(!server) return command_result{error::server_invalid_id, "invalid bounded server"};
-    if(!server->running()) return command_result{error::server_is_not_running, "server is not running"};
+    switch (server->state) {
+        case ServerState::BOOTING:
+            return command_result{error::server_is_booting};
+        case ServerState::OFFLINE:
+            return command_result{error::server_is_not_running};
+        case ServerState::SUSPENDING:
+            return command_result{error::server_is_shutting_down};
+        case ServerState::DELETING:
+            return command_result{error::server_invalid_id};
+        case ServerState::ONLINE: break;
+    }
 
     if(!permission::v2::permission_granted(1, server->calculate_permission(permission::b_virtualserver_stop, this->getClientDatabaseId(), ClientType::CLIENT_QUERY, 0)))
         ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_virtualserver_stop_any, 1);
