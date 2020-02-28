@@ -35,7 +35,8 @@ threads::Future<std::pair<std::shared_ptr<license::License>, std::shared_ptr<lic
 		const std::string &email,
 		license::LicenseType type,
 		const std::chrono::system_clock::time_point& end,
-		const std::chrono::system_clock::time_point& start
+		const std::chrono::system_clock::time_point& start,
+        const std::string& old_license
 ) {
 
 	this->listener.future_register = std::make_unique<threads::Future<std::pair<std::shared_ptr<license::License>, std::shared_ptr<license::LicenseInfo>>>>();
@@ -48,6 +49,9 @@ threads::Future<std::pair<std::shared_ptr<license::License>, std::shared_ptr<lic
 	request.set_type(type);
 	request.set_begin(duration_cast<milliseconds>(start.time_since_epoch()).count());
     request.set_end(duration_cast<milliseconds>(end.time_since_epoch()).count());
+    if(!old_license.empty() && old_license != "none")
+        request.set_old_key(old_license);
+
 	this->sendPacket({protocol::PACKET_CLIENT_LICENSE_CREATE_REQUEST, request});
 
 	if(this->network.state != ConnectionState::CONNECTED)

@@ -9,10 +9,8 @@
 #include <LicenseRequest.pb.h>
 #include <shared/License.h>
 #include <shared/crypt.h>
-#include <misc/base64.h>
 #include <ThreadPool/ThreadHelper.h>
 #include "LicenseServer.h"
-#include "crypt.h"
 #include "UserManager.h"
 
 using namespace std;
@@ -21,7 +19,7 @@ using namespace license;
 using namespace ts;
 
 LicenseServer::LicenseServer(const sockaddr_in& addr,
-        std::shared_ptr<server::LicenseManager>  manager,
+        std::shared_ptr<server::database::DatabaseHandler>  manager,
         shared_ptr<license::stats::StatisticManager> stats,
         shared_ptr<license::web::WebStatistics> wstats,
         std::shared_ptr<UserManager>  user_manager) : manager{std::move(manager)}, statistics{std::move(stats)}, web_statistics{std::move(wstats)}, user_manager{std::move(user_manager)} {
@@ -226,7 +224,7 @@ void LicenseServer::handleEventRead(int fd, short, void* ptrServer) {
 	    server->closeConnection(client);
         return;
     } else if(read == 0) {
-        logError(LOG_LICENSE_CONTROLL, "Invalid read. Disconnecting remote client");
+        logMessage(LOG_LICENSE_CONTROLL, "[CLIENT][" + client->address() + "] Received EOF for client. Removing client.");
         event_del_noblock(client->network.readEvent);
 	    server->closeConnection(client);
         return;
@@ -253,7 +251,7 @@ void LicenseServer::handleEventAccept(int fd, short, void* ptrServer) {
         return;
     }
 
-    client->protocol.state = protocol::HANDSCAKE;
+    client->protocol.state = protocol::HANDSCHAKE;
     {
         lock_guard lock(server->client_lock);
         server->clients.push_back(client);
@@ -378,6 +376,8 @@ void LicenseServer::handleMessage(shared_ptr<ConnectedClient>& client, const std
 			success = this->handleServerValidation(client, packet, error);
 		} else if(packet.header.packetId == protocol::PACKET_CLIENT_PROPERTY_ADJUSTMENT) {
 			success = this->handlePacketPropertyUpdate(client, packet, error);
+		} else if(packet.header.packetId == protocol::PACKET_CLIENT_LICENSE_UPGRADE) {
+		    success = this->handlePacketLicenseUpgrade(client, packet, error);
 		} else if(packet.header.packetId == protocol::PACKET_CLIENT_AUTH_REQUEST) {
 			success = this->handlePacketAuth(client, packet, error);
 		} else if(packet.header.packetId == protocol::PACKET_CLIENT_LICENSE_CREATE_REQUEST) {

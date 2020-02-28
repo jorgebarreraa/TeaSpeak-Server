@@ -124,7 +124,6 @@ set(SERVER_SOURCE_FILES
         src/server/WebIoManager.cpp
         src/client/SpeakingClient.cpp
 
-        src/lincense/LicenseHelper.cpp
         ../shared/src/ssl/SSLManager.cpp
 
         src/manager/SqlDataManager.cpp
@@ -151,7 +150,7 @@ if (COMPILE_WEB_CLIENT)
             src/client/web/WSWebClient.cpp
             src/client/web/SampleHandler.cpp
             src/client/web/VoiceBridge.cpp
-            src/client/command_handler/helpers.h src/music/PlaylistPermissions.cpp src/music/PlaylistPermissions.h)
+            src/client/command_handler/helpers.h src/music/PlaylistPermissions.cpp src/music/PlaylistPermissions.h src/lincense/LicenseService.cpp src/lincense/LicenseService.h)
 endif ()
 
 add_executable(PermHelper helpers/permgen.cpp)

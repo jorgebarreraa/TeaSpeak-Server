@@ -3,7 +3,7 @@
 #include <mutex>
 #include <memory>
 #include <chrono>
-#include "LicenseManager.h"
+#include "DatabaseHandler.h"
 
 namespace license {
 	namespace stats {
@@ -49,19 +49,19 @@ namespace license {
 			std::chrono::milliseconds period;
 			HistoryType type;
 
-			std::shared_ptr<server::LicenseManager::UserHistory> statistics;
+			std::shared_ptr<server::database::DatabaseHandler::UserHistory> statistics;
 		};
 
 		class StatisticManager {
 			public:
-				explicit StatisticManager(const std::shared_ptr<server::LicenseManager>& /* manager */);
+				explicit StatisticManager(std::shared_ptr<server::database::DatabaseHandler>  /* manager */);
 				virtual ~StatisticManager();
 
 				void reset_cache_general();
 				std::shared_ptr<GeneralStatistics> general_statistics();
 				std::shared_ptr<HistoryStatistics> history(HistoryStatistics::HistoryType);
 			private:
-				std::shared_ptr<server::LicenseManager> license_manager;
+				std::shared_ptr<server::database::DatabaseHandler> license_manager;
 
 				std::recursive_mutex _general_statistics_lock;
 				std::recursive_mutex _general_statistics_generate_lock;

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <vector>
 #include <event2/thread.h>
+#include <misc/base64.h>
 
 #include "manager/ServerConnection.h"
 
@@ -63,16 +64,18 @@ class CLIParser {
 		std::vector<std::string> tokens;
 };
 
-#define REQ_CMD(variable, message, ...)                             \
-if(!options.option_exists({__VA_ARGS__}, false)) {                  \
-    cerr << message << endl;                                        \
-    return 1;                                                       \
-}                                                                   \
-auto variable = url_decode(options.get_option({__VA_ARGS__}))       \
+#define _str(x) #x
+
+#define REQ_CMD(variable, message, skey, lkey, ...)                                  \
+if(!options.option_exists({skey, lkey, #__VA_ARGS__}, false)) {                      \
+    cerr << message << " (" << _str(skey) << " or " << _str(lkey) << ")" << endl;    \
+    return 1;                                                                        \
+}                                                                                    \
+auto variable = url_decode(options.get_option({skey, lkey, #__VA_ARGS__}))           \
 
 #define NO_OPEN_SSL
 #include <misc/digest.h>
-#include <misc/base64.h>
+
 int main(int argc, char **argv) {
 	CLIParser options(argc, argv);
 
@@ -88,7 +91,9 @@ int main(int argc, char **argv) {
 	REQ_CMD(auth_pass, "missing authentication user", "-ap", "--auth-pass");
 
 	REQ_CMD(server_host, "missing server host", "-h", "--server-host");
-	REQ_CMD(server_port, "missing server port", "-p", "--server-port");
+    REQ_CMD(server_port, "missing server port", "-p", "--server-port");
+
+    REQ_CMD(old_key, "missing old license key", "-ol", "--old-license");
 
 	auto state = evthread_use_pthreads();
 	if(state != 0) {
@@ -96,6 +101,7 @@ int main(int argc, char **argv) {
 		return 1;
 	}
 
+	std::string error{};
 	ServerConnection connection;
 	connection.verbose = false;
 	try {
@@ -112,15 +118,24 @@ int main(int argc, char **argv) {
 	{
 		auto future = connection.login(auth_user, auth_pass);
 		if(!future.waitAndGet(false, system_clock::now() + seconds(5))) {
-			cerr << "failed to athentificate (" << future.errorMegssage() << ")" << endl;
+			cerr << "failed to authenticate (" << future.errorMegssage() << ")" << endl;
 			return 1;
 		}
 	};
 
+    std::shared_ptr<License> old_license{nullptr};
+	if(!old_key.empty() && old_key != "none") {
+	    old_license = license::readLocalLicence(old_key, error);
+	    if(!old_license) {
+	        cerr << "failed to decode old license: " << error << endl;
+	        return 1;
+	    }
+	}
+
 	try {
 		system_clock::time_point timestamp_begin = system_clock::time_point() + seconds(stoll(begin));
 		system_clock::time_point timestamp_end = system_clock::time_point() + seconds(stoll(end));
-		auto future = connection.registerLicense(first_name, last_name, user, email, (LicenseType) stoll(license_type), timestamp_end, timestamp_begin);
+		auto future = connection.registerLicense(first_name, last_name, user, email, (LicenseType) stoll(license_type), timestamp_end, timestamp_begin, old_license ? old_license->key() : "none");
 		auto result = future.waitAndGet({nullptr, nullptr}, system_clock::now() + seconds(5));
 		if(!result.first || !result.second) {
 			cerr << "failed to create license! (" << future.errorMegssage() << ")" << endl;

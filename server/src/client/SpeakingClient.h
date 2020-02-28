@@ -81,6 +81,9 @@ namespace ts {
                 std::chrono::system_clock::time_point speak_begin;
                 std::chrono::system_clock::time_point speak_last_packet;
 
+                std::chrono::system_clock::time_point speak_last_no_whisper_target;
+                std::chrono::system_clock::time_point speak_last_too_many_whisper_targets;
+
                 permission::v2::PermissionFlaggedValue max_idle_time{permission::v2::empty_permission_flagged_value};
                 struct {
                     HandshakeState state{HandshakeState::BEGIN};

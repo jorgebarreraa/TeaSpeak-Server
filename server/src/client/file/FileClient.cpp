@@ -7,6 +7,7 @@
 #include <misc/memtracker.h>
 #include <misc/base64.h>
 #include "src/client/ConnectedClient.h"
+#include <netinet/tcp.h>
 
 using namespace std;
 using namespace std::chrono;

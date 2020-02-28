@@ -341,7 +341,7 @@ vector<string> config::parseConfig(const std::string& path) {
     }
     cfgStream.close();
 
-    map<string,deque<string>> comments;
+    std::map<std::string, std::deque<std::string>> comments;
     try {
         int config_version;
         string teaspeak_license;
@@ -351,9 +351,9 @@ vector<string> config::parseConfig(const std::string& path) {
             build_comments(comments, bindings);
         }
         if(config_version > CURRENT_CONFIG_VERSION) {
-            errors.push_back("Given config version is higher that currently supported config version!");
+            errors.emplace_back("Given config version is higher that currently supported config version!");
             errors.push_back("Decrease the version by hand to " + to_string(CURRENT_CONFIG_VERSION));
-            errors.push_back("Attention: Decreasing the version could may lead to data loss!");
+            errors.emplace_back("Attention: Decreasing the version could may lead to data loss!");
             return errors;
         }
         {
@@ -462,15 +462,13 @@ vector<string> config::parseConfig(const std::string& path) {
             }
 
             if(!config::license){
-                logErrorFmt(true, LOG_GENERAL, strobf("The given license isn't valid!").string());
+                logErrorFmt(true, LOG_GENERAL, strobf("The given license could not be parsed!").string());
                 logErrorFmt(true, LOG_GENERAL, strobf("Falling back to the default license.").string());
                 teaspeak_license = "none";
                 goto license_parsing;
             }
-            if(!config::license){
-                errors.emplace_back(strobf("Invalid license code!").string());
-                return errors;
-            }
+
+            /*
             if(!config::license->isValid()) {
                 if(config::license->data.type == license::LicenseType::INVALID) {
                     errors.emplace_back(strobf("Give license isn't valid!").string());
@@ -482,6 +480,7 @@ vector<string> config::parseConfig(const std::string& path) {
                 teaspeak_license = "none";
                 goto license_parsing;
             }
+             */
         }
 
         {
@@ -548,8 +547,7 @@ vector<string> config::parseConfig(const std::string& path) {
 }
 
 std::vector<std::string> config::reload() {
-
-    vector<string> errors;
+    std::vector<std::string> errors;
     saveConfig = false;
 
     ifstream cfgStream(_config_path);
@@ -587,6 +585,53 @@ std::vector<std::string> config::reload() {
     }
 
     return errors;
+}
+
+bool config::update_license(std::string &error, const std::string &new_license) {
+    std::vector<std::string> lines{};
+
+    {
+        lines.reserve(1024);
+
+        std::ifstream icfg_stream{_config_path};
+        if(!icfg_stream) {
+            error = "failed to open config file";
+            return false;
+        }
+
+        std::string line{};
+        while(std::getline(icfg_stream, line))
+            lines.push_back(line);
+
+        icfg_stream.close();
+    }
+
+    bool license_found{false};
+    for(auto& line : lines) {
+        if(!line.starts_with("  license:")) continue;
+
+        line = "  license: \"" + new_license + "\"";
+        license_found = true;
+        break;
+    }
+    if(!license_found) {
+        error = "missing license config key";
+        return false;
+    }
+
+    {
+        std::ofstream ocfg_stream{_config_path};
+        if(!ocfg_stream) {
+            error = "failed to write to config file";
+            return false;
+        }
+
+        for(const auto& line : lines)
+            ocfg_stream << line << "\n";
+        ocfg_stream << std::flush;
+        ocfg_stream.close();
+    }
+    return true;
 }
 
 void bind_string_description(const shared_ptr<EntryBinding>& _entry, std::string& target, const std::string& default_value) {

@@ -40,13 +40,16 @@ message ServerValidation {
     required bool licensed          = 1;
     required bool license_info      = 2;
     optional bytes license          = 3;
-    optional ServerInfo info        = 4; //Change somewhen to required but its currently for lagacy support
+    optional ServerInfo info        = 4; //Change somewhere to required but its currently for legacy support
 }
 
 message LicenseResponse {
-    required bool valid                 = 1; //If set the license is valid. The blacklist field could still be active. If the flag is false then the blacklist will container the message
+    required bool valid                 = 1;
+    optional string invalid_reason      = 5; /* in protocol version 2 the blacklist.reason field will contain the message */
+
     required Blacklist blacklist        = 2;
-    optional LicenseInfo license_info   = 3; //Only availible when ServerValidation::license_info = true
+    optional LicenseInfo license_info   = 3; //Only available when ServerValidation::license_info = true
+    optional bool update_pending        = 4; /* if an update is pending */
 }
 
 message PropertyUpdateRequest {
@@ -62,6 +65,15 @@ message PropertyUpdateRequest {
     required int64 servers_online       = 11;
 
     optional bytes web_cert_revision    = 12;
+}
+
+message RequestLicenseUpgrade { }
+message LicenseUpgradeResponse {
+    required bool valid                 = 1;
+    oneof result {
+        bytes license_key               = 2;
+        string error_message            = 3;
+    }
 }
 
 message WebCertificate {

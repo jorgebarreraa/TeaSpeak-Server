@@ -29,6 +29,7 @@ namespace ts::config {
         std::function<void(const std::string&)> read_argument;
     };
 
+    extern bool update_license(std::string& /* error */, const std::string& /* new license */);
     extern std::vector<std::string> parseConfig(const std::string& /* path */);
     extern std::vector<std::string> reload();
     extern std::deque<std::shared_ptr<EntryBinding>> create_bindings();

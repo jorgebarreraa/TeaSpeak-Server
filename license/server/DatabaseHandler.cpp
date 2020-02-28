@@ -1,16 +1,17 @@
-#include "LicenseManager.h"
+#include "DatabaseHandler.h"
+#include <misc/base64.h>
 #include <log/LogUtils.h>
 
 using namespace std;
 using namespace std::chrono;
 using namespace license;
-using namespace license::server;
+using namespace license::server::database;
 using namespace sql;
 
-LicenseManager::LicenseManager(sql::SqlManager* database) : database(database){
+DatabaseHandler::DatabaseHandler(sql::SqlManager* database) : database(database){
     this->id_cache = make_shared<KeyIdCache>(this);
 }
-LicenseManager::~LicenseManager() { }
+DatabaseHandler::~DatabaseHandler() { }
 
 /*
         LicenseType type;
@@ -40,7 +41,7 @@ res = command(this->database, cmd).execute();                       \
 version = ver; \
 sql::command(this->database, "UPDATE `general` SET `value` = :version WHERE `key` = 'version'", variable{":version", version}).execute();
 
-bool LicenseManager::setup(std::string& error) {
+bool DatabaseHandler::setup(std::string& error) {
 	result res;
 	int version = -1;
 	sql::command(this->database, "SELECT `value` FROM `general` WHERE `key` = 'version'").query([](int* version, int lnegth, string* values, string* names) {
@@ -106,20 +107,33 @@ bool LicenseManager::setup(std::string& error) {
 
 		case 4:
 			CTBL("CREATE TABLE IF NOT EXISTS `users` (`username` VARCHAR(64) NOT NULL PRIMARY KEY, `password_hash` VARCHAR(128), `status` INT, `owner` VARCHAR(64))");
+            SET_VERSION(5);
+
+	    case 5:
+            CTBL("CREATE TABLE `license_upgrades` (`upgrade_id` INT PRIMARY KEY NOT NULL, `old_key_id` INT, `new_key_id` INT, `timestamp_begin` BIGINT, `timestamp_end` BIGINT, `valid` INT, `use_count` INT, `license` BLOB);");
+            CTBL("ALTER TABLE `license_upgrades` ADD INDEX(`old_key_id`)");
+            CTBL("ALTER TABLE `license` ADD INDEX(`keyId`);");
+            CTBL("ALTER TABLE `license` ADD COLUMN `upgrade_id` INT DEFAULT 0;");
+            SET_VERSION(6);
+
+	    case 6:
+	        CTBL("CREATE TABLE license_upgrade_log (`upgrade_id` INT, `timestamp` INT, `unique_id` VARCHAR(64), `server_ip` INT, `succeeded` TINYINT);");
+            CIDX("CREATE INDEX `upgrade_id_timestamp` ON `license_upgrade_log` (`upgrade_id`, `timestamp`)");
+            SET_VERSION(7);
 
         default:;
         }
 	return true;
 }
 
-bool LicenseManager::registerLicense(const std::string& key, const shared_ptr<LicenseInfo>& info, const std::string& issuer) {
+bool DatabaseHandler::register_license(const std::string& key, const shared_ptr<LicenseInfo>& info, const std::string& issuer) {
 	result res;
 	res = command(this->database, "INSERT INTO `license` (`key`, `type`, `deleted`, `issuer`) VALUES (:key, :type, :deleted, :issuer)", variable{":key", key}, variable{":type", (uint32_t) info->type}, variable{":deleted", false}, variable{":issuer", issuer}).execute();
 	if(!res) {
 		logError(LOG_GENERAL, "Could not register new license (" + res.fmtStr() + ")");
 		return false;
 	}
-	auto keyId = this->id_cache->getKeyId(key);
+	auto keyId = this->id_cache->get_key_id_from_key(key);
 	if(keyId == 0) return false;
 
 	res = command(this->database, "INSERT INTO `license_info` (`keyId`, `username`, `first_name`, `last_name`, `email`, `begin`, `end`, `generated`) VALUES (:key, :username, :first_name, :last_name, :email, :begin, :end, :generated)",
@@ -139,9 +153,9 @@ bool LicenseManager::registerLicense(const std::string& key, const shared_ptr<Li
 	return true;
 }
 
-bool LicenseManager::deleteLicense(const std::string& key, bool full) {
+bool DatabaseHandler::delete_license(const std::string& key, bool full) {
     if(full) {
-        auto keyId = this->id_cache->getKeyId(key);
+        auto keyId = this->id_cache->get_key_id_from_key(key);
         if(keyId == 0) return false; //Never exists
 
         auto res = command(this->database, "DELETE FROM `license` WHERE `key` = :key", variable{":key", key}).execute();
@@ -156,7 +170,7 @@ bool LicenseManager::deleteLicense(const std::string& key, bool full) {
     }
 }
 
-bool LicenseManager::validLicenseKey(const std::string& key) {
+bool DatabaseHandler::validLicenseKey(const std::string& key) {
 	bool valid = false;
 	auto res = command(this->database, "SELECT * FROM `license` WHERE `key` = :key AND `deleted` = :false LIMIT 1", variable{":false", false}, variable{":key", key}).query([](bool* flag, int, char**, char**) {
 		*flag = true;
@@ -166,10 +180,10 @@ bool LicenseManager::validLicenseKey(const std::string& key) {
 	return !!res && valid;
 }
 
-inline std::map<std::string, std::shared_ptr<LicenseInfo>> query_license(SqlManager* mgr, std::string key, int offset, int length) {
+inline std::map<std::string, std::shared_ptr<LicenseInfo>> query_license(SqlManager* mgr, const std::string& key, int offset, int length) {
     std::map<std::string, std::shared_ptr<LicenseInfo>> result;
 
-    auto query = string() + "SELECT `key`, `username`, `first_name`, `last_name`, `email`, `begin`, `end`, `generated`, `deleted` FROM `license_info` INNER JOIN `license` ON `license_info`.`keyId` = `license`.`keyId`";
+    auto query = string() + "SELECT `key`, `username`, `first_name`, `last_name`, `email`, `begin`, `end`, `generated`, `deleted`, `upgrade_id` FROM `license_info` INNER JOIN `license` ON `license_info`.`keyId` = `license`.`keyId`";
     if(!key.empty())
 	    query += "WHERE `key` = :key";
     else
@@ -203,6 +217,8 @@ inline std::map<std::string, std::shared_ptr<LicenseInfo>> query_license(SqlMana
                     info->creation = system_clock::time_point() + milliseconds(stoll(values[index]));
                 else if(names[index] == "deleted")
 	                info->deleted = values[index] == "1" || values[index] == "true";
+                else if(names[index] == "upgrade_id")
+                    info->upgrade_id = std::stol(values[index]);
                 else
                     logError(LOG_GENERAL, "Unknown field {}", names[index]);
             } catch (std::exception& ex) {
@@ -218,20 +234,20 @@ inline std::map<std::string, std::shared_ptr<LicenseInfo>> query_license(SqlMana
     return result;
 }
 
-std::shared_ptr<LicenseInfo> LicenseManager::licenseInfo(const std::string& key) {
+std::shared_ptr<LicenseInfo> DatabaseHandler::query_license_info(const std::string& key) {
     auto result = query_license(this->database, key, 0, 0);
     if(result.empty()) return nullptr;
     return result.begin()->second;
 }
 
-std::map<std::string, std::shared_ptr<LicenseInfo>> LicenseManager::listLicenses(int offset, int limit) {
+std::map<std::string, std::shared_ptr<LicenseInfo>> DatabaseHandler::list_licenses(int offset, int limit) {
 	return query_license(this->database, "", offset, limit);
 }
 
-bool LicenseManager::logRequest(const std::string& key, const std::string& unique_id, const std::string& ip, const std::string& version, int state) {
+bool DatabaseHandler::logRequest(const std::string& key, const std::string& unique_id, const std::string& ip, const std::string& version, int state) {
     result res;
 
-    auto keyId = this->id_cache->getKeyId(key);
+    auto keyId = this->id_cache->get_key_id_from_key(key);
     if(keyId == 0) {
 		logError(LOG_GENERAL, "Failed to log license request (could not resolve key id)");
 	    return false;
@@ -264,11 +280,11 @@ bool LicenseManager::logRequest(const std::string& key, const std::string& uniqu
     return true;
 }
 
-bool LicenseManager::logStatistic(const std::string &key, const std::string& unique_id, const std::string &ip,
-                                  const ts::proto::license::PropertyUpdateRequest &data) {
+bool DatabaseHandler::logStatistic(const std::string &key, const std::string& unique_id, const std::string &ip,
+                                   const ts::proto::license::PropertyUpdateRequest &data) {
 	result res;
 
-	auto keyId = this->id_cache->getKeyId(key);
+	auto keyId = this->id_cache->get_key_id_from_key(key);
 	if(keyId == 0) return false;
 
 	auto time = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
@@ -305,7 +321,7 @@ bool LicenseManager::logStatistic(const std::string &key, const std::string& uni
     return true;
 }
 
-std::shared_ptr<LicenseManager::UserHistory> LicenseManager::list_statistics_user(const system_clock::time_point &begin, const system_clock::time_point &end, const milliseconds &interval) {
+std::shared_ptr<DatabaseHandler::UserHistory> DatabaseHandler::list_statistics_user(const system_clock::time_point &begin, const system_clock::time_point &end, const milliseconds &interval) {
 	auto timeout = hours(2) + minutes(10); //TODO timeout configurable?
 
 	/* initialize the result */
@@ -328,11 +344,11 @@ std::shared_ptr<LicenseManager::UserHistory> LicenseManager::list_statistics_use
 	auto info = &_result->history[0];
 
 	/* temp db variables */
-	map<std::string, LicenseManager::DatabaseUserStatistics> server_statistics;
+	map<std::string, DatabaseHandler::DatabaseUserStatistics> server_statistics;
 
 	bool have_key, have_uid;
-	LicenseManager::DatabaseUserStatistics temp_stats; /* temp struct for stats parsing */
-	LicenseManager::DatabaseUserStatistics* stats_ptr; /* pointer to the target stats */
+	DatabaseHandler::DatabaseUserStatistics temp_stats; /* temp struct for stats parsing */
+	DatabaseHandler::DatabaseUserStatistics* stats_ptr; /* pointer to the target stats */
 	std::chrono::system_clock::time_point current_timestamp = begin + interval; /* upper limit of the current interval */
 
 	auto state = command(this->database, "SELECT * FROM `history_online` WHERE `timestamp` >= :timestamp_start AND `timestamp` <= :timestamp_end ORDER BY `timestamp` ASC",
@@ -440,8 +456,8 @@ std::shared_ptr<LicenseManager::UserHistory> LicenseManager::list_statistics_use
 	return result;
 }
 
-std::deque<std::unique_ptr<LicenseManager::GlobalVersionsStatistic>> LicenseManager::list_statistics_version(const std::chrono::system_clock::time_point &begin, const std::chrono::system_clock::time_point &end, const std::chrono::milliseconds &interval) {
-	map<std::string, deque<unique_ptr<LicenseManager::GlobalVersionsStatistic>>> server_statistics;
+std::deque<std::unique_ptr<DatabaseHandler::GlobalVersionsStatistic>> DatabaseHandler::list_statistics_version(const std::chrono::system_clock::time_point &begin, const std::chrono::system_clock::time_point &end, const std::chrono::milliseconds &interval) {
+	map<std::string, deque<unique_ptr<DatabaseHandler::GlobalVersionsStatistic>>> server_statistics;
 	auto timeout = hours(2) + minutes(10); //TODO timeout configurable?
 
 	auto state = command(this->database, "SELECT * FROM `history_version` WHERE `timestamp` >= :timestamp_start AND `timestamp` <= :timestamp_end ORDER BY `timestamp` ASC",
@@ -450,7 +466,7 @@ std::deque<std::unique_ptr<LicenseManager::GlobalVersionsStatistic>> LicenseMana
 	).query([&server_statistics](int columns, std::string* values, std::string* names){
 		size_t key_id = 0;
 		std::string unique_id;
-		auto info = make_unique<LicenseManager::GlobalVersionsStatistic>();
+		auto info = make_unique<DatabaseHandler::GlobalVersionsStatistic>();
 		for(int index = 0; index < columns; index++) {
 			try {
 				if(names[index] == "keyId")
@@ -477,10 +493,10 @@ std::deque<std::unique_ptr<LicenseManager::GlobalVersionsStatistic>> LicenseMana
 		return {};
 	}
 
-	std::deque<std::unique_ptr<LicenseManager::GlobalVersionsStatistic>> result;
+	std::deque<std::unique_ptr<DatabaseHandler::GlobalVersionsStatistic>> result;
 	system_clock::time_point current_timestamp = begin;
 	while(current_timestamp <= end) {
-		auto info = make_unique<LicenseManager::GlobalVersionsStatistic>();
+		auto info = make_unique<DatabaseHandler::GlobalVersionsStatistic>();
 		info->timestamp = current_timestamp;
 
 		for(auto& server : server_statistics) {
@@ -511,4 +527,87 @@ std::deque<std::unique_ptr<LicenseManager::GlobalVersionsStatistic>> LicenseMana
 	}
 
 	return result;
+}
+
+bool DatabaseHandler::register_license_upgrade(license_key_id_t old_key_id, license_key_id_t new_key_id,
+        const std::chrono::system_clock::time_point &begin_timestamp, const std::chrono::system_clock::time_point &end_timestamp, const std::string &license_key) {
+    auto upgrade_id = std::chrono::system_clock::now().time_since_epoch().count();
+    auto sql_result = sql::command(this->sql(), "INSERT INTO `license_upgrades` (`upgrade_id`, `old_key_id`, `new_key_id`, `timestamp_begin`, `timestamp_end`, `valid`, `use_count`, `license`) VALUES"
+                                                "(:upgrade_id, :old_key_id, :new_key_id, :timestamp_begin, :timestamp_end, 1, 0, :license)",
+                                                variable{":upgrade_id", upgrade_id},
+                                                variable{":old_key_id", old_key_id},
+                                                variable{":new_key_id", new_key_id},
+                                                variable{":timestamp_begin", std::chrono::duration_cast<std::chrono::milliseconds>(begin_timestamp.time_since_epoch()).count()},
+                                                variable{":timestamp_end", std::chrono::duration_cast<std::chrono::milliseconds>(end_timestamp.time_since_epoch()).count()},
+                                                variable{":license", base64::decode(license_key)}).execute();
+    if(!sql_result) {
+        logError(LOG_GENERAL, "Failed to insert license upgrade: {}", sql_result.fmtStr());
+        return false;
+    }
+
+    sql_result = sql::command(this->sql(), "UPDATE `license` SET `upgrade_id` = :upgrade_id WHERE `keyId` = :key_id",
+                              variable{":upgrade_id", upgrade_id},
+                              variable{":key_id", old_key_id}).execute();
+    if(!sql_result) {
+        logError(LOG_GENERAL, "Failed to set license upgrade: {}", sql_result.fmtStr());
+        return false;
+    }
+
+    return true;
+}
+
+std::unique_ptr<LicenseUpgrade> DatabaseHandler::query_license_upgrade(upgrade_id_t id) {
+    std::unique_ptr<LicenseUpgrade> result{};
+    auto sql_result = sql::command(this->sql(), "SELECT `upgrade_id`, `old_key_id`, `new_key_id`, `timestamp_begin`, `timestamp_end`, `valid`, `use_count`, `license` FROM `license_upgrades` WHERE `upgrade_id` = :upgrade_id LIMIT 1",
+            variable{":upgrade_id", id}).query([&](int length, std::string* values, std::string* names) {
+        result = std::make_unique<LicenseUpgrade>();
+        for(size_t index = 0; index < length; index++) {
+            try {
+                if(names[index] == "upgrade_id")
+                    result->upgrade_id = std::stoull(values[index]);
+                else if(names[index] == "old_key_id")
+                    result->old_license_key_id = std::stoull(values[index]);
+                else if(names[index] == "new_key_id")
+                    result->new_license_key_id = std::stoull(values[index]);
+                else if(names[index] == "timestamp_begin")
+                    result->begin_timestamp = std::chrono::system_clock::time_point{} + std::chrono::milliseconds{std::stoull(values[index])};
+                else if(names[index] == "timestamp_end")
+                    result->end_timestamp = std::chrono::system_clock::time_point{} + std::chrono::milliseconds{std::stoull(values[index])};
+                else if(names[index] == "use_count")
+                    result->update_count = std::stoull(values[index]);
+                else if(names[index] == "valid")
+                    result->valid = std::stoull(values[index]) > 0;
+                else if(names[index] == "license")
+                    result->license_key = base64::encode(values[index]);
+            } catch(std::exception& ex) {
+                result = nullptr;
+                logWarning(LOG_GENERAL, "Failed to parse column {} for upgrade id {}. (Value: {})", names[index], id, values[index]);
+                return;
+            }
+        }
+    });
+    if(!sql_result) {
+        logWarning(LOG_GENERAL, "Failed to query license upgrade info for upgrade {}: {}", id, sql_result.fmtStr());
+        return nullptr;
+    }
+
+    return result;
+}
+
+void DatabaseHandler::log_license_upgrade_attempt(upgrade_id_t upgrade_id, bool succeeded, const std::string &unique_id, const std::string &ip) {
+    auto result = sql::command(this->sql(), "INSERT INTO `license_upgrade_log` (`upgrade_id`, `timestamp`, `unique_id`, `server_ip`, `succeeded`) VALUES (:upgrade_id, :timestamp, :unique_id, :server_ip, :succeeded);",
+            variable{":upgrade_id", upgrade_id},
+            variable{":timestamp", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()},
+            variable{":unique_id", unique_id},
+            variable{":server_ip", ip},
+            variable{":succeeded", succeeded}).execute();
+    if(!result)
+        logWarning(LOG_GENERAL, "Failed to insert upgrade log into database ({})", result.fmtStr());
+
+    if(succeeded) {
+        result = sql::command(this->sql(), "UPDATE `license_upgrades` SET `use_count` = `use_count` + 1 WHERE `upgrade_id` = :upgrade_id",
+                              variable{":upgrade_id", upgrade_id}).execute();
+        if(!result)
+            logWarning(LOG_GENERAL, "Failed to increase upgrade use count MySQL ({})", result.fmtStr());
+    }
 }

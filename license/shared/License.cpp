@@ -3,7 +3,7 @@
 #include <random>
 #include <ed25519/ed25519.h>
 
-//#define NO_OPEN_SSL
+#define NO_OPEN_SSL
 #include <misc/digest.h>
 #include <cstring>
 #include <cassert>

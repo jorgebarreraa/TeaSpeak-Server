@@ -17,6 +17,7 @@ set(LICENCE_SOURCE_FILES
 		shared/LicenseRequest.cpp
 		shared/LicenseRequestHandler.cpp
 		shared/License.cpp
+		shared/LicenseServerClient.cpp
 		../shared/src/log/LogUtils.cpp
 )
 
@@ -36,13 +37,14 @@ add_executable(TeaLicenseServer ${LICENCE_SOURCE_FILES} ${PROTO_SRCS} ${PROTO_HD
 		server/KeyIdCache.cpp
 		server/LicenseServer.cpp
 		server/LicenseServerHandler.cpp
-		server/LicenseManager.cpp
+        server/DatabaseHandler.cpp
 		LicenseServerMain.cpp
 		server/WebAPI.cpp
 		server/StatisticManager.cpp
 		server/UserManager.cpp
 		MySQLLibSSLFix.c
 )
+target_compile_options(TeaLicenseServer PRIVATE "-Wl,--unresolved-symbols=ignore-in-object-files")
 
 target_link_libraries(TeaLicenseServer
         threadpool::static    #Static
@@ -68,44 +70,43 @@ target_link_libraries(TeaLicenseServer
         mysqlclient.a
         jsoncpp_lib
         ${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
-        ffi
         openssl::ssl::shared
         openssl::crypto::shared
         pthread
         dl
         z
 )
+if (COMPILE_WEB_CLIENT)
+	target_link_libraries(TeaLicenseServer ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10 ffi)
+endif ()
+
 include_directories(${LIBRARY_PATH}/boringssl/include/)
 
 #The test license client
 add_executable(TeaLicenseClient
 		LicenseClientMain.cpp
-		${LICENCE_SOURCE_FILES} ${PROTO_SRCS} ${PROTO_HDRS}
-)
+		${LICENCE_SOURCE_FILES} ${PROTO_SRCS} ${PROTO_HDRS})
 target_link_libraries(TeaLicenseClient
-		${LIBRARY_PATH_DATA_PIPES}
-		${LIBRARY_PATH_TERMINAL}   #Static
-		${LIBRARY_PATH_THREAD_POOL}    #Static
-		${PROJECT_SOURCE_DIR}/../../libraries/event/build/lib/libevent.a
-		${PROJECT_SOURCE_DIR}/../../libraries/event/build/lib/libevent_pthreads.a
-		pthread
-		${LIBRARY_PATH_VARIBALES}
-		${LIBRARY_PATH_BREAKPAD}
-		${LIBRARY_PATH_PROTOBUF}
-
-		${LIBRARY_TOM_MATH}
-		${LIBRARY_TOM_CRYPT}
-		stdc++fs.a
-		${LIBRARY_PATH_TERMINAL}
-
-		${LIBRARY_PATH_BORINGSSL_SSL}
-		${LIBRARY_PATH_BORINGSSL_CRYPTO}
-		${LIBRARY_PATH_BREAKPAD}
-		${TOM_LIBRARIES}
-		${LIBRARY_PATH_JDBC}
-		${LIBRARY_PATH_ED255}
 		TeaSpeak            #Static
-		jsoncpp.a
+
+		protobuf::libprotobuf
+		stdc++fs
+		libevent::core libevent::pthreads
+		${ed25519_LIBRARIES_STATIC}
+		${StringVariable_LIBRARIES_STATIC}
+
+		CXXTerminal::static  #Static
+
+		tomcrypt::static
+		tommath::static
+
+		${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
+		${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10 ffi
+		openssl::ssl::shared
+		openssl::crypto::shared
+		pthread
+		dl
+		z
 )
 
 #The license manager
@@ -166,11 +167,12 @@ add_executable(LicenseCLI
 )
 
 target_link_libraries(LicenseCLI
-		${LIBRARY_PATH_THREAD_POOL} #Static
-		${PROJECT_SOURCE_DIR}/../../libraries/event/build/lib/libevent.a
-		${PROJECT_SOURCE_DIR}/../../libraries/event/build/lib/libevent_pthreads.a
-		${LIBRARY_PATH_PROTOBUF}
-		${LIBRARY_TOM_MATH} #Static
-		${LIBRARY_TOM_CRYPT} #Static
+		TeaSpeak
+		libevent::core libevent::pthreads
+		threadpool::static    #Static
+		tomcrypt::static
+		tommath::static
+		protobuf::libprotobuf
+		${ed25519_LIBRARIES_STATIC}
 		pthread
 )

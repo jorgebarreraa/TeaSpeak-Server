@@ -1247,6 +1247,8 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
                 if(conversation)
                     conversation->set_history_length(cmd[key->name]);
             }
+        } else if(*key == property::CHANNEL_NEEDED_TALK_POWER) {
+            channel->permissions()->set_permission(permission::i_client_needed_talk_power, {cmd[key->name].as<int>(), 0}, permission::v2::set_value, permission::v2::do_nothing);
         }
 
         channel->properties()[key] = cmd[key->name].string();

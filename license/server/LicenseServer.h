@@ -11,7 +11,7 @@
 #include <ThreadPool/Thread.h>
 #include <shared/License.h>
 #include <arpa/inet.h>
-#include "LicenseManager.h"
+#include "DatabaseHandler.h"
 
 namespace license {
 	namespace web {
@@ -44,11 +44,14 @@ namespace license {
 
 			    std::chrono::system_clock::time_point last_read;
 			    std::string cryptKey = "";
+
+			    int version{2}; /* current version is 3 */
 		    } protocol;
 
 		    ClientType type = ClientType::SERVER;
 		    std::string username;
 		    std::string key;
+		    uint64_t key_pending_upgrade{0};
 		    std::string unique_identifier;
 
 		    bool invalid_license = false;
@@ -68,7 +71,7 @@ namespace license {
 
     class LicenseServer {
         public:
-            explicit LicenseServer(const sockaddr_in&, std::shared_ptr<server::LicenseManager> , std::shared_ptr<stats::StatisticManager>  /* stats */, std::shared_ptr<web::WebStatistics>  /* web stats */, std::shared_ptr<UserManager>  /* user manager */);
+            explicit LicenseServer(const sockaddr_in&, std::shared_ptr<server::database::DatabaseHandler> , std::shared_ptr<stats::StatisticManager>  /* stats */, std::shared_ptr<web::WebStatistics>  /* web stats */, std::shared_ptr<UserManager>  /* user manager */);
             ~LicenseServer();
 
             bool start();
@@ -91,7 +94,7 @@ namespace license {
 
 		    std::shared_ptr<web::WebStatistics> web_statistics;
 		    std::shared_ptr<stats::StatisticManager> statistics;
-		    std::shared_ptr<server::LicenseManager> manager;
+		    std::shared_ptr<server::database::DatabaseHandler> manager;
 		    std::shared_ptr<UserManager> user_manager;
 
             std::mutex client_lock;
@@ -117,6 +120,7 @@ namespace license {
 		    bool handleDisconnect(std::shared_ptr<ConnectedClient>&, protocol::packet&, std::string& error);
 		    bool handleHandshake(std::shared_ptr<ConnectedClient>&, protocol::packet&, std::string& error);
 		    bool handleServerValidation(std::shared_ptr<ConnectedClient> &, protocol::packet &, std::string &error);
+            bool handlePacketLicenseUpgrade(std::shared_ptr<ConnectedClient> &client, protocol::packet &packet, std::string &error);
 		    bool handlePacketPropertyUpdate(std::shared_ptr<ConnectedClient> &, protocol::packet &, std::string &error);
 
 		    bool handlePacketAuth(std::shared_ptr<ConnectedClient> &, protocol::packet &, std::string &error);

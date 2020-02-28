@@ -3,9 +3,8 @@
 #include <sql/SqlQuery.h>
 #include <Properties.h>
 #include "VirtualServerManager.h"
-#include "../../license/shared/LicenseRequest.h"
-#include "lincense/LicenseHelper.h"
 #include <ssl/SSLManager.h>
+#include <src/lincense/LicenseService.h>
 #include "manager/SqlDataManager.h"
 #include "lincense/TeamSpeakLicense.h"
 #include "server/WebIoManager.h"
@@ -20,6 +19,10 @@ namespace ts {
     }
 
     namespace server {
+        namespace license {
+            class LicenseService;
+        }
+
         class InstanceHandler {
             public:
                 explicit InstanceHandler(SqlDataManager*);
@@ -63,7 +66,7 @@ namespace ts {
 
                 std::shared_ptr<stats::ConnectionStatistics> getStatistics(){ return statistics; }
                 std::shared_ptr<threads::Scheduler> scheduler(){ return this->tick_manager; }
-                std::shared_ptr<license::LicenseRequestData> generateLicenseData();
+                std::shared_ptr<license::InstanceLicenseInfo> generateLicenseData();
 
                 std::shared_ptr<TeamSpeakLicense> getTeamSpeakLicense() { return this->teamspeak_license; }
                 std::shared_ptr<ts::Properties> getDefaultServerProperties() { return this->default_server_properties; }
@@ -90,6 +93,8 @@ namespace ts {
                         bool granted = false,
                         std::shared_ptr<CalculateCache> cache = nullptr
                 );
+
+                [[nodiscard]] inline std::shared_ptr<license::LicenseService> license_service() { return this->license_service_; }
             private:
                 std::mutex activeLock;
                 std::condition_variable activeCon;
@@ -126,7 +131,7 @@ namespace ts {
                 std::shared_ptr<ts::server::InternalClient> globalServerAdmin = nullptr;
                 std::shared_ptr<ConnectedClient> _musicRoot = nullptr;
 
-                std::shared_ptr<license::LicenseHelper> licenseHelper = nullptr;
+                std::shared_ptr<license::LicenseService> license_service_{nullptr};
                 std::shared_ptr<stats::ConnectionStatistics> statistics = nullptr;
                 std::shared_ptr<threads::Scheduler> tick_manager = nullptr;
 

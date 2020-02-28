@@ -1,17 +1,20 @@
+#include "./CommandHandler.h"
+
 #include <csignal>
-#include <src/SignalHandler.h>
-#include <src/VirtualServer.h>
-#include <src/client/ConnectedClient.h>
-#include <src/VirtualServerManager.h>
-#include <src/InstanceHandler.h>
 #include <log/LogUtils.h>
-#include <src/ShutdownHelper.h>
 #include <misc/time.h>
 #include <misc/memtracker.h>
 #include <sql/sqlite/SqliteSQL.h>
 #include <sys/resource.h>
-#include "CommandHandler.h"
-#include "src/server/QueryServer.h"
+#include <protocol/buffers.h>
+
+#include "../SignalHandler.h"
+#include "../client/ConnectedClient.h"
+#include "../InstanceHandler.h"
+#include "../VirtualServerManager.h"
+#include "../VirtualServer.h"
+#include "../ShutdownHelper.h"
+#include "../server/QueryServer.h"
 
 #ifdef HAVE_JEMALLOC
     #include <jemalloc/jemalloc.h>

@@ -17,7 +17,7 @@ using namespace ts::ssl;
 using namespace std;
 using namespace std::chrono;
 
-WebStatistics::WebStatistics(const shared_ptr<LicenseManager> &manager, const std::shared_ptr<stats::StatisticManager>& stats) : license_manager(manager), statistics_manager(stats) {}
+WebStatistics::WebStatistics(const shared_ptr<database::DatabaseHandler> &manager, const std::shared_ptr<stats::StatisticManager>& stats) : license_manager(manager), statistics_manager(stats) {}
 WebStatistics::~WebStatistics() {}
 
 #define SFAIL(message)                                                                          \

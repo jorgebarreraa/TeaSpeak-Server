@@ -32,6 +32,9 @@ message LicenseCreateRequest {
     required int64 type = 5;
     required int64 begin = 6;
     required int64 end = 7;
+
+    /* if set the license will upgrade automatically */
+    optional bytes old_key = 8;
 }
 message LicenseCreateResponse {
     oneof result {

@@ -20,7 +20,7 @@
 
 namespace license {
 	namespace server {
-		class LicenseManager;
+		class DatabaseHandler;
 	}
 	namespace stats {
 		class StatisticManager;
@@ -47,7 +47,7 @@ namespace license {
 					inline std::string client_prefix() { return peer_address ? net::to_string(peer_address->sin_addr) : "unconnected"; }
 				};
 			public:
-				WebStatistics(const std::shared_ptr<server::LicenseManager>& /* license manager */, const std::shared_ptr<stats::StatisticManager>& /* stats manager */);
+				WebStatistics(const std::shared_ptr<server::database::DatabaseHandler>& /* license manager */, const std::shared_ptr<stats::StatisticManager>& /* stats manager */);
 				virtual ~WebStatistics();
 
 				bool start(std::string& /* error */, uint16_t /* port */, const std::shared_ptr<ts::ssl::SSLContext>& /* ssl */);
@@ -75,7 +75,7 @@ namespace license {
 				bool _running = false;
 				std::recursive_mutex running_lock;
 
-				std::shared_ptr<server::LicenseManager> license_manager;
+				std::shared_ptr<server::database::DatabaseHandler> license_manager;
 				std::shared_ptr<stats::StatisticManager> statistics_manager;
 
 				struct {

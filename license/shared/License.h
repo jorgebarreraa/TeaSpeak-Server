@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <chrono>
 #include <memory>
@@ -9,7 +10,7 @@
 #include <Variable.h>
 
 #define LICENSE_VERSION 1
-#define LICENSE_PROT_VERSION 2
+#define LICENSE_PROT_VERSION 3
 #define MAGIC_NUMER 0xBADC0DED
 
 namespace license {
@@ -17,11 +18,11 @@ namespace license {
         class LicenseException : public std::exception {
             public:
                 LicenseException() = delete;
-                LicenseException(std::string message) : errorMessage(std::move(message)) {}
+                explicit LicenseException(std::string message) : errorMessage(std::move(message)) {}
                 LicenseException(const LicenseException& ref) : errorMessage(ref.errorMessage) {}
-                LicenseException(LicenseException&& ref) : errorMessage(std::move(ref.errorMessage)) {}
+                explicit LicenseException(LicenseException&& ref) : errorMessage(std::move(ref.errorMessage)) {}
 
-                const char* what() const noexcept override;
+                [[nodiscard]] const char* what() const noexcept override;
             private:
                 std::string errorMessage;
         };
@@ -36,7 +37,7 @@ namespace license {
     	struct LicenseHeader {
 		    uint16_t version; /* first 16 bytes const version */
 		    uint64_t crypt_key_seed; /* the seed */
-		    uint8_t crypt_key_verify_offset; /*  the first 8 bits determine how much generations (n * 3) and the rest what value is expeted. Due to the loss of 8 bits does the highest 8 bits get xored with the lowerst and 56 bits get compared */
+		    uint8_t crypt_key_verify_offset; /*  the first 8 bits determine how much generations (n * 3) and the rest what value is expected. Due to the loss of 8 bits does the highest 8 bits get xored with the lowerst and 56 bits get compared */
 		    uint8_t crypt_key_verify[5];
     	} __attribute__ ((__packed__));
     	static_assert(sizeof(LicenseHeader) == 16);
@@ -62,7 +63,7 @@ namespace license {
     			/* Note for the write method: Write "private_buffer" if we're not able to resign the private data. As well enfore (assert) that we have a private buffer (e.g. by the read method) */
 
 			    ~License();
-			    const std::vector<std::shared_ptr<const HierarchyEntry>> hierarchy() const { return this->_hierarchy; }
+			    [[nodiscard]] std::vector<std::shared_ptr<const HierarchyEntry>> hierarchy() const { return this->_hierarchy; }
 				bool push_entry(const std::shared_ptr<const HierarchyEntry>& /* entry */, size_t* /* index */ = nullptr);
 
 			    bool hierarchy_timestamps_valid();
@@ -86,7 +87,7 @@ namespace license {
 
 			    std::string write(uint8_t& /* error */);
 
-			    bool private_data_editable() const;
+			    [[nodiscard]] bool private_data_editable() const;
 			    bool write_private_data(const LicensePrivateWriteOptions& /* write options */);
 
 			    [[nodiscard]] inline uint16_t version() const { return this->_version; }
@@ -118,17 +119,17 @@ namespace license {
 
 			    bool private_key_chain_valid();
 
-			    bool has_meta(const std::string& key) const { return this->meta_data.count(key) > 0; }
-			    std::string get_meta(const std::string& key) const { return this->meta_data.at(key); }
+			    [[nodiscard]] bool has_meta(const std::string& key) const { return this->meta_data.count(key) > 0; }
+			    [[nodiscard]] std::string get_meta(const std::string& key) const { return this->meta_data.at(key); }
 			    void set_meta(const std::string& key, const std::string& value) { this->meta_data[key] = value; }
 
 			    /* if target is null just increase the offset! */
 			    bool write(uint8_t* /* target */, size_t& /* offset */, size_t /* length */, const LicensePrivateWriteOptions& /* options */);
 
 			    void register_raw_private_key(uint8_t /* index */, const uint8_t* /* key */);
-    			bool has_raw_private_key(uint8_t /* index */) const;
+    			[[nodiscard]] bool has_raw_private_key(uint8_t /* index */) const;
 
-    			bool private_key_calculable(int /* index */) const;
+    			[[nodiscard]] bool private_key_calculable(int /* index */) const;
     			bool calculate_private_key(uint8_t* /* response */, uint8_t /* index */) const;
 		    private:
     			std::weak_ptr<License> _handle;
@@ -168,7 +169,7 @@ namespace license {
 			    }
 
 			    inline const uint8_t* body() const { return this->read_body; }
-			    inline const size_t body_length() const { return this->read_body_length; }
+			    inline size_t body_length() const { return this->read_body_length; }
 
 			    template <typename I>
 			    inline I interpret_as() const {
@@ -240,7 +241,7 @@ namespace license {
     						const std::chrono::system_clock::time_point &end,
     						size_t buffer_size, uint8_t*& buffer_ptr
                     ) {
-					    auto result = std::shared_ptr<HierarchyEntry>(new HierarchyEntry{T::_type, pub_key, begin, end});
+					    auto result = std::make_shared<HierarchyEntry>(HierarchyEntry{T::_type, pub_key, begin, end});
 					    if(!result || !result->allocate_read_body(buffer_size)) return nullptr;
 					    result->read_body_length = buffer_size;
 					    buffer_ptr = result->read_body;
@@ -344,7 +345,8 @@ namespace license {
 	    std::chrono::system_clock::time_point end;
 	    std::chrono::system_clock::time_point creation;
 
-	    bool deleted = false;
+	    bool deleted{false};
+	    uint32_t upgrade_id{0};
 
         inline bool isValid() { return (end.time_since_epoch().count() == 0 || std::chrono::system_clock::now() < this->end); }
     };
@@ -358,10 +360,13 @@ namespace license {
 			UNCONNECTED,
 			CONNECTING,
 			
-			HANDSCAKE,
+			HANDSCHAKE,
 			SERVER_VALIDATION,
 			LICENSE_INFO,
+
 			PROPERTY_ADJUSTMENT,
+			LICENSE_UPGRADE,
+
 			MANAGER_AUTHORIZATION,
 			MANAGER_CONNECTED,
 
@@ -371,8 +376,10 @@ namespace license {
 		enum PacketType : uint8_t {
 			PACKET_CLIENT_HANDSHAKE,
 			PACKET_SERVER_HANDSHAKE,
+
 			PACKET_CLIENT_SERVER_VALIDATION,
 			PACKET_SERVER_VALIDATION_RESPONSE,
+
 			PACKET_CLIENT_PROPERTY_ADJUSTMENT,
 			PACKET_SERVER_PROPERTY_ADJUSTMENT,
 
@@ -387,8 +394,16 @@ namespace license {
 			PACKET_CLIENT_DELETE_REQUEST,
 			PACKET_CLIENT_DELETE_RESPONSE,
 
+			PACKET_CLIENT_LICENSE_UPGRADE,
+			PACKET_SERVER_LICENSE_UPGRADE_RESPONSE,
+
 			PACKET_PING = 0xF0,
 			PACKET_DISCONNECT = 0xFF
+		};
+
+		struct packet_header {
+			PacketType packetId{0};
+			uint16_t length{0};
 		};
 
 		struct packet {

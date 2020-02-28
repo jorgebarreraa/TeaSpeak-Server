@@ -1,11 +1,15 @@
 #include <netinet/tcp.h>
+#include <fcntl.h>
 #include <log/LogUtils.h>
 #include <misc/memtracker.h>
 #include "crypt.h"
+
 #define DEFINE_HELPER
 #include "LicenseRequest.h"
 #include "License.h"
 #include <csignal>
+#include <ThreadPool/ThreadHelper.h>
+#include <unistd.h>
 
 using namespace std;
 using namespace std::chrono;
@@ -16,7 +20,7 @@ using namespace license;
 #define CERR(message) LICENSE_FERR(this, CouldNotConnectException, message)
 
 
-LicenceRequest::LicenceRequest(const std::shared_ptr<LicenseRequestData> & license, const sockaddr_in& remoteAddr) : data(license) {
+LicenceRequest::LicenceRequest(const std::shared_ptr<LicenseRequestData> & license, const sockaddr_in& remoteAddr) : data{license} {
 #ifdef DEBUG_LICENSE_CLIENT
     memtrack::allocated<LicenceRequest>(this);
 #endif
@@ -31,13 +35,7 @@ LicenceRequest::~LicenceRequest() {
 #endif
     this->abortRequest();
 
-    if(this->closeThread) {
-        this->closeThread->join();
-        delete this->closeThread;
-        this->closeThread = nullptr;
-    }
-
-
+    threads::save_join(this->closeThread);
 	delete this->currentFuture;
 	this->currentFuture = nullptr;
 }
@@ -179,7 +177,7 @@ void LicenceRequest::beginRequest() {
 }
 
 void LicenceRequest::handleConnected() {
-	this->state = protocol::HANDSCAKE;
+	this->state = protocol::HANDSCHAKE;
 
 	uint8_t handshakeBuffer[4];
 	handshakeBuffer[0] = 0xC0;
@@ -230,17 +228,16 @@ void LicenceRequest::disconnect(const std::string& message) {
 }
 
 void LicenceRequest::closeConnection() {
-	event *event_read, *event_write;
+	event *event_read{nullptr}, *event_write{nullptr};
     {
-        lock_guard lock(this->lock);
+        lock_guard slock(this->lock);
         if(this->state == protocol::UNCONNECTED) return;
 
         if(this->event_dispatch.get_id() == this_thread::get_id()) { //We could not close in the same thread as we read/write (we're joining it later)
             if(this->state == protocol::DISCONNECTING) return;
 
             this->state = protocol::DISCONNECTING;
-            this->closeThread = new threads::Thread(THREAD_SAVE_OPERATIONS, [&]() { this->closeConnection(); });
-
+            this->closeThread = std::thread(&LicenceRequest::closeConnection, this);
 #ifdef DEBUG_LICENSE_CLIENT
 	        if(this->verbose) {
 		        debugMessage(LOG_GENERAL,"Running close in a new thread");
@@ -251,11 +248,8 @@ void LicenceRequest::closeConnection() {
         }
         this->state = protocol::UNCONNECTED;
 
-	    event_read = this->event_read;
-	    event_write = this->event_write;
-
-	    this->event_write = nullptr;
-	    this->event_read = nullptr;
+        std::swap(this->event_read, event_read);
+        std::swap(this->event_write, event_write);
     }
 
     if(event_read) {
@@ -271,7 +265,7 @@ void LicenceRequest::closeConnection() {
     /* close before base shutdown (else epoll hangup) */
 	if(this->file_descriptor > 0) {
 		shutdown(this->file_descriptor, SHUT_RDWR);
-		close(this->file_descriptor);
+		::close(this->file_descriptor);
 	}
 	this->file_descriptor = 0;
 

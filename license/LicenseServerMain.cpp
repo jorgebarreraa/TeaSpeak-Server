@@ -34,7 +34,7 @@ using namespace license;
  */
 bool handle_command(string& line);
 
-shared_ptr<server::LicenseManager> license_manager;
+shared_ptr<server::database::DatabaseHandler> license_manager;
 shared_ptr<stats::StatisticManager> statistic_manager;
 shared_ptr<ts::ssl::SSLManager> ssl_manager;
 shared_ptr<license::web::WebStatistics> web_server;
@@ -102,14 +102,16 @@ int main(int argc, char** argv) {
 
 	evthread_use_pthreads();
     srand(system_clock::now().time_since_epoch().count());
-    terminal::install();
-    if(!terminal::active()){ cerr << "could not setup terminal!" << endl; return -1; }
+
+    //terminal::install();
+    //if(!terminal::active()){ cerr << "could not setup terminal!" << endl; return -1; }
 
     auto config = std::make_shared<logger::LoggerConfig>();
     config->vs_group_size = 0;
     config->logfileLevel = spdlog::level::trace;
     config->terminalLevel = spdlog::level::trace;
     config->logPath = "logs/log_${time}(%Y-%m-%d_%H:%M:%S).log";
+    config->sync = !terminal::active();
     logger::setup(config);
 
     string error;
@@ -138,7 +140,7 @@ int main(int argc, char** argv) {
     }, (void*) nullptr) << endl;
 #endif
 
-	license_manager = make_shared<server::LicenseManager>(database);
+	license_manager = make_shared<server::database::DatabaseHandler>(database);
     if(!license_manager->setup(error)) {
         logError(LOG_GENERAL, "Could not start license manager! (" +error + ")");
         return 0;
@@ -147,6 +149,7 @@ int main(int argc, char** argv) {
 
     statistic_manager = make_shared<stats::StatisticManager>(license_manager);
 
+#if false
     /*
 	{
 		auto _now = system_clock::now();
@@ -163,6 +166,9 @@ int main(int argc, char** argv) {
  	}
 	return 0;
 	*/
+#endif
+
+#if false
     /*
     {
     	ofstream _file_out("version_history.txt");
@@ -229,6 +235,7 @@ int main(int argc, char** argv) {
     }
 	return 0;
      */
+#endif
 
 	ssl_manager = make_shared<ts::ssl::SSLManager>();
 	{
@@ -268,17 +275,20 @@ int main(int argc, char** argv) {
 	}
 
 	while(db_connected && web_server->running() && license_server->isRunning()) {
+	    if(!terminal::instance()) {
+	        std::this_thread::sleep_for(std::chrono::seconds{10});
+            continue;
+	    }
 		auto line = terminal::instance()->readLine("§a> §f");
 		if(line.empty()){
 			usleep(500);
 			continue;
 		}
-		if(!handle_command(line)) {
-			terminal::instance()->writeMessage("§aStopping server...");
+		if(!handle_command(line))
 			break;
-		}
 	}
 
+    terminal::instance()->writeMessage("§aStopping server...");
 	web_server->stop();
     license_server->stop();
     if(database) database->disconnect();

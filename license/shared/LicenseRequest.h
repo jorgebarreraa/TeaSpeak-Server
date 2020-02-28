@@ -1,8 +1,7 @@
 #pragma once
 
+#include <thread>
 #include <protocol/buffers.h>
-#include <ThreadPool/Mutex.h>
-#include <ThreadPool/Thread.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <event.h>
@@ -96,7 +95,8 @@ namespace license {
 
             void sendPacket(const protocol::packet&);
 
-            std::function<void(const WebCertificate&)> callback_update_certificate{nullptr};
+            std::function<void(const WebCertificate& /* certificate */)> callback_update_certificate{nullptr};
+            std::function<void(const std::string& /* new key */)> callback_update_license{nullptr};
             bool verbose = true;
         private:
             std::shared_ptr<LicenseRequestData> data;
@@ -111,12 +111,12 @@ namespace license {
 
 		    std::string buffer{};
 
-            int file_descriptor = 0;
-            std::thread event_dispatch;
-            threads::Thread* closeThread = nullptr;
-            struct event_base* event_base = nullptr;
-            event* event_read = nullptr;
-            event* event_write = nullptr;
+            int file_descriptor{0};
+            std::thread event_dispatch{};
+            std::thread closeThread{};
+            struct event_base* event_base{nullptr};
+            struct event* event_read{nullptr};
+            struct event* event_write{nullptr};
 
             TAILQ_HEAD(, ts::buffer::RawBuffer) writeQueue;
 

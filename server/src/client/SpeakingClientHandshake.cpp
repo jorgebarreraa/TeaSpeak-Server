@@ -1,11 +1,11 @@
 #include "SpeakingClient.h"
-#include <misc/endianness.h>
-#include <src/VirtualServerManager.h>
 #include <netinet/tcp.h>
-#include <src/InstanceHandler.h>
 #include <misc/base64.h>
 #include <misc/digest.h>
 #include <misc/rnd.h>
+#include <log/LogUtils.h>
+#include "../VirtualServerManager.h"
+#include "../InstanceHandler.h"
 
 #if defined(TCP_CORK) && !defined(TCP_NOPUSH)
     #define TCP_NOPUSH TCP_CORK
