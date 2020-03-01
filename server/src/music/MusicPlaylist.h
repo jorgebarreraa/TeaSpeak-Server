@@ -21,24 +21,41 @@ namespace ts {
     namespace music {
         class Playlist;
 
+        enum struct LoadState {
+            REQUIRES_QUERY, /* requires general song query */
+            REQUIRES_PARSE, /* requires a parse of the given json string */
+
+            LOADED, /* metadata has been loaded */
+            LOAD_ERROR
+        };
+
         struct PlaylistEntryInfo {
-            typedef threads::Future<std::shared_ptr<::music::UrlInfo>> load_future_t;
-            SongId previous_song_id = 0;
+            /* static part available all the time */
+            SongId previous_song_id{0};
+            SongId song_id{0};
 
-            ClientDbId invoker = 0;
-            SongId id = 0;
+            ClientDbId invoker{0};
+            std::string original_url{};
+            std::string url_loader{};
 
-            std::string url;
-            std::string url_loader;
-            std::string metadata; /* only present when loaded */
-            bool loaded = false;
-
-            std::chrono::system_clock::time_point load_start;
-            std::unique_ptr<load_future_t> load_future;
-
+            /* dynamic part only available after the song has been loaded successfully */
             struct {
-                bool successfully_loaded;
-            } data;
+                std::mutex load_lock{};
+                LoadState load_state{false};
+
+                std::string json_string{};
+                std::condition_variable loaded_cv{};
+
+                std::shared_ptr<::music::UrlSongInfo> loaded_data{nullptr}; /* only set when successfully loaded */
+                std::string load_error{};
+
+                std::chrono::system_clock::time_point load_begin{};
+
+                [[nodiscard]] inline bool requires_load() const { return this->load_state == LoadState::REQUIRES_PARSE ||this->load_state == LoadState::REQUIRES_QUERY; }
+                [[nodiscard]] inline bool is_loading() const { return (this->load_begin.time_since_epoch().count() > 0) && (this->load_state == LoadState::REQUIRES_PARSE ||this->load_state == LoadState::REQUIRES_QUERY); }
+                [[nodiscard]] inline bool is_loaded() const { return this->load_state == LoadState::LOADED; }
+                [[nodiscard]] inline bool has_failed_to_load() const { return this->load_state == LoadState::LOAD_ERROR; }
+            } metadata;
         };
 
         class PlaylistEntry {
@@ -57,7 +74,7 @@ namespace ts {
                     assert(this->entry);
 
                     this->previous_song = song;
-                    this->entry->previous_song_id = song ? song->entry->id : 0;
+                    this->entry->previous_song_id = song ? song->entry->song_id : 0;
                     this->modified = true;
                 }
         };
@@ -73,7 +90,7 @@ namespace ts {
                     };
                 };
 
-                Playlist(const std::shared_ptr<MusicBotManager>& /* manager */, const std::shared_ptr<Properties>& /* properties */, std::shared_ptr<permission::v2::PermissionManager> /* permissions */);
+                Playlist(const std::shared_ptr<MusicBotManager>& /* manager */, std::shared_ptr<Properties>  /* properties */, std::shared_ptr<permission::v2::PermissionManager> /* permissions */);
                 virtual ~Playlist();
 
                 virtual void load_songs();

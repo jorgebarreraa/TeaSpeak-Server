@@ -2,6 +2,7 @@
 #include "src/VirtualServer.h"
 #include "src/client/music/MusicClient.h"
 #include "src/client/ConnectedClient.h"
+#include "MusicPlaylist.h"
 #include <log/LogUtils.h>
 
 using namespace ts;
@@ -39,7 +40,7 @@ void PlayablePlaylist::previous() {
 
     auto entry = this->playlist_previous_entry();
     if(entry) this->enqueue_load(entry);
-    this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = entry ? entry->id : 0;
+    this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = entry ? entry->song_id : 0;
     this->current_loading_entry = entry;
 }
 
@@ -48,7 +49,7 @@ void PlayablePlaylist::next() {
 
     auto entry = this->playlist_next_entry();
     if(entry) this->enqueue_load(entry);
-    this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = entry ? entry->id : 0;
+    this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = entry ? entry->song_id : 0;
     this->current_loading_entry = entry;
 }
 
@@ -58,20 +59,19 @@ std::shared_ptr<ts::music::PlayableSong> PlayablePlaylist::current_song(bool& aw
     unique_lock lock(this->currently_playing_lock);
     auto entry = this->current_loading_entry.lock();
 
-    auto id = entry ? entry->id : 0;
+    auto id = entry ? entry->song_id : 0;
     if(this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as<SongId>() != id) /* should not happen */
         this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = id;
 
-    if(!entry) return nullptr;
-    if(!entry->load_future) return nullptr; /* skip this entry */
+    if(!entry || entry->metadata.requires_load()) return nullptr;
 
-    if(entry->load_future->state() == threads::FutureState::WORKING) {
-        if(entry->load_start + seconds(30) < system_clock::now()) {
-            this->delete_song(entry->id); /* delete song because we cant load it */
+    if(entry->metadata.is_loading()) {
+        if(entry->metadata.load_begin + seconds(30) < system_clock::now()) {
+            this->delete_song(entry->song_id); /* delete song because we cant load it */
 
             return PlayableSong::create({
-                    entry->id,
-                    entry->url,
+                    entry->song_id,
+                    entry->original_url,
                     entry->invoker
             }, MusicClient::failedLoader("Song failed to load"));
         }
@@ -80,28 +80,29 @@ std::shared_ptr<ts::music::PlayableSong> PlayablePlaylist::current_song(bool& aw
         return nullptr;
     }
 
-    if(!entry->load_future->succeeded() || !entry->load_future->getValue(nullptr)) {
-        this->delete_song(entry->id); /* acquired playlist */
+    if(!entry->metadata.is_loaded()) {
+        assert(entry->metadata.has_failed_to_load());
+        this->delete_song(entry->song_id); /* acquired playlist */
 
         /* return promise */
         return PlayableSong::create({
-                entry->id,
-                entry->url,
+                entry->song_id,
+                entry->original_url,
                 entry->invoker
-        }, MusicClient::failedLoader(entry->load_future->errorMegssage()));
+        }, MusicClient::failedLoader(entry->metadata.load_error));
     }
 
-    auto result = entry->load_future->getValue(nullptr);
+    auto result = entry->metadata.loaded_data;
     assert(result); /* previous tested */
 
     if(result->type != ::music::UrlType::TYPE_VIDEO && result->type != ::music::UrlType::TYPE_STREAM) {
         /* we cant replay that kind of entry. Skipping it */
-        debugMessage(this->get_server_id(), "[PlayList] Tried to replay an invalid entry type (SongID: {}, Type: {})! Skipping song", entry->id, result->type);
+        debugMessage(this->get_server_id(), "[PlayList] Tried to replay an invalid entry type (SongID: {}, Type: {})! Skipping song", entry->song_id, result->type);
         return nullptr;
     }
 
     return PlayableSong::create({
-            entry->id,
+            entry->song_id,
             result->url,
             entry->invoker
     }, MusicClient::providerLoader(entry->url_loader));
@@ -154,7 +155,7 @@ std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::playlist_next_entry() {
     }
     playlist_lock.unlock();
     if(current_song && this->properties()[property::PLAYLIST_FLAG_DELETE_PLAYED].as<bool>()) {
-        this->delete_song(current_song->entry->id);
+        this->delete_song(current_song->entry->song_id);
     }
     return result;
 }
@@ -197,7 +198,7 @@ bool PlayablePlaylist::set_current_song(SongId song_id) {
         this->current_loading_entry = current_song->entry;
         if(current_song) {
             this->enqueue_load(current_song->entry);
-            auto id = current_song ? current_song->entry->id : 0;
+            auto id = current_song ? current_song->entry->song_id : 0;
             if(this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as<SongId>() != id)
                 this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = id;
         }

@@ -4,6 +4,8 @@
 #include "src/VirtualServer.h"
 #include "src/client/ConnectedClient.h"
 #include <log/LogUtils.h>
+
+#include <utility>
 #include "teaspeak/MusicPlayer.h"
 
 using namespace ts;
@@ -11,8 +13,8 @@ using namespace ts::music;
 using namespace std;
 using namespace std::chrono;
 
-Playlist::Playlist(const std::shared_ptr<ts::music::MusicBotManager> &manager, const std::shared_ptr<ts::Properties> &properties, std::shared_ptr<permission::v2::PermissionManager> permissions) :
-        PlaylistPermissions{std::move(permissions)}, _properties(properties), manager(manager) { }
+Playlist::Playlist(const std::shared_ptr<ts::music::MusicBotManager> &manager, std::shared_ptr<ts::Properties> properties, std::shared_ptr<permission::v2::PermissionManager> permissions) :
+        PlaylistPermissions{std::move(permissions)}, _properties{std::move(properties)}, manager{manager} { }
 
 Playlist::~Playlist() {
     this->destroy_tree();
@@ -59,7 +61,7 @@ std::shared_ptr<PlaylistEntry> Playlist::playlist_find(const std::unique_lock<st
     while(current) {
         assert(current->entry);
 
-        if(current->entry->id == id)
+        if(current->entry->song_id == id)
             return current;
 
         current = current->next_song;
@@ -145,19 +147,19 @@ bool Playlist::sql_add(const std::shared_ptr<ts::music::PlaylistEntryInfo> &entr
     auto sql_handle = this->get_sql();
     if(!sql_handle) return false;
 
-    entry->id = ++current_id;
+    entry->song_id = ++current_id;
 
     //`serverId` INT NOT NULL, `playlist_id` INT, `song_id` INT, `order_id` INT, `invoker_dbid` INT, `url` TEXT
     auto sql_result = sql::command(sql_handle, "INSERT INTO `playlist_songs` (`serverId`, `playlist_id`, `song_id`, `order_id`, `invoker_dbid`, `url`, `url_loader`, `loaded`, `metadata`) VALUES (:server_id, :playlist_id, :song_id, :order_id, :invoker_dbid, :url, :url_loader, :loaded, :metadata)",
             variable{":server_id", this->get_server_id()},
             variable{":playlist_id", this->playlist_id()},
-            variable{":song_id", entry->id},
+            variable{":song_id", entry->song_id},
             variable{":order_id", entry->previous_song_id},
             variable{":invoker_dbid", entry->invoker},
-            variable{":url", entry->url},
+            variable{":url", entry->original_url},
             variable{":url_loader", entry->url_loader},
-            variable{":loaded", entry->loaded},
-            variable{":metadata", entry->metadata}
+            variable{":loaded", entry->metadata.load_state == LoadState::REQUIRES_PARSE || entry->metadata.load_state == LoadState::LOADED},
+            variable{":metadata", entry->metadata.json_string}
     ).execute();
 
     LOG_SQL_CMD(sql_result);
@@ -171,13 +173,13 @@ bool Playlist::sql_apply_changes(const std::shared_ptr<ts::music::PlaylistEntryI
     sql::command(sql_handle, "UPDATE `playlist_songs` SET `order_id` = :order_id, `invoker_dbid` = :invoker_dbid, `url` = :url , `url_loader` = :url_loader, `loaded` = :loaded, `metadata` = :metadata WHERE `serverId` = :server_id AND `playlist_id` = :playlist_id AND `song_id` = :song_id",
          variable{":server_id", this->get_server_id()},
          variable{":playlist_id", this->playlist_id()},
-         variable{":song_id", entry->id},
+         variable{":song_id", entry->song_id},
          variable{":order_id", entry->previous_song_id},
          variable{":invoker_dbid", entry->invoker},
-         variable{":url", entry->url},
+         variable{":url", entry->original_url},
          variable{":url_loader", entry->url_loader},
-         variable{":loaded", entry->loaded},
-         variable{":metadata", entry->metadata}
+         variable{":loaded", entry->metadata.load_state == LoadState::REQUIRES_PARSE || entry->metadata.load_state == LoadState::LOADED},
+         variable{":metadata", entry->metadata.json_string}
     ).executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "failed future"});
 
     return true;
@@ -211,7 +213,7 @@ bool Playlist::sql_remove(const std::shared_ptr<ts::music::PlaylistEntryInfo> &e
     sql::command(sql_handle, "DELETE FROM `playlist_songs` WHERE `serverId` = :server_id AND `playlist_id` = :playlist_id AND `song_id` = :song_id",
                  variable{":server_id", this->get_server_id()},
                  variable{":playlist_id", this->playlist_id()},
-                 variable{":song_id", entry->id}
+                 variable{":song_id", entry->song_id}
     ).executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "failed future"});
 
     return true;
@@ -231,34 +233,34 @@ std::deque<std::shared_ptr<PlaylistEntryInfo>> Playlist::load_entries() {
         for(int index = 0; index < length; index++) {
             try {
                 if(columns[index] == "song_id")
-                    entry->id = (SongId) stoll(values[index]);
+                    entry->song_id = (SongId) stoll(values[index]);
                 else if(columns[index] == "order_id")
                     entry->previous_song_id = (SongId) stoll(values[index]);
                 else if(columns[index] == "invoker_dbid")
                     entry->invoker = (ClientDbId) stoll(values[index]);
                 else if(columns[index] == "url")
-                    entry->url = values[index];
+                    entry->original_url = values[index];
                 else if(columns[index] == "url_loader")
                     entry->url_loader = values[index];
                 else if(columns[index] == "loaded")
-                    entry->loaded = values[index].length() > 0 && stoll(values[index]) == 1;
+                    entry->metadata.load_state = (values[index].length() > 0 && stoll(values[index]) == 1) ? LoadState::REQUIRES_PARSE : LoadState::REQUIRES_QUERY;
                 else if(columns[index] == "metadata")
-                    entry->metadata = values[index];
+                    entry->metadata.json_string = values[index];
             } catch(const std::exception& ex) {
                 logError(this->get_server_id(), "[PlayList] Failed to parse song entry property in playlist {}. Key: {}, Value: {}, Error: {}", this->playlist_id(), columns[index], values[index], ex.what());
                 return;
             }
         }
 
-        if(entry->id > this->current_id)
-            this->current_id = entry->id;
+        if(entry->song_id > this->current_id)
+            this->current_id = entry->song_id;
         result.push_back(move(entry));
     });
     LOG_SQL_CMD(sql_result);
 
     map<PlaylistId, size_t> count;
     for(const auto& entry : result)
-        ++count[entry->id];
+        ++count[entry->song_id];
 
     for(const auto& entry : count) {
         if(entry.second <= 1) continue;
@@ -276,7 +278,7 @@ std::deque<std::shared_ptr<PlaylistEntryInfo>> Playlist::load_entries() {
 
         std::deque<std::shared_ptr<PlaylistEntryInfo>> _result;
         for(const auto& entry : result)
-            if(count[entry->id] <= 1) {
+            if(count[entry->song_id] <= 1) {
                 this->enqueue_load(entry);
                 _result.push_back(entry);
             }
@@ -294,14 +296,14 @@ bool Playlist::build_tree(deque<shared_ptr<PlaylistEntryInfo>> entries) {
     unique_lock list_lock(this->playlist_lock);
     auto find_entry = [&](SongId id) -> shared_ptr<PlaylistEntryInfo> {
         for(const auto& entry : entries)
-            if(entry->id == id)
+            if(entry->song_id == id)
                 return entry;
         return nullptr;
     };
 
     deque<shared_ptr<linked::entry>> l_entries;
     for(const auto& entry : entries)
-        l_entries.push_back(move(linked::create_entry(0, entry->id, entry->previous_song_id)));
+        l_entries.push_back(move(linked::create_entry(0, entry->song_id, entry->previous_song_id)));
 
     deque<string> errors;
     auto head = linked::build_chain(l_entries, errors);
@@ -372,7 +374,7 @@ std::shared_ptr<PlaylistEntryInfo> Playlist::find_song(ts::SongId id) {
     unique_lock list_lock(this->playlist_lock);
     auto head = this->playlist_head;
     while(head) {
-        if(head->entry->id == id)
+        if(head->entry->song_id == id)
             return head->entry;
 
         head = head->next_song;
@@ -391,7 +393,7 @@ std::shared_ptr<PlaylistEntryInfo> Playlist::add_song(ClientDbId client, const s
 
     entry->previous_song_id = order;
     entry->invoker = client;
-    entry->url = url;
+    entry->original_url = url;
     entry->url_loader = url_loader;
 
     if(!this->sql_add(entry)) return nullptr;
@@ -402,15 +404,15 @@ std::shared_ptr<PlaylistEntryInfo> Playlist::add_song(ClientDbId client, const s
     unique_lock list_lock(this->playlist_lock);
     if(order == 0) {
         auto end = playlist_end(list_lock);
-        entry->previous_song_id = end ? end->entry->id : 0;
+        entry->previous_song_id = end ? end->entry->song_id : 0;
         list_entry->modified = true;
     }
     auto order_entry = this->playlist_find(list_lock, entry->previous_song_id);
     this->playlist_insert(list_lock, list_entry, order_entry);
 
-    if(order_entry ? order_entry->entry->id : 0 != order || list_entry->modified) {
+    if(order_entry ? order_entry->entry->song_id : 0 != order || list_entry->modified) {
         list_entry->modified = false;
-        entry->previous_song_id = list_entry->previous_song ? list_entry->previous_song->entry->id : 0;
+        entry->previous_song_id = list_entry->previous_song ? list_entry->previous_song->entry->song_id : 0;
         list_lock.unlock();
 
         this->sql_apply_changes(entry);
@@ -455,15 +457,15 @@ bool Playlist::reorder_song(ts::SongId song_id, ts::SongId order_id) {
 
 void Playlist::enqueue_load(const std::shared_ptr<ts::music::PlaylistEntryInfo> &entry) {
     assert(entry);
-    if(entry->load_future) return; /* song has been already loaded or parsed */
+    std::lock_guard song_lock_lock{entry->metadata.load_lock};
+    if(!entry->metadata.requires_load())
+        return;
 
-    entry->load_start = system_clock::now();
-    entry->load_future = make_unique<PlaylistEntryInfo::load_future_t>();
-    weak_ptr weak_self = this->ref<Playlist>();
-    weak_ptr weak_entry = entry;
+    entry->metadata.load_begin = system_clock::now();
+    std::weak_ptr weak_self = this->ref<Playlist>();
+    std::weak_ptr weak_entry{entry};
 
-    logTrace(this->get_server_id(), "[PlayList] Enqueueing song {} for loading", entry->id);
-
+    logTrace(this->get_server_id(), "[PlayList] Enqueueing song {} for loading", entry->song_id);
     MusicBotManager::load_music.execute([weak_self, weak_entry] {
             shared_ptr<Playlist> self = weak_self.lock();
             auto entry = weak_entry.lock();
@@ -474,7 +476,6 @@ void Playlist::enqueue_load(const std::shared_ptr<ts::music::PlaylistEntryInfo> 
 }
 
 #define FORCE_LOAD \
-entry->loaded = false; \
 goto load_entry
 
 /*
@@ -491,28 +492,41 @@ goto load_entry
  */
 
 using UrlType = ::music::UrlType;
-using UrlSongInfo = ::music::UrlSongInfo;
 using UrlPlaylistInfo = ::music::UrlPlaylistInfo;
+using UrlSongInfo = ::music::UrlSongInfo;
+
+#define load_finished(state, error, result) \
+do { \
+    { \
+        std::lock_guard slock{entry->metadata.load_lock}; \
+        entry->metadata.load_state = state; \
+        entry->metadata.loaded_data = result; \
+        entry->metadata.load_error = error; \
+        entry->metadata.loaded_cv.notify_all(); \
+    } \
+    this->notify_song_loaded(entry);\
+} while(0)
 
 void Playlist::execute_async_load(const std::shared_ptr<ts::music::PlaylistEntryInfo> &entry) {
-    if(entry->loaded) { /* we need to parse the metadata */
+    //TODO: Song might get removed while being loaded. Need better handling specially with the notified etc.
+    if(entry->metadata.load_state == LoadState::REQUIRES_PARSE) { /* we need to parse the metadata */
         Json::Value data;
         Json::CharReaderBuilder rbuilder;
         std::string errs;
 
-        istringstream jsonStream(entry->metadata);
+        istringstream jsonStream(entry->metadata.json_string);
         bool parsingSuccessful = Json::parseFromStream(rbuilder, jsonStream, &data, &errs);
         if (!parsingSuccessful) {
-            logError(this->get_server_id(), "[PlayList] Failed to parse loaded metadata for song {}. Metadata data!", entry->id);
+            logError(this->get_server_id(), "[PlayList] Failed to parse loaded metadata for song {}. Metadata data!", entry->song_id);
             FORCE_LOAD;
         }
 
         if(!data["type"].isUInt()) {
-            logError(this->get_server_id(), "[PlayList] Failed to parse loaded metadata for song {}. Metadata has an invalid key 'type'. Query data again!", entry->id);
+            logError(this->get_server_id(), "[PlayList] Failed to parse loaded metadata for song {}. Metadata has an invalid key 'type'. Query data again!", entry->song_id);
             FORCE_LOAD;
         }
         if(!data["url"].isString()) {
-            logError(this->get_server_id(), "[PlayList] Failed to parse loaded metadata for song {}. Metadata has an invalid key 'url'. Query data again!", entry->id);
+            logError(this->get_server_id(), "[PlayList] Failed to parse loaded metadata for song {}. Metadata has an invalid key 'url'. Query data again!", entry->song_id);
             FORCE_LOAD;
         }
 
@@ -531,85 +545,77 @@ void Playlist::execute_async_load(const std::shared_ptr<ts::music::PlaylistEntry
             info->type = type;
             info->description = data["description"].asString();
 
-            entry->load_future->executionSucceed(info);
+            load_finished(LoadState::LOADED, "", info);
+            return;
         }
     }
 
     load_entry:
-    if(!entry->loaded) {
-        auto provider = ::music::manager::resolveProvider(entry->url_loader, entry->url);
-        if(!provider) {
-            entry->load_future->executionFailed("failed to load info provider");
-            this->notify_song_loaded(entry);
-            return;
-        }
+    auto provider = ::music::manager::resolveProvider(entry->url_loader, entry->original_url);
+    if(!provider) {
+        load_finished(LoadState::LOAD_ERROR, "failed to load info provider", nullptr);
+        return;
+    }
 
-        auto info_future = provider->query_info(entry->url, nullptr, &*this->get_server());
-        info_future.waitAndGet(system_clock::now() + seconds(30)); /* TODO load timeout configurable? */
+    auto info_future = provider->query_info(entry->original_url, nullptr, &*this->get_server());
+    info_future.waitAndGet(system_clock::now() + seconds(30)); /* TODO load timeout configurable? */
 
-        if(info_future.succeeded() && info_future.get()) {
-            auto result = *info_future.get();
+    if(info_future.succeeded() && info_future.get()) {
+        auto result = *info_future.get();
 
-            {
-                Json::Value root;
-                root["type"] = result->type;
-                root["url"] = result->url;
-                if(result->type == UrlType::TYPE_PLAYLIST) {
-                    auto casted = static_pointer_cast<UrlPlaylistInfo>(result);
-                } else if(result->type == UrlType::TYPE_STREAM || result->type == UrlType::TYPE_VIDEO) {
-                    auto casted = static_pointer_cast<UrlSongInfo>(result);
-                    root["length"] = chrono::ceil<chrono::milliseconds>(casted->length).count();
-                    root["title"] = casted->title;
-                    root["description"] = casted->description;
-                    if(casted->thumbnail) {
-                        if(auto thump = dynamic_pointer_cast<::music::ThumbnailUrl>(casted->thumbnail); thump)
-                            root["thumbnail"] = thump->url();
-                    }
-                    for(const auto& meta : casted->metadata)
-                        root["metadata"][meta.first] = meta.second;
-                }
-
-                entry->metadata = root.toStyledString();
-
-                Json::StreamWriterBuilder builder;
-                builder["indentation"] = ""; // If you want whitespace-less output
-                entry->metadata = Json::writeString(builder, root);
-            }
-
+        /* create the json string */
+        {
+            Json::Value root;
+            root["type"] = result->type;
+            root["url"] = result->url;
             if(result->type == UrlType::TYPE_PLAYLIST) {
-                auto playlist = static_pointer_cast<UrlPlaylistInfo>(result);
-                debugMessage(this->get_server_id(), "[PlayList] Song {} shows up as a playlist. Inserting entries {}", entry->id, playlist->entries.size());
-
-                SongId previous_id = entry->id;
-                size_t current_songs = this->list_songs().size();
-                auto max_songs = this->max_songs();
-
-                for(const auto& element : playlist->entries) {
-                    if(max_songs != -1 && max_songs < /* = (+1 because we delete the main playlist) */ current_songs) {
-                        logMessage(this->get_server_id(), "[PlayList][{}] Added playlist {} contains more songs than allowed by setting. Dropping the rest.", this->playlist_id(), element->url);
-                        break;
-                    }
-                    auto queued_element = this->add_song(entry->invoker, element->url, "", previous_id);
-                    if(!queued_element) continue; //TODO log insert fail?
-
-                    previous_id = queued_element->id;
+                auto casted = static_pointer_cast<UrlPlaylistInfo>(result);
+            } else if(result->type == UrlType::TYPE_STREAM || result->type == UrlType::TYPE_VIDEO) {
+                auto casted = static_pointer_cast<UrlSongInfo>(result);
+                root["length"] = chrono::ceil<chrono::milliseconds>(casted->length).count();
+                root["title"] = casted->title;
+                root["description"] = casted->description;
+                if(casted->thumbnail) {
+                    if(auto thump = dynamic_pointer_cast<::music::ThumbnailUrl>(casted->thumbnail); thump)
+                        root["thumbnail"] = thump->url();
                 }
-
-                this->delete_song(entry->id); /* delete playlist song entry because it has been resolved compleatly */
+                for(const auto& meta : casted->metadata)
+                    root["metadata"][meta.first] = meta.second;
             }
-            entry->load_future->executionSucceed(result);
-            entry->loaded = true;
 
-            /* we've already deleted this entry if this is a playlist entry */
-            if(result->type != UrlType::TYPE_PLAYLIST) {
-                this->sql_apply_changes(entry);
-                this->notify_song_loaded(entry);
+            Json::StreamWriterBuilder builder;
+            builder["indentation"] = ""; // If you want whitespace-less output
+            entry->metadata.json_string = Json::writeString(builder, root);
+        }
+
+        if(result->type == UrlType::TYPE_PLAYLIST) {
+            auto playlist = static_pointer_cast<UrlPlaylistInfo>(result);
+            debugMessage(this->get_server_id(), "[PlayList] Song {} shows up as a playlist. Inserting entries {}", entry->song_id, playlist->entries.size());
+
+            SongId previous_id = entry->song_id;
+            size_t current_songs = this->list_songs().size();
+            auto max_songs = this->max_songs();
+
+            for(const auto& element : playlist->entries) {
+                if(max_songs != -1 && max_songs < /* = (+1 because we delete the main playlist) */ current_songs) {
+                    logMessage(this->get_server_id(), "[PlayList][{}] Added playlist {} contains more songs than allowed by setting. Dropping the rest.", this->playlist_id(), element->url);
+                    break;
+                }
+                auto queued_element = this->add_song(entry->invoker, element->url, "", previous_id);
+                if(!queued_element) continue; //TODO log insert fail?
+
+                previous_id = queued_element->song_id;
             }
-        } else {
-            entry->load_future->executionFailed("failed to load info: " + info_future.errorMegssage());
-            this->notify_song_loaded(entry);
+
+            this->delete_song(entry->song_id); /* delete playlist song entry because it has been resolved completely */
             return;
         }
+
+        load_finished(LoadState::LOADED, "", static_pointer_cast<UrlSongInfo>(result));
+        this->sql_apply_changes(entry);
+    } else {
+        load_finished(LoadState::LOAD_ERROR, info_future.failed() ? "failed to query info: " + info_future.errorMegssage() : "info load timeout", nullptr);
+        return;
     }
 }
 
@@ -634,15 +640,16 @@ inline bool write_song(const std::shared_ptr<PlaylistEntryInfo> &entry, command_
         return true;
     }
 
-    builder.put_unchecked(index, "song_id", entry->id);
+    builder.put_unchecked(index, "song_id", entry->song_id);
     builder.put_unchecked(index, "song_previous_song_id", entry->previous_song_id);
 
-    builder.put_unchecked(index, "song_url", entry->url);
+    builder.put_unchecked(index, "song_url", entry->original_url);
     builder.put_unchecked(index, "song_url_loader", entry->url_loader);
-    builder.put_unchecked(index, "song_loaded", entry->loaded);
-
     builder.put_unchecked(index, "song_invoker", entry->invoker);
-    builder.put_unchecked(index, "song_metadata", entry->metadata);
+
+    std::lock_guard llock{entry->metadata.load_lock};
+    builder.put_unchecked(index, "song_loaded", entry->metadata.is_loaded());
+    builder.put_unchecked(index, "song_metadata", entry->metadata.json_string);
 
     return true;
 }
@@ -672,7 +679,7 @@ bool Playlist::notify_song_remove(const std::shared_ptr<PlaylistEntryInfo> &entr
     command_builder result{"notifyplaylistsongremove"};
 
     result.put_unchecked(0, "playlist_id", this->playlist_id());
-    result.put_unchecked(0, "song_id", entry->id);
+    result.put_unchecked(0, "song_id", entry->song_id);
 
     this->broadcast_notify(result);
     return true;
@@ -682,7 +689,7 @@ bool Playlist::notify_song_reorder(const std::shared_ptr<PlaylistEntryInfo> &ent
     command_builder result{"notifyplaylistsongreorder"};
 
     result.put_unchecked(0, "playlist_id", this->playlist_id());
-    result.put_unchecked(0, "song_id", entry->id);
+    result.put_unchecked(0, "song_id", entry->song_id);
     result.put_unchecked(0, "song_previous_song_id", entry->previous_song_id);
 
     this->broadcast_notify(result);
@@ -693,14 +700,16 @@ bool Playlist::notify_song_loaded(const std::shared_ptr<PlaylistEntryInfo> &entr
     command_builder result{"notifyplaylistsongloaded"};
 
     result.put_unchecked(0, "playlist_id", this->playlist_id());
-    result.put_unchecked(0, "song_id", entry->id);
+    result.put_unchecked(0, "song_id", entry->song_id);
 
-    if(entry->load_future && entry->load_future->failed()) {
+
+    std::lock_guard llock{entry->metadata.load_lock};
+    if(entry->metadata.has_failed_to_load()) {
         result.put_unchecked(0, "success", "0");
-        result.put_unchecked(0, "load_error_msg", entry->load_future->errorMegssage());
+        result.put_unchecked(0, "load_error_msg", entry->metadata.load_error);
     } else {
         result.put_unchecked(0, "success", "1");
-        result.put_unchecked(0, "song_metadata", entry->metadata);
+        result.put_unchecked(0, "song_metadata", entry->metadata.json_string);
     }
 
     this->broadcast_notify(result);

@@ -397,8 +397,8 @@ bool ConnectedClient::handle_text_command(
                         }
                     }
 
-                    string data = "\"" + song->url + "\" added by " + invoker;
-                    if(song->id == current_song)
+                    string data = "\"" + song->original_url + "\" added by " + invoker;
+                    if(song->song_id == current_song)
                         data = "[color=orange]" + data + "[/color]";
                     send_message(bot, " - " + data);
                 }
