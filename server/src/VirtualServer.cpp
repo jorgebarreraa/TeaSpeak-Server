@@ -15,6 +15,7 @@
 #include "./client/voice/VoiceClient.h"
 #include "./client/InternalClient.h"
 #include "./client/music/MusicClient.h"
+#include "./client/query/QueryClient.h"
 #include "music/MusicBotManager.h"
 #include "server/VoiceServer.h"
 #include "server/file/FileServer.h"
@@ -318,12 +319,12 @@ bool VirtualServer::start(std::string& error) {
 
     if(host.empty()){
         error = "invalid host (\"" + host + "\")";
-        this->stop("failed to start");
+        this->stop("failed to start", true);
         return false;
     }
     if(this->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>() <= 0){
         error = "invalid port";
-        this->stop("failed to start");
+        this->stop("failed to start", true);
         return false;
     }
 
@@ -360,7 +361,7 @@ bool VirtualServer::start(std::string& error) {
     }
     if(bindings.empty()) {
         error = "failed to resole any host!";
-        this->stop("failed to start");
+        this->stop("failed to start", false);
         return false;
     }
 
@@ -368,7 +369,7 @@ bool VirtualServer::start(std::string& error) {
     udpVoiceServer = make_shared<VoiceServer>(self.lock());
     if(!udpVoiceServer->start(bindings, error)) {
         error = "could not start voice server. Message: " + error;
-        this->stop("failed to start");
+        this->stop("failed to start", false);
         return false;
     }
 
@@ -405,7 +406,7 @@ bool VirtualServer::start(std::string& error) {
         logMessage(this->serverId, "[Web] Starting server on {}:{}", web_host_string, web_port);
         if(!webControlServer->start(bindings, error)) {
             error = "could not start web server. Message: " + error;
-            this->stop("failed to start");
+            this->stop("failed to start", false);
             return false;
         }
 #endif
@@ -466,7 +467,7 @@ void VirtualServer::preStop(const std::string& reason) {
     }
 }
 
-void VirtualServer::stop(const std::string& reason) {
+void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
     auto self_lock = this->self.lock();
     assert(self_lock);
     {
@@ -475,7 +476,7 @@ void VirtualServer::stop(const std::string& reason) {
         this->state = ServerState::SUSPENDING;
     }
 
-       this->preStop(reason);
+    this->preStop(reason);
 
     for(const auto& cl : this->getClients()) { //start disconnecting
         if(cl->getType() == CLIENT_TEAMSPEAK || cl->getType() == CLIENT_TEASPEAK || cl->getType() == CLIENT_WEB) {
@@ -484,9 +485,10 @@ void VirtualServer::stop(const std::string& reason) {
             threads::MutexLock lock(cl->command_lock);
             cl->currentChannel = nullptr;
 
-            continue; //We dont need to disconnect the query
-            cl->server = nullptr;
-            cl->loadDataForCurrentServer();
+            if(disconnect_query) {
+                auto qc = dynamic_pointer_cast<QueryClient>(cl);
+                qc->disconnect_from_virtual_server();
+            }
         } else if(cl->getType() == CLIENT_MUSIC) {
             cl->disconnect("");
             cl->currentChannel = nullptr;

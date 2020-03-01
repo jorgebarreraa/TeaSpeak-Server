@@ -562,3 +562,24 @@ bool QueryClient::notifyChannelUnsubscribed(const deque<shared_ptr<BasicChannel>
 bool QueryClient::ignoresFlood() {
     return this->whitelisted || ConnectedClient::ignoresFlood();
 }
+
+void QueryClient::disconnect_from_virtual_server() {
+    threads::MutexLock lock(this->command_lock);
+
+    auto server_locked = this->server;
+    if(server_locked) {
+        //unregister manager from old server
+        {
+            unique_lock tree_lock(this->server->channel_tree_lock);
+            if(this->currentChannel)
+                this->server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
+            this->server->unregisterClient(_this.lock(), "server switch", tree_lock);
+        }
+        server_locked->groups->disableCache(this->getClientDatabaseId());
+        this->channels->reset();
+        this->currentChannel = nullptr;
+        this->server = nullptr;
+        this->loadDataForCurrentServer();
+    }
+    serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
+}

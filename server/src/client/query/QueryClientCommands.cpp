@@ -316,21 +316,7 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
         }
     }
 
-    {
-        auto server_locked = this->server;
-        if(server_locked) {
-            //unregister manager from old server
-            {
-                unique_lock tree_lock(this->server->channel_tree_lock);
-                if(this->currentChannel)
-                    this->server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
-                this->server->unregisterClient(_this.lock(), "server switch", tree_lock);
-            }
-            server_locked->groups->disableCache(this->getClientDatabaseId());
-            this->channels->reset();
-        } else
-            serverInstance->getGroupManager()->disableCache(this->getClientDatabaseId());
-    }
+    this->disconnect_from_virtual_server();
     this->resetEventMask();
 
     //register at current server
@@ -713,7 +699,7 @@ command_result QueryClient::handleCommandServerStop(Command& cmd) {
     if(!permission::v2::permission_granted(1, server->calculate_permission(permission::b_virtualserver_stop, this->getClientDatabaseId(), ClientType::CLIENT_QUERY, 0)))
         ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_virtualserver_stop_any, 1);
 
-    server->stop("server stopped");
+    server->stop("server stopped", false);
     return command_result{error::ok};
 }
 

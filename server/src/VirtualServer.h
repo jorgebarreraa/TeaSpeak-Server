@@ -144,7 +144,7 @@ namespace ts {
                 bool start(std::string& error);
                 bool running();
                 void preStop(const std::string&);
-                void stop(const std::string& reason = ts::config::messages::serverStopped);
+                void stop(const std::string& reason, bool /* disconnect query */);
 
                 size_t onlineClients();
                 OnlineClientReport onlineStats();
