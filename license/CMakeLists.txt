@@ -77,7 +77,7 @@ target_link_libraries(TeaLicenseServer
         z
 )
 if (COMPILE_WEB_CLIENT)
-	target_link_libraries(TeaLicenseServer ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10 ffi)
+	target_link_libraries(TeaLicenseServer ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10)
 endif ()
 
 include_directories(${LIBRARY_PATH}/boringssl/include/)
@@ -101,7 +101,7 @@ target_link_libraries(TeaLicenseClient
 		tommath::static
 
 		${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
-		${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10 ffi
+		${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10
 		openssl::ssl::shared
 		openssl::crypto::shared
 		pthread
