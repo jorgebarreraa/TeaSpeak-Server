@@ -42,12 +42,12 @@ cd libs || { echo "failed to enter lib directory"; exit 1; }
 library_base=$(realpath ../../../../../libraries)
 
 # Setting up ssl
-library_path=$(realpath "${library_base}/boringssl/${build_path}/ssl/libssl.so")
-cp "$library_path" . || { echo "failed to copy libssl.so"; exit 1; }
+query_system_link "libssl.so.1.1"
+cp "${library_path}" . || { echo "failed to copy libssl.so.1.1"; exit 1; }
 
 # Setting up crypto
-library_path=$(realpath "${library_base}/boringssl/${build_path}/crypto/libcrypto.so")
-cp "$library_path" . || { echo "failed to copy libcrypto.so"; exit 1; }
+query_system_link "libcrypto.so.1.1"
+cp "${library_path}" . || { echo "failed to copy libcrypto.so.1.1"; exit 1; }
 
 # Setting up DataPipes
 library_path=$(realpath "${library_base}/DataPipes/${build_path}/lib/libDataPipes-RTC.so")
