@@ -275,7 +275,6 @@ target_link_libraries(TeaSpeakServer
         tomcrypt::static
         tommath::static
 
-        mysqlclient.a
         jsoncpp_lib
         ${ed25519_LIBRARIES_STATIC}
 )
