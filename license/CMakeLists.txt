@@ -68,6 +68,7 @@ target_link_libraries(TeaLicenseServer
         pthread
         dl
         z
+		rt
 )
 
 #The test license client
