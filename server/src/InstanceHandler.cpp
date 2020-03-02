@@ -4,7 +4,6 @@
 #define XREALLOC undefined_realloc
 
 #include <netdb.h>
-#include "../../license/shared/LicenseRequest.h"
 #include "src/weblist/WebListManager.h"
 #include <log/LogUtils.h>
 #include "InstanceHandler.h"
@@ -23,6 +22,7 @@
 #include <misc/rnd.h>
 #include <misc/strobf.h>
 #include <jemalloc/jemalloc.h>
+#include <protocol/buffers.h>
 
 #ifndef _POSIX_SOURCE
     #define _POSIX_SOURCE

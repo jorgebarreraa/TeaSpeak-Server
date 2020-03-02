@@ -8,7 +8,7 @@
 #endif
 #include <spdlog/common.h>
 #include "geo/GeoLocation.h"
-#include "../../license/shared/License.h"
+#include "../../license/shared/include/license/license.h"
 
 namespace YAML {
     class Node;

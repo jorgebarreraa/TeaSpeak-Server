@@ -1,8 +1,8 @@
 #include <iostream>
-#include <shared/License.h>
-#include <shared/LicenseRequest.h>
+#include <shared/include/license/license.h>
+#include <shared/include/license/LicenseRequest.h>
 #include <event2/thread.h>
-#include "shared/LicenseServerClient.h"
+#include "shared/include/license/client.h"
 
 #include <random>
 #include <ed25519/ed25519.h>

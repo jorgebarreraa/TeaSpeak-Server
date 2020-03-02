@@ -2,7 +2,7 @@
 
 #include "Configuration.h"
 #include "build.h"
-#include "../../license/shared/License.h"
+#include "../../license/shared/include/license/license.h"
 #include <yaml-cpp/yaml.h>
 #include <fstream>
 #include <deque>

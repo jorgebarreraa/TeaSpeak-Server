@@ -5,6 +5,7 @@
 #include <chrono>
 #include <mutex>
 #include <deque>
+#include <condition_variable>
 
 struct event_base;
 namespace ts {

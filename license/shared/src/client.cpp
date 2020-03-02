@@ -7,7 +7,7 @@
 #include <event.h>
 #include <ThreadPool/ThreadHelper.h>
 #include <misc/endianness.h>
-#include "LicenseServerClient.h"
+#include "shared/include/license/client.h"
 #include "crypt.h"
 
 using namespace license::client;

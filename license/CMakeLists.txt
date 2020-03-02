@@ -14,100 +14,65 @@ include_directories(../shared/src)
 add_definitions(-DLTM_DESC)
 
 set(LICENCE_SOURCE_FILES
-		shared/LicenseRequest.cpp
-		shared/LicenseRequestHandler.cpp
-		shared/License.cpp
-		shared/LicenseServerClient.cpp
-		../shared/src/log/LogUtils.cpp
+		shared/src/license.cpp
+		shared/src/client.cpp
 )
 
 #Protobuf
 find_package(Protobuf REQUIRED)
 include_directories(${Protobuf_INCLUDE_DIRS})
-include_directories(${CMAKE_CURRENT_BINARY_DIR})
-protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS packets/LicenseRequest.proto packets/LicenseManager.proto)
+protobuf_generate_cpp(PROTO_SRCS TeaLicenseHelper_PROTOCOL_HEADERS shared/packets/LicenseRequest.proto shared/packets/LicenseManager.proto)
 
-#The actual librarie
-add_library(TeaLicenseHelper STATIC ${LICENCE_SOURCE_FILES} ${PROTO_SRCS} ${PROTO_HDRS})
-target_link_libraries(TeaLicenseHelper PUBLIC TeaSpeak libevent::core libevent::pthreads)
+#The actual shared library
+add_library(TeaLicenseHelper STATIC ${LICENCE_SOURCE_FILES} ${PROTO_SRCS})
+target_link_libraries(TeaLicenseHelper PUBLIC
+		TeaSpeak
+		protobuf::libprotobuf
+		libevent::core libevent::pthreads
+		openssl::ssl::shared
+		openssl::crypto::shared
 
+		${StringVariable_LIBRARIES_STATIC}
+		${ed25519_LIBRARIES_STATIC}
+		stdc++fs
+)
+target_include_directories(TeaLicenseHelper PUBLIC shared/include/)
+target_include_directories(TeaLicenseHelper PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 
 #The license server
-add_executable(TeaLicenseServer ${LICENCE_SOURCE_FILES} ${PROTO_SRCS} ${PROTO_HDRS}
+add_executable(TeaLicenseServer ${LICENCE_SOURCE_FILES}
 		server/KeyIdCache.cpp
 		server/LicenseServer.cpp
 		server/LicenseServerHandler.cpp
         server/DatabaseHandler.cpp
-		LicenseServerMain.cpp
 		server/WebAPI.cpp
 		server/StatisticManager.cpp
 		server/UserManager.cpp
+		LicenseServerMain.cpp
 		MySQLLibSSLFix.c
 )
-target_compile_options(TeaLicenseServer PRIVATE "-Wl,--unresolved-symbols=ignore-in-object-files")
 
 target_link_libraries(TeaLicenseServer
+		TeaSpeak
+		TeaLicenseHelper    #Static
         threadpool::static    #Static
-        TeaSpeak            #Static
-        TeaLicenseHelper    #Static
         CXXTerminal::static  #Static
-        ${StringVariable_LIBRARIES_STATIC}
-        # stdc++fs
         libevent::core libevent::pthreads
-        yaml-cpp
-        ${LIBRARY_PATH_PROTOBUF}
-        ${ed25519_LIBRARIES_STATIC}
 
-        #We're forsed to use boringssl caused by the fact that boringssl is already within webrtc!
-
-        #Require a so
-        sqlite3
-        protobuf::libprotobuf
-
-        tomcrypt::static
-        tommath::static
-
-        mysqlclient.a
+        mysqlclient
         jsoncpp_lib
-        ${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
+		DataPipes::core::shared
         openssl::ssl::shared
         openssl::crypto::shared
+
         pthread
         dl
         z
 )
-if (COMPILE_WEB_CLIENT)
-	target_link_libraries(TeaLicenseServer ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10)
-endif ()
-
-include_directories(${LIBRARY_PATH}/boringssl/include/)
 
 #The test license client
-add_executable(TeaLicenseClient
-		LicenseClientMain.cpp
-		${LICENCE_SOURCE_FILES} ${PROTO_SRCS} ${PROTO_HDRS})
-target_link_libraries(TeaLicenseClient
-		TeaSpeak            #Static
-
-		protobuf::libprotobuf
-		stdc++fs
-		libevent::core libevent::pthreads
-		${ed25519_LIBRARIES_STATIC}
-		${StringVariable_LIBRARIES_STATIC}
-
-		CXXTerminal::static  #Static
-
-		tomcrypt::static
-		tommath::static
-
-		${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
-		${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10
-		openssl::ssl::shared
-		openssl::crypto::shared
-		pthread
-		dl
-		z
-)
+add_executable(TeaLicenseClient LicenseClientMain.cpp)
+target_link_libraries(TeaLicenseClient TeaLicenseHelper)
 
 #The license manager
 if(NOT DISABLE_QT)
@@ -162,17 +127,6 @@ add_executable(LicenseCLI
 		manager/ServerConnection.cpp
 		manager/ServerConnectionExecutor.cpp
 		manager/ServerConnectionHandler.cpp
-		shared/License.cpp
-		${PROTO_SRCS} ${PROTO_HDRS}
 )
 
-target_link_libraries(LicenseCLI
-		TeaSpeak
-		libevent::core libevent::pthreads
-		threadpool::static    #Static
-		tomcrypt::static
-		tommath::static
-		protobuf::libprotobuf
-		${ed25519_LIBRARIES_STATIC}
-		pthread
-)
+target_link_libraries(LicenseCLI TeaLicenseHelper)

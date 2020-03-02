@@ -50,8 +50,8 @@ library_path=$(realpath "${library_base}/boringssl/${build_path}/crypto/libcrypt
 cp "$library_path" . || { echo "failed to copy libcrypto.so"; exit 1; }
 
 # Setting up DataPipes
-library_path=$(realpath "${library_base}//DataPipes/${build_path}/lib/libDataPipes.so")
-cp "$library_path" . || { echo "failed to copy libDataPipes.so"; exit 1; }
+library_path=$(realpath "${library_base}/DataPipes/${build_path}/lib/libDataPipes-RTC.so")
+cp "$library_path" . || { echo "failed to copy libDataPipes-RTC.so"; exit 1; }
 _dp_path="$library_path"
 
 # Setting up Sqlite3

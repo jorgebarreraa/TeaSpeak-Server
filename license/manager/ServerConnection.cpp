@@ -3,8 +3,8 @@
 //
 
 #include <netinet/tcp.h>
-#include <shared/crypt.h>
-#include <shared/License.h>
+#include <shared/src/crypt.h>
+#include <shared/include/license/license.h>
 #include <memory>
 #include <misc/std_unique_ptr.h>
 #include <ThreadPool/ThreadHelper.h>

@@ -1,6 +1,6 @@
 #include <iostream>
-#include <shared/License.h>
-#include <shared/LicenseRequest.h>
+#include <shared/include/license/license.h>
+#include <shared/include/license/LicenseRequest.h>
 #include <QtWidgets/QApplication>
 #include <manager/ui/LicenseGenerator.h>
 #include <manager/ServerConnection.h>

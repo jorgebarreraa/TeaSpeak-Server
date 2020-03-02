@@ -263,10 +263,10 @@ target_link_libraries(TeaSpeakServer
         libevent::core libevent::pthreads
         opus::static
         yaml-cpp
-        ${LIBRARY_PATH_PROTOBUF}
 
         #Require a so
         sqlite3
+        DataPipes::rtc::shared
 
         breakpad::static
         protobuf::libprotobuf
@@ -278,7 +278,6 @@ target_link_libraries(TeaSpeakServer
         mysqlclient.a
         jsoncpp_lib
         ${ed25519_LIBRARIES_STATIC}
-        ${DataPipes_LIBRARIES_SHARED} # Also includes glib2.0
 )
 
 if (COMPILE_WEB_CLIENT)
@@ -309,15 +308,3 @@ if (NOT DISABLE_JEMALLOC)
     )
     add_definitions(-DHAVE_JEMALLOC)
 endif ()
-
-#Fix RPATH
-#patchelf --set-rpath ./libs/ TeaSpeakServer
-#patchelf --remove-rpath TeaSpeakServer
-
-#add_custom_command(
-#        TARGET TeaSpeakServer
-##       COMMAND bash -c "patchelf --set-rpath ./libs/ ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}TeaSpeakServer"
-#        COMMAND bash -c "patchelf --remove-rpath ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}TeaSpeakServer"
-#        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-#        COMMENT "Cleaning RPATH"
-#)

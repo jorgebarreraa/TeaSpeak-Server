@@ -1,7 +1,7 @@
 #pragma once
 
 #include <sql/SqlQuery.h>
-#include <shared/License.h>
+#include <shared/include/license/license.h>
 #include <LicenseRequest.pb.h>
 
 namespace license::server::database {

@@ -10,7 +10,7 @@
 #include <ed25519/ge.h>
 #include <ed25519/sc.h>
 #include "crypt.h"
-#include "License.h"
+#include "shared/include/license/license.h"
 
 using namespace std;
 using namespace std::chrono;

@@ -5,7 +5,7 @@
 #include <functional>
 #include <mutex>
 
-#include "./License.h"
+#include "license.h"
 
 namespace license::client {
     class LicenseServerClient {

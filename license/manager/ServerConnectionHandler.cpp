@@ -2,8 +2,8 @@
 #include <misc/endianness.h>
 #include <LicenseRequest.pb.h>
 #include <LicenseManager.pb.h>
-#include <shared/crypt.h>
-#include <shared/License.h>
+#include <shared/src/crypt.h>
+#include <shared/include/license/license.h>
 #include <misc/std_unique_ptr.h>
 #include "ServerConnection.h"
 

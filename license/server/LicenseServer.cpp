@@ -8,8 +8,8 @@
 #include <log/LogUtils.h>
 #include <misc/endianness.h>
 #include <LicenseRequest.pb.h>
-#include <shared/License.h>
-#include <shared/crypt.h>
+#include <shared/include/license/license.h>
+#include <shared/src/crypt.h>
 #include <ThreadPool/ThreadHelper.h>
 #include "LicenseServer.h"
 #include "UserManager.h"
@@ -363,10 +363,11 @@ void LicenseServer::handleMessage(shared_ptr<ConnectedClient>& client, const std
     memcpy(&packet.header, message.data(), sizeof(protocol::packet::header));
     packet.data = message.substr(sizeof(protocol::packet::header), packet.header.length);
 
-    if(!client->protocol.cryptKey.empty())
+    if(!client->protocol.cryptKey.empty()) {
         xorBuffer((char*) packet.data.data(), packet.data.length(), client->protocol.cryptKey.data(), client->protocol.cryptKey.length());
+    }
 
-	bool success = false;
+	bool success{false};
 	string error;
 	try {
 		if(packet.header.packetId == protocol::PACKET_CLIENT_HANDSHAKE) {

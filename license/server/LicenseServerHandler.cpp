@@ -3,9 +3,9 @@
 #include <misc/hex.h>
 #include <log/LogUtils.h>
 #include <LicenseManager.pb.h>
-#include <shared/License.h>
+#include <shared/include/license/license.h>
 #include "LicenseRequest.pb.h"
-#include "shared/License.h"
+#include "shared/include/license/license.h"
 #include "LicenseServer.h"
 #include "WebAPI.h"
 #include "StatisticManager.h"
