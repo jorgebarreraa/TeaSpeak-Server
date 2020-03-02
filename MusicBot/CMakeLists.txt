@@ -14,7 +14,7 @@ add_definitions(-DLTM_DESC)
 
 #The basic library
 add_library(TeaMusic SHARED src/MusicPlayer.cpp)
-target_link_libraries(TeaMusic PUBLIC TeaSpeak libevent::core libevent::pthreads)
+target_link_libraries(TeaMusic PUBLIC TeaSpeak libevent::core libevent::pthreads dl)
 
 #The test file
 add_executable(TeaMusicTest ${MUSIC_SOURCE_FILES} main.cpp)
