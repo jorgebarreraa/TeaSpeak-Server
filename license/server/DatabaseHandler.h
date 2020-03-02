@@ -70,7 +70,8 @@ namespace license::server::database {
             };
 
             struct GlobalUserStatistics : public UserStatistics {
-                uint64_t instance_online = 0;
+                uint64_t instance_online{0};
+                uint64_t instance_empty{0};
             };
 
             struct DatabaseUserStatistics : public UserStatistics {

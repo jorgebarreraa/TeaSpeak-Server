@@ -408,6 +408,7 @@ std::shared_ptr<DatabaseHandler::UserHistory> DatabaseHandler::list_statistics_u
 					continue; /* last server request is too old to be counted */
 
 				info->instance_online++;
+                info->instance_empty += second.web_clients_online == 0 && second.clients_online == 0;
 				info->queries_online += second.queries_online;
 				info->bots_online += second.bots_online;
 				info->web_clients_online += second.web_clients_online;
@@ -441,6 +442,7 @@ std::shared_ptr<DatabaseHandler::UserHistory> DatabaseHandler::list_statistics_u
 				continue; /* last server request is too old to be counted */
 
 			info->instance_online++;
+            info->instance_empty += second.web_clients_online == 0 && second.clients_online == 0;
 			info->queries_online += second.queries_online;
 			info->bots_online += second.bots_online;
 			info->web_clients_online += second.web_clients_online;
