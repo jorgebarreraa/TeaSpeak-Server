@@ -488,7 +488,7 @@ void LicenseService::schedule_next_request(bool request_success) {
     std::chrono::milliseconds next_request;
     if(fail_count == 0)
         next_request = std::chrono::hours{2};
-    if(fail_count <= 1)
+    else if(fail_count <= 1)
         next_request = std::chrono::minutes(1);
     else if(fail_count <= 5)
         next_request = std::chrono::minutes(5);
