@@ -39,7 +39,8 @@ set(CMAKE_VERBOSE_MAKEFILE ON)
 set(SERVER_SOURCE_FILES
         main.cpp
         tomcryptTest.cpp
-        MySQLLibSSLFix.c
+        # Only needed for boringssl
+        # MySQLLibSSLFix.c
 
         src/client/ConnectedClient.cpp
         src/client/voice/PrecomputedPuzzles.cpp
@@ -283,7 +284,7 @@ if (COMPILE_WEB_CLIENT)
     target_link_libraries(TeaSpeakServer ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10)
 endif ()
 
-include_directories(${LIBRARY_PATH}/boringssl/include/)
+# include_directories(${LIBRARY_PATH}/boringssl/include/)
 target_link_libraries(TeaSpeakServer
         openssl::ssl::shared
         openssl::crypto::shared
