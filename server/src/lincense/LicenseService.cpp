@@ -184,7 +184,13 @@ void LicenseService::handle_check_fail(const std::string &error) {
         std::lock_guard rlock{this->request_lock};
         this->abort_request(rlock, "request failed");
 
-        if(config::license->isPremium() && (this->timings.last_succeeded.time_since_epoch().count() == 0 || this->timings.failed_count < 6)) {
+        //1 + 5*4 + 5*10+20*30
+        //1 + 5*4 + 5*10+70*30
+        auto soft_license_check = config::license->isValid() && (
+                                            this->timings.last_succeeded.time_since_epoch().count() == 0 ? this->timings.failed_count < 32 : /* About 12hours */
+                                            this->timings.failed_count < 82 /* about 36 hours */
+        );
+        if(config::license->isPremium() && !soft_license_check) {
             logCritical(LOG_INSTANCE, strobf("Failed to validate license:").string());
             logCritical(LOG_INSTANCE, error);
             logCritical(LOG_INSTANCE, strobf("Stopping server!").string());
