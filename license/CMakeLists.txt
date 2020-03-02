@@ -29,8 +29,8 @@ target_link_libraries(TeaLicenseHelper PUBLIC
 		TeaSpeak
 		protobuf::libprotobuf
 		libevent::core libevent::pthreads
-		openssl::ssl::shared
-		openssl::crypto::shared
+		# openssl::ssl::shared
+		# openssl::crypto::shared
 
 		${StringVariable_LIBRARIES_STATIC}
 		${ed25519_LIBRARIES_STATIC}
@@ -49,7 +49,7 @@ add_executable(TeaLicenseServer ${LICENCE_SOURCE_FILES}
 		server/StatisticManager.cpp
 		server/UserManager.cpp
 		LicenseServerMain.cpp
-		MySQLLibSSLFix.c
+		# Only for boringssl: MySQLLibSSLFix.c
 )
 
 target_link_libraries(TeaLicenseServer
@@ -61,9 +61,9 @@ target_link_libraries(TeaLicenseServer
 
         mysqlclient
         jsoncpp_lib
-		DataPipes::core::shared
-        openssl::ssl::shared
-        openssl::crypto::shared
+		DataPipes::core::static
+        openssl::ssl::static
+        openssl::crypto::static
 
         pthread
         dl
