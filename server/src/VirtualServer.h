@@ -106,7 +106,7 @@ namespace ts {
             bool global_skip = false;
             bool global_skip_set = false;
 
-            std::shared_ptr<permission::v2::PermissionManager> client_permissions;
+            std::shared_ptr<permission::v2::PermissionRegister> client_permissions;
             std::vector<std::shared_ptr<GroupAssignment>> assignment_server_groups;
             bool assignment_server_groups_set = false;
 
@@ -290,7 +290,7 @@ namespace ts {
 
                 std::shared_ptr<VoiceServer> udpVoiceServer = nullptr;
                 WebControlServer* webControlServer = nullptr;
-                token::TokenManager* tokenManager = nullptr;
+                server::tokens::TokenManager* tokenManager = nullptr;
                 ComplainManager* complains = nullptr;
                 letter::LetterManager* letters = nullptr;
                 std::shared_ptr<music::MusicBotManager> musicManager;

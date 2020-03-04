@@ -1,7 +1,7 @@
 #pragma once
 
 #include <string>
-#include "PermissionManager.h"
+#include "PermissionRegister.h"
 #include "Definitions.h"
 
 namespace ts {

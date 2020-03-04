@@ -13,7 +13,7 @@ using namespace ts::music;
 using namespace std;
 using namespace std::chrono;
 
-Playlist::Playlist(const std::shared_ptr<ts::music::MusicBotManager> &manager, std::shared_ptr<ts::Properties> properties, std::shared_ptr<permission::v2::PermissionManager> permissions) :
+Playlist::Playlist(const std::shared_ptr<ts::music::MusicBotManager> &manager, std::shared_ptr<ts::Properties> properties, std::shared_ptr<permission::v2::PermissionRegister> permissions) :
         PlaylistPermissions{std::move(permissions)}, _properties{std::move(properties)}, manager{manager} { }
 
 Playlist::~Playlist() {

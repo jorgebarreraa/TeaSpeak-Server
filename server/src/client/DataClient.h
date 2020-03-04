@@ -102,7 +102,7 @@ namespace ts {
                 sql::SqlManager* sql;
                 std::shared_ptr<VirtualServer> server;
 
-                std::shared_ptr<permission::v2::PermissionManager> clientPermissions = nullptr;
+                std::shared_ptr<permission::v2::PermissionRegister> clientPermissions = nullptr;
                 std::shared_ptr<Properties> _properties;
 
                 std::shared_ptr<BasicChannel> currentChannel = nullptr;

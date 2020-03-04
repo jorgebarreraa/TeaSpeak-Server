@@ -4,7 +4,7 @@
 #include <chrono>
 #include <BasicChannel.h>
 #include <ThreadPool/Mutex.h>
-#include "PermissionManager.h"
+#include "PermissionRegister.h"
 #include "Properties.h"
 #include "channel/ServerChannel.h"
 #include "Definitions.h"
@@ -82,7 +82,7 @@ namespace ts {
             Group(GroupManager* handle, GroupTarget target, GroupType type, GroupId groupId);
             ~Group();
 
-            std::shared_ptr<permission::v2::PermissionManager> permissions(){ return this->_permissions; }
+            std::shared_ptr<permission::v2::PermissionRegister> permissions(){ return this->_permissions; }
             Properties& properties(){ return *this->_properties; }
 
             GroupNameMode nameMode(){ return (GroupNameMode) (uint8_t) properties()[property::GROUP_NAMEMODE]; }
@@ -133,10 +133,10 @@ namespace ts {
                 return data.has_value ? data.value : 0;
             }
         private:
-            void setPermissionManager(const std::shared_ptr<permission::v2::PermissionManager>& manager);
+            void setPermissionManager(const std::shared_ptr<permission::v2::PermissionRegister>& manager);
 
             GroupManager* handle;
-            std::shared_ptr<permission::v2::PermissionManager> _permissions;
+            std::shared_ptr<permission::v2::PermissionRegister> _permissions;
             Properties* _properties;
             GroupTarget _target;
             GroupType _type;

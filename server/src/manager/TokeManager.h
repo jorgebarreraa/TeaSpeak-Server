@@ -11,7 +11,7 @@ namespace ts {
         class VirtualServer;
     }
 
-    namespace token {
+    namespace server::tokens {
         enum TokenType : uint8_t {
             TOKEN_SERVER,
             TOKEN_CHANNEL
@@ -44,4 +44,4 @@ namespace ts {
         };
     }
 }
-DEFINE_VARIABLE_TRANSFORM(ts::token::TokenType, VARTYPE_INT, std::to_string((uint8_t) in), static_cast<ts::token::TokenType>(in.as<uint8_t>()));
+DEFINE_VARIABLE_TRANSFORM(ts::server::tokens::TokenType, VARTYPE_INT, std::to_string((uint8_t) in), static_cast<ts::server::tokens::TokenType>(in.as<uint8_t>()));

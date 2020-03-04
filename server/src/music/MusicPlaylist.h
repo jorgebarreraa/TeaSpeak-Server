@@ -90,7 +90,7 @@ namespace ts {
                     };
                 };
 
-                Playlist(const std::shared_ptr<MusicBotManager>& /* manager */, std::shared_ptr<Properties>  /* properties */, std::shared_ptr<permission::v2::PermissionManager> /* permissions */);
+                Playlist(const std::shared_ptr<MusicBotManager>& /* manager */, std::shared_ptr<Properties>  /* properties */, std::shared_ptr<permission::v2::PermissionRegister> /* permissions */);
                 virtual ~Playlist();
 
                 virtual void load_songs();

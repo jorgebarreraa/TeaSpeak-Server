@@ -6,7 +6,7 @@
 #include <functional> /* required from permission manager */
 #include "log/LogUtils.h"
 #include "Definitions.h"
-#include "PermissionManager.h"
+#include "PermissionRegister.h"
 
 using namespace std;
 using namespace ts;

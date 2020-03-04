@@ -707,7 +707,7 @@ struct PermissionCommandTuple {
     ChannelId channel;
 };
 
-inline bool writePermissions(const shared_ptr<permission::v2::PermissionManager>& manager, Command& cmd, int& index, int version, permission::teamspeak::GroupType type, std::string& error) {
+inline bool writePermissions(const shared_ptr<permission::v2::PermissionRegister>& manager, Command& cmd, int& index, int version, permission::teamspeak::GroupType type, std::string& error) {
     for(const auto& permission_container : manager->permissions()) {
         auto permission = get<1>(permission_container);
         SnapshotPermissionEntry{

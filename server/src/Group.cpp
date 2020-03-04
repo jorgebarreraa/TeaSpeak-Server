@@ -21,7 +21,7 @@ Group::Group(GroupManager* handle, GroupTarget target, GroupType type, GroupId g
 
     this->_properties = new Properties();
     this->_properties->register_property_type<property::GroupProperties>();
-    this->setPermissionManager(make_shared<permission::v2::PermissionManager>());
+    this->setPermissionManager(make_shared<permission::v2::PermissionRegister>());
 
     this->properties()[property::GROUP_ID] = groupId;
     this->properties()[property::GROUP_TYPE] = type;
@@ -59,7 +59,7 @@ Group::Group(GroupManager* handle, GroupTarget target, GroupType type, GroupId g
     });
 }
 
-void Group::setPermissionManager(const std::shared_ptr<permission::v2::PermissionManager> &manager) {
+void Group::setPermissionManager(const std::shared_ptr<permission::v2::PermissionRegister> &manager) {
     this->_permissions = manager;
     this->apply_properties_from_permissions();
 }

@@ -259,14 +259,16 @@ void VirtualServer::notify_client_ban(const shared_ptr<ConnectedClient> &target,
     lock_guard command_lock(target->command_lock);
     unique_lock server_channel_lock(this->channel_tree_lock); /* we're "moving" a client! */
 
+    ChannelId old_channel_id{0};
     if(target->currentChannel) {
+        old_channel_id = target->currentChannel->channelId();
         for(const auto& client : this->getClients()) {
             if(!client || client == target)
                 continue;
 
             unique_lock client_channel_lock(client->channel_lock);
             if(client->isClientVisible(target, false))
-                client->notifyClientLeftViewBanned(target, reason, invoker, time, false);
+                client->notifyClientLeftViewBanned(target, old_channel_id, invoker, time, false, reason);
         }
 
         auto s_channel = dynamic_pointer_cast<ServerChannel>(target->currentChannel);
@@ -275,7 +277,7 @@ void VirtualServer::notify_client_ban(const shared_ptr<ConnectedClient> &target,
 
     /* now disconnect the target itself */
     unique_lock client_channel_lock(target->channel_lock);
-    target->notifyClientLeftViewBanned(target, reason, invoker, time, false);
+    target->notifyClientLeftViewBanned(target, old_channel_id, invoker, time, false, reason);
     target->currentChannel = nullptr;
 }
 
@@ -294,14 +296,16 @@ void VirtualServer::notify_client_kick(
         lock_guard command_lock(target->command_lock);
         unique_lock server_channel_lock(this->channel_tree_lock); /* we're "moving" a client! */
 
+        ChannelId old_channel_id{0};
         if(target->currentChannel) {
+            old_channel_id = target->currentChannel->channelId();
             for(const auto& client : this->getClients()) {
                 if(!client || client == target)
                     continue;
 
                 unique_lock client_channel_lock(client->channel_lock);
                 if(client->isClientVisible(target, false))
-                    client->notifyClientLeftViewKicked(target, nullptr, reason, invoker, false);
+                    client->notifyClientLeftViewKicked(target, old_channel_id, reason, invoker, false, nullptr);
             }
 
             auto s_channel = dynamic_pointer_cast<ServerChannel>(target->currentChannel);
@@ -310,7 +314,7 @@ void VirtualServer::notify_client_kick(
 
         /* now disconnect the target itself */
         unique_lock client_channel_lock(target->channel_lock);
-        target->notifyClientLeftViewKicked(target, nullptr, reason, invoker, false);
+        target->notifyClientLeftViewKicked(target, old_channel_id, reason, invoker, false, nullptr);
         target->currentChannel = nullptr;
     }
 }

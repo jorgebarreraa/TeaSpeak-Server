@@ -629,7 +629,7 @@ bool WebClient::disconnect(const std::string &reason) {
         unique_lock server_channel_lock(this->server->channel_tree_lock);
         {
             unique_lock own_lock(this->channel_lock);
-            this->notifyClientLeftViewKicked(this->ref(), nullptr, reason, this->server->serverRoot, false);
+            this->notifyClientLeftViewKicked(this->ref(), this->currentChannel ? this->currentChannel->channelId() : 0, reason, this->server->serverRoot, false, nullptr);
         }
         this->server->client_move(this->ref(), nullptr, this->server->serverRoot, reason, ViewReasonId::VREASON_SERVER_KICK, false, server_channel_lock);
         this->server->unregisterClient(_this.lock(), "disconnected", server_channel_lock);

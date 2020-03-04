@@ -21,7 +21,7 @@ using namespace std;
 using namespace std::chrono;
 using namespace ts;
 using namespace ts::server;
-using namespace ts::token;
+using namespace ts::server::tokens;
 
 extern ts::server::InstanceHandler* serverInstance;
 
@@ -451,11 +451,10 @@ bool ConnectedClient::notifyClientLeftView(
     return true;
 }
 
-bool ConnectedClient::notifyClientLeftViewKicked(const std::shared_ptr<ConnectedClient> &client,
-                                                 const std::shared_ptr<BasicChannel> &target_channel,
-                                                 const std::string& message,
-                                                 std::shared_ptr<ConnectedClient> invoker,
-                                                 bool lock_channel_tree) {
+bool ConnectedClient::notifyClientLeftViewKicked(const std::shared_ptr<ConnectedClient> &client, ChannelId channel_from,
+                                                 const std::string &message, std::shared_ptr<ConnectedClient> invoker,
+                                                 bool lock_channel_tree,
+                                                 const std::shared_ptr<BasicChannel> &target_channel) {
     assert(!lock_channel_tree); /* not supported yet! */
     assert(client && client->getClientId() != 0);
     assert(client->currentChannel || &*client == this);
@@ -479,7 +478,7 @@ bool ConnectedClient::notifyClientLeftViewKicked(const std::shared_ptr<Connected
     Command cmd("notifyclientleftview");
 
     cmd["clid"] = client->getClientId();
-    cmd["cfid"] = client->currentChannel ? client->currentChannel->channelId() : 0;
+    cmd["cfid"] = channel_from;
     cmd["ctid"] = target_channel ? target_channel->channelId() : 0;
     cmd["reasonid"] = (uint8_t) (target_channel ? ViewReasonId::VREASON_CHANNEL_KICK : ViewReasonId::VREASON_SERVER_KICK);
     cmd["reasonmsg"] = message;
@@ -494,12 +493,10 @@ bool ConnectedClient::notifyClientLeftViewKicked(const std::shared_ptr<Connected
     return true;
 }
 
-bool ConnectedClient::notifyClientLeftViewBanned(
-        const shared_ptr<ConnectedClient> &client,
-        const std::string& message,
-        std::shared_ptr<ConnectedClient> invoker,
-        size_t length,
-        bool lock_channel_tree) {
+bool ConnectedClient::notifyClientLeftViewBanned(const std::shared_ptr<ConnectedClient> &client, ChannelId channel_from,
+                                                 std::shared_ptr<ConnectedClient> invoker, size_t length,
+                                                 bool lock_channel_tree,
+                                                 const std::string &message) {
 
     assert(!lock_channel_tree); /* not supported yet! */
     assert(client && client->getClientId() != 0);
@@ -508,7 +505,7 @@ bool ConnectedClient::notifyClientLeftViewBanned(
     Command cmd("notifyclientleftview");
 
     cmd["clid"] = client->getClientId();
-    cmd["cfid"] = client->currentChannel ? client->currentChannel->channelId() : 0;
+    cmd["cfid"] = channel_from;
     cmd["ctid"] = 0;
     cmd["reasonid"] = ViewReasonId::VREASON_BAN;
     cmd["reasonmsg"] = message;

@@ -9,6 +9,7 @@ using namespace std;
 using namespace std::chrono;
 using namespace ts;
 using namespace ts::server;
+using namespace ts::server::bans;
 
 BanManager::BanManager(sql::SqlManager* handle) : sql(handle) {}
 

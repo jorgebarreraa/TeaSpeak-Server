@@ -7,7 +7,7 @@
 #include "../InternalClient.h"
 #include "../../server/file/FileServer.h"
 #include "../voice/VoiceClient.h"
-#include "PermissionManager.h"
+#include "PermissionRegister.h"
 #include "../../InstanceHandler.h"
 #include "../../server/QueryServer.h"
 #include "../file/FileClient.h"
@@ -32,7 +32,7 @@ using namespace std::chrono;
 using namespace std;
 using namespace ts;
 using namespace ts::server;
-using namespace ts::token;
+using namespace ts::server::tokens;
 
 #define QUERY_PASSWORD_LENGTH 12
 

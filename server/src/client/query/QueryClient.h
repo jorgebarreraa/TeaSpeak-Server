@@ -139,9 +139,15 @@ namespace ts::server {
 
             bool notifyClientLeftView(const std::deque<std::shared_ptr<ConnectedClient>> &deque, const std::string &string, bool b, const ViewReasonServerLeftT &t) override;
 
-            bool notifyClientLeftViewKicked(const std::shared_ptr<ConnectedClient> &client, const std::shared_ptr<BasicChannel> &target_channel, const std::string &message, std::shared_ptr<ConnectedClient> invoker, bool lock_channel_tree) override;
+            bool notifyClientLeftViewKicked(const std::shared_ptr<ConnectedClient> &client, ChannelId channel_from,
+                                            const std::string &message, std::shared_ptr<ConnectedClient> invoker,
+                                            bool lock_channel_tree,
+                                            const std::shared_ptr<BasicChannel> &target_channel) override;
 
-            bool notifyClientLeftViewBanned(const std::shared_ptr<ConnectedClient> &client, const std::string &message, std::shared_ptr<ConnectedClient> invoker, size_t length, bool lock_channel_tree) override;
+            bool notifyClientLeftViewBanned(const std::shared_ptr<ConnectedClient> &client, ChannelId channel_from,
+                                            std::shared_ptr<ConnectedClient> invoker, size_t length,
+                                            bool lock_channel_tree,
+                                            const std::string &message) override;
 
         private:
             command_result handleCommandExit(Command&);

@@ -96,6 +96,8 @@ namespace ts {
                 virtual void setClientId(uint16_t clId) { properties()[property::CLIENT_ID] = clId; }
 
                 inline std::shared_ptr<BasicChannel> getChannel(){ return this->currentChannel; }
+                /* ATTENTION: Do this only with command_lock locked, and client_channel_tree lock lock in exclusive mode */
+                inline void setChannel(const std::shared_ptr<BasicChannel>& channel){ this->currentChannel = channel; }
                 inline ChannelId getChannelId(){ auto channel = this->currentChannel; return channel ? channel->channelId() : 0; }
                 inline std::shared_ptr<VirtualServer> getServer(){ return this->server; }
                 inline ServerId  getServerId(){ return this->server ? this->server->getServerId() : (ServerId) 0; }
@@ -122,7 +124,7 @@ namespace ts {
                 virtual bool notifyClientNeededPermissions();
                 virtual bool notifyServerGroupList();
                 virtual bool notifyGroupPermList(const std::shared_ptr<Group>&, bool);
-                virtual bool notifyClientPermList(ClientDbId, const std::shared_ptr<permission::v2::PermissionManager>&, bool);
+                virtual bool notifyClientPermList(ClientDbId, const std::shared_ptr<permission::v2::PermissionRegister>&, bool);
                 virtual bool notifyChannelGroupList();
                 virtual bool notifyConnectionInfo(const std::shared_ptr<ConnectedClient> &target, const std::shared_ptr<ConnectionInfoData> &info);
                 virtual bool notifyChannelSubscribed(const std::deque<std::shared_ptr<BasicChannel>> &);
@@ -210,20 +212,13 @@ namespace ts {
                         const ViewReasonServerLeftT& /* mode */
                 );
 
-                virtual bool notifyClientLeftViewKicked(
-                        const std::shared_ptr<ConnectedClient> &client,
-                        const std::shared_ptr<BasicChannel> &target_channel,
-                        const std::string& message,
-                        std::shared_ptr<ConnectedClient> invoker,
-                        bool lock_channel_tree
-                );
-                virtual bool notifyClientLeftViewBanned(
-                        const std::shared_ptr<ConnectedClient> &client,
-                        const std::string& message,
-                        std::shared_ptr<ConnectedClient> invoker,
-                        size_t length,
-                        bool lock_channel_tree
-                );
+                virtual bool notifyClientLeftViewKicked(const std::shared_ptr<ConnectedClient> &client, ChannelId channel_from,
+                                           const std::string &message, std::shared_ptr<ConnectedClient> invoker,
+                                           bool lock_channel_tree, const std::shared_ptr<BasicChannel> &target_channel);
+                virtual bool notifyClientLeftViewBanned(const std::shared_ptr<ConnectedClient> &client, ChannelId channel_from,
+                                           std::shared_ptr<ConnectedClient> invoker, size_t length,
+                                           bool lock_channel_tree,
+                                           const std::string &message);
 
                 virtual bool notifyMusicPlayerSongChange(const std::shared_ptr<MusicClient>& bot, const std::shared_ptr<music::SongInfo>& newEntry);
                 virtual bool notifyMusicQueueAdd(const std::shared_ptr<MusicClient>& bot, const std::shared_ptr<ts::music::SongInfo>& entry, int index, const std::shared_ptr<ConnectedClient>& invoker);
@@ -299,6 +294,9 @@ namespace ts {
                 inline bool playlist_subscribed(const std::shared_ptr<ts::music::Playlist>& playlist) const {
                     return this->_subscribed_playlist.lock() == playlist;
                 }
+
+                [[nodiscard]] inline auto lock_command_handling() { return std::lock_guard{this->command_lock}; }
+                void increase_join_state() { this->join_state_id++; }
             protected:
                 std::weak_ptr<ConnectedClient> _this;
                 sockaddr_storage remote_address;
@@ -310,9 +308,6 @@ namespace ts {
                 bool allowedToTalk = false;
 
                 std::shared_mutex finalDisconnectLock; /* locked before state lock! */
-
-                std::vector<GroupId> cached_server_groups{}; /* variable locked with channel_lock */
-                GroupId cached_channel_group = 0; /* variable locked with channel_lock */
 
                 std::deque<std::weak_ptr<ConnectedClient>> visibleClients{}; /* variable locked with channel_lock */
                 std::deque<std::weak_ptr<ConnectedClient>> mutedClients{}; /* variable locked with channel_lock */

@@ -7,7 +7,7 @@
 #include <log/LogUtils.h>
 #include <Properties.h>
 #include <sql/mysql/MySQL.h>
-#include <PermissionManager.h>
+#include <PermissionRegister.h>
 #include "SqlDataManager.h"
 
 using namespace std;
@@ -412,6 +412,7 @@ ROLLBACK;
                 CREATE_INDEX2R("conversation_blocks", "server_id", "conversation_id");
                 db_version(11);
             default:
+                //CREATE TABLE `assigned_channel_groups` (`server_id` INT NOT NULL, `cldbid` INT NOT NULL, `channel_id` INT NOT NULL, `group_id` INT, `until` BIGINT DEFAULT -1, PRIMARY KEY `server_id`, `cldbid`, `channel_id`)
                 break;
         }
 

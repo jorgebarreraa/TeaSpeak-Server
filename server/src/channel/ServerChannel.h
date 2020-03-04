@@ -1,11 +1,11 @@
 #pragma once
 
+#include <lock/rw_mutex.h>
 #include <stdint.h>
 #include <cstdlib>
 #include "Properties.h"
-#include "PermissionManager.h"
+#include "PermissionRegister.h"
 #include "BasicChannel.h"
-#include "../Group.h"
 #include <memory>
 #include <sql/SqlQuery.h>
 
@@ -45,7 +45,7 @@ namespace ts {
 
             void deleteSemiPermanentChannels();
 
-            std::shared_ptr<LinkedTreeEntry> tree_head() { return this->head; }
+            [[nodiscard]] std::shared_ptr<LinkedTreeEntry> tree_head() { return this->head; }
         protected:
             virtual ChannelId generateChannelId() override;
 

@@ -12,7 +12,7 @@
 #include "../server/file/FileServer.h"
 #include "../server/VoiceServer.h"
 #include "voice/VoiceClient.h"
-#include "PermissionManager.h"
+#include "PermissionRegister.h"
 #include "../InstanceHandler.h"
 #include "../server/QueryServer.h"
 #include "file/FileClient.h"

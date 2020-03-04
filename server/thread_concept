@@ -15,3 +15,12 @@ Web client:
 
     Executor thread:
         -
+
+
+
+Definition Services:
+Services only provide information or are helper for certain action.
+They do not save any states or variables.
+
+Definition Manager:
+Unlike services managers are controlling data in memory and/or within the database.
