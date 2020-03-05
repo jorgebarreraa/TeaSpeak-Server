@@ -29,7 +29,9 @@ namespace ts {
 
     enum GroupTarget {
         GROUPTARGET_SERVER,
-        GROUPTARGET_CHANNEL
+        GROUPTARGET_CHANNEL,
+
+        GROUPTARGET_UNKNOWN
     };
 
     enum GroupNameMode {

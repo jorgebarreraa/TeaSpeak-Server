@@ -19,6 +19,7 @@ ts::ServerId ClientChannelService::get_server_id() const {
 }
 
 ChannelGroupInheritance ClientChannelService::calculate_channel_group(ChannelId channel_id, ClientDbId client_dbid, ClientType client_type) {
+    auto server_state_lock = this->virtual_server_->lock_server_status();
     auto tree_lock = this->virtual_server_->lock_channel_clients();
     tree_lock.auto_lock_shared();
 
@@ -67,6 +68,7 @@ ClientMoveResult ClientChannelService::client_ban(const std::shared_ptr<Connecte
     if(auto err = tree_lock.auto_lock_exclusive(); err)
         return ClientMoveResult::TREE_LOCK_FAILED;
 
+    auto server_state_lock = this->virtual_server_->lock_server_status();
     std::unique_lock client_chan_tree_lock{target->get_channel_lock()};
     auto old_channel = target->getChannel();
     target->setChannel(nullptr);
@@ -105,6 +107,7 @@ ClientMoveResult ClientChannelService::client_kick(const std::shared_ptr<Connect
         if(auto err = tree_lock.auto_lock_exclusive(); err)
             return ClientMoveResult::TREE_LOCK_FAILED;
 
+        auto server_state_lock = this->virtual_server_->lock_server_status();
         std::unique_lock client_chan_tree_lock{target->get_channel_lock()};
         auto old_channel = target->getChannel();
         target->setChannel(nullptr);
@@ -146,6 +149,8 @@ ClientMoveResult ClientChannelService::client_move(const std::shared_ptr<Connect
     auto command_lock = target->lock_command_handling();
     if(auto err = tree_lock.auto_lock_exclusive(); err)
         return ClientMoveResult::TREE_LOCK_FAILED;
+
+    auto server_state_lock = this->virtual_server_->lock_server_status();
 
     TIMING_STEP(timings, "tree lock setup");
     if(target->getChannel() == s_target_channel)

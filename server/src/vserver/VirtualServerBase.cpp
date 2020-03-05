@@ -3,6 +3,9 @@
 //
 
 #include "./VirtualServerBase.h"
+#include "./VirtualServerBase.h"
+#include "../client/ConnectedClient.h"
+#include "VirtualServerBase.h"
 #include <log/LogUtils.h>
 
 using namespace ts::server::vserver;
@@ -75,4 +78,137 @@ VirtualServerStopResult VirtualServerBase::stop_server() {
 
 VirtualServerStartResult VirtualServerBase::start_server_(ts::rwshared_lock<ts::rw_mutex> &slock, std::string &error) {
     //TODO: Load server permissions, etc
+}
+
+VirtualServerClientRegisterResult VirtualServerBase::register_client(const std::shared_ptr<ConnectedClient> &client) {
+    assert(client);
+
+    ts::rwshared_lock status_lock{this->status_mutex_};
+    if(this->server_status() != VirtualServerStatus::VIRTUAL && this->server_status() != VirtualServerStatus::RUNNING)
+    return VirtualServerClientRegisterResult::SERVER_NOT_ONLINE;
+
+    {
+        std::lock_guard client_lock{this->registered_clients.mutex};
+        if(client->getClientId() > 0) {
+            logCritical(this->server_id(), "Client {} ({}|{}) has been already registered somewhere!", client->getDisplayName(), client->getClientId(), client->getUid());
+            return VirtualServerClientRegisterResult::CLIENT_ALREADY_KNOWN;
+        }
+
+        ClientId client_id = 0;
+        ClientId max_client_id = this->registered_clients.clients.size();
+
+        while(client_id < max_client_id && this->registered_clients.clients[client_id])
+            client_id++;
+
+        if(client_id > 1024 * 8)
+            return VirtualServerClientRegisterResult::PROTOCOL_LIMIT_REACHED;
+
+        if(client_id == max_client_id)
+            this->registered_clients.clients.push_back(client);
+        else
+            this->registered_clients.clients[client_id] = client;
+        this->registered_clients.count++;
+        client->setClientId(client_id);
+    }
+
+    {
+        std::lock_guard nlock{this->client_nickname_lock_};
+
+        auto login_name = client->getDisplayName();
+        while(login_name.length() < 3)
+            login_name += ".";
+
+        if(client->getExternalType() == ClientType::CLIENT_TEAMSPEAK)
+            client->properties()[property::CLIENT_LOGIN_NAME] = login_name;
+
+        std::shared_ptr<ConnectedClient> found_client = nullptr;
+
+        auto client_name = login_name;
+        size_t counter = 0;
+
+        {
+            std::lock_guard clients_lock(this->registered_clients.mutex);
+            while(true) {
+                for(auto& _client : this->registered_clients.clients) {
+                    if(!_client) continue;
+
+                    if(_client->getDisplayName() == client_name && _client != client)
+                        goto increase_name;
+                }
+                goto nickname_valid;
+
+                increase_name:
+                client_name = login_name + std::to_string(++counter);
+            }
+        }
+        nickname_valid:
+        client->setDisplayName(client_name);
+    }
+
+    {
+        auto properties = this->server_properties();
+        if(client->getType() == ClientType::CLIENT_TEAMSPEAK || client->getType() == ClientType::CLIENT_WEB) {
+            properties->find(property::VIRTUALSERVER_CLIENT_CONNECTIONS) ++; //increase client connections
+            properties->find(property::VIRTUALSERVER_LAST_CLIENT_CONNECT) = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        } else if(client->getType() == ClientType::CLIENT_QUERY) {
+            properties->find(property::VIRTUALSERVER_LAST_QUERY_CONNECT) ++; //increase query connections
+            properties->find(property::VIRTUALSERVER_QUERY_CLIENT_CONNECTIONS) = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        }
+    }
+
+    return VirtualServerClientRegisterResult::SUCCESS;
+}
+
+void VirtualServerBase::unregister_client(const std::shared_ptr<ConnectedClient> &client) {
+    ts::rwshared_lock status_lock{this->status_mutex_, ts::rw_lock_defered};
+    {
+        auto execute_lock = client->lock_command_handling();
+        if(client->getChannel()) {
+            auto tree_lock = this->lock_channel_clients();
+            auto result = this->channel_service().client_move(client, nullptr, nullptr, "", ViewReasonId::VREASON_SERVER_LEFT, false, tree_lock);
+            if(result != channels::ClientMoveResult::SUCCESS)
+                logCritical(this->server_id(), "Failed to unregister client from channel tree on client unregister ({}).", (int) result);
+        }
+
+        status_lock.auto_lock_shared();
+
+        auto client_id = client->getClientId();
+        if(client_id == 0) return; /* client hasn't been registered */
+
+        {
+            std::lock_guard lock(this->registered_clients.mutex);
+            if(client_id >= this->registered_clients.clients.size()) {
+                logCritical(this->server_id(), "Client {} ({}|{}) has been registered, but client id exceed client id! Failed to unregister client.", client->getDisplayName(), client_id, client->getUid());
+            } else {
+                auto& client_container = this->registered_clients.clients[client_id];
+                if(client_container != client) {
+                    logCritical(this->server_id(), "Client {} ({}|{}) has been registered, but container hasn't client set! Failed to unregister client.", client->getDisplayName(), client_id, client->getUid());
+                } else {
+                    client_container.reset();
+                    this->registered_clients.count--;
+                }
+            }
+        }
+    }
+
+    {
+        auto properties = this->server_properties();
+        if(client->getType() == ClientType::CLIENT_TEAMSPEAK || client->getType() == ClientType::CLIENT_WEB) {
+            properties->find(property::VIRTUALSERVER_LAST_CLIENT_DISCONNECT) = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        } else if(client->getType() == ClientType::CLIENT_QUERY) {
+            properties->find(property::VIRTUALSERVER_LAST_QUERY_DISCONNECT) = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        }
+    }
+
+    {
+        if(!chan_tree_lock.owns_lock())
+            chan_tree_lock.lock();
+
+        if(cl->currentChannel) //We dont have to make him invisible if he hasnt even a channel
+            this->client_move(cl, nullptr, nullptr, reason, ViewReasonId::VREASON_SERVER_LEFT, false, chan_tree_lock);
+    }
+
+    serverInstance->databaseHelper()->saveClientPermissions(this->ref(), cl->getClientDatabaseId(), cl->clientPermissions);
+    cl->setClientId(0);
+    return true;
 }

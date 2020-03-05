@@ -560,6 +560,10 @@ bool ConnectedClient::notifyClientNeededPermissions() {
         cmd[index]["permid"] = value.first;
         cmd[index++]["permvalue"] = value.second.has_value ? value.second.value : 0;
     }
+    if(index == 0) {
+        cmd[index]["permid"] = permission::i_client_talk_power;
+        cmd[index++]["permvalue"] = 0;
+    }
 
     this->sendCommand(cmd);
     return true;

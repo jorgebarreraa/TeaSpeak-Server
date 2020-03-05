@@ -105,7 +105,8 @@ namespace ts {
                 std::shared_ptr<permission::v2::PermissionRegister> clientPermissions = nullptr;
                 std::shared_ptr<Properties> _properties;
 
-                std::shared_ptr<BasicChannel> currentChannel = nullptr;
+                /* the current channel is save to access when the server channel tree has been locked (shared or exclusively) */
+                std::shared_ptr<BasicChannel> currentChannel{nullptr};
         };
     }
 }

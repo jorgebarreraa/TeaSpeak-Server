@@ -57,6 +57,19 @@ namespace ts::server::vserver {
         STATE_LOCK_FAILED
     };
 
+    enum struct VirtualServerClientRegisterResult {
+        SUCCESS,
+        PROTOCOL_LIMIT_REACHED,
+        CLIENT_ALREADY_KNOWN,
+        SERVER_NOT_ONLINE
+    };
+
+#define var_access_requires_server_loaded(variable)         \
+do {                                                        \
+    assert(this->status_ != VirtualServerStatus::STOPPED);  \
+    return variable;                                        \
+} while(0);
+
     class VirtualServerBase {
         public:
             //TODO: Constructor
@@ -85,15 +98,15 @@ namespace ts::server::vserver {
             [[nodiscard]] inline ts::rwshared_lock<ts::rw_mutex> lock_channel_clients() { return ts::rwshared_lock{this->channel_clients_lock_, ts::rw_lock_shared}; }
             [[nodiscard]] inline std::mutex& client_nickname_lock() { return this->client_nickname_lock_; }
 
-            [[nodiscard]] inline const std::shared_ptr<Properties>& server_properties() { return this->server_properties_; }
-            [[nodiscard]] inline const std::shared_ptr<ServerChannelTree>& server_channel_tree() { return this->server_channel_tree_; }
+            [[nodiscard]] inline const std::shared_ptr<Properties>& server_properties() { var_access_requires_server_loaded(this->server_properties_); }
+            [[nodiscard]] inline const std::shared_ptr<ServerChannelTree>& server_channel_tree() { var_access_requires_server_loaded(this->server_channel_tree_); }
 
-            [[nodiscard]] inline const std::shared_ptr<groups::GroupManager>& group_manager() { return this->group_manager_; }
+            [[nodiscard]] inline const std::shared_ptr<groups::GroupManager>& group_manager() { var_access_requires_server_loaded(this->group_manager_); }
 
             /* client management */
             /* this may block until the current command of the client has been finished executed */
             void unregister_client(const std::shared_ptr<ConnectedClient>& /* client */);
-            void register_client(const std::shared_ptr<ConnectedClient>& /* client */);
+            VirtualServerClientRegisterResult register_client(const std::shared_ptr<ConnectedClient>& /* client */);
 
             /* ATTENTION: lock_channel_clients should be acquired for the following methods. Else the client might be disconnected while working with him.   */
             [[nodiscard]] std::vector<std::shared_ptr<ConnectedClient>> connected_clients(bool /* must be registered within the channel tree */);

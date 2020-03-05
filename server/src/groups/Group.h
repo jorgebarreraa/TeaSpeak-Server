@@ -7,7 +7,9 @@ namespace ts::server::groups {
     enum GroupType {
         GROUP_TYPE_QUERY,
         GROUP_TYPE_TEMPLATE,
-        GROUP_TYPE_NORMAL
+        GROUP_TYPE_NORMAL,
+
+        GROUP_TYPE_UNKNOWN = 0xFF
     };
 
     enum GroupNameMode {
@@ -23,13 +25,15 @@ namespace ts::server::groups {
     class Group {
             friend class GroupManager;
         public:
-            Group(const std::shared_ptr<GroupManager>& /* manager */, GroupId /* id */, GroupType /* type */, std::string /* name */, std::shared_ptr<permission::v2::PermissionRegister> /* permissions */);
+            Group(VirtualServerId /* server id */, GroupId /* id */, GroupType /* type */, std::string /* name */, std::shared_ptr<permission::v2::PermissionRegister> /* permissions */);
             ~Group() = default;
 
             /* information getters */
+            [[nodiscard]] inline VirtualServerId virtual_server_id() const { return this->virtual_server_id_; }
             [[nodiscard]] inline GroupId group_id() const { return this->group_id_; }
             [[nodiscard]] inline GroupType group_type() const { return this->type_; }
             [[nodiscard]] inline const std::string& display_name() const { return this->name_; }
+            /* we're not returning a cr here because the permissions might get reloaded */
             [[nodiscard]] inline std::shared_ptr<permission::v2::PermissionRegister> permissions() { return this->permissions_; }
 
             [[nodiscard]] inline bool save_assignments() const {
@@ -56,11 +60,8 @@ namespace ts::server::groups {
                 return value.has_value ? value.value : 0;
             }
 
-            /* information setters */
-            void set_display_name(const std::string& name);
         private:
-            std::weak_ptr<GroupManager> manager_;
-
+            const VirtualServerId virtual_server_id_;
             const GroupId group_id_;
             const GroupType type_;
             std::string name_;
@@ -70,6 +71,13 @@ namespace ts::server::groups {
             void set_permissions(const std::shared_ptr<permission::v2::PermissionRegister>& /* permissions */);
     };
 
-    class ServerGroup : public Group { };
-    class ChannelGroup : public Group { };
+    class ServerGroup : public Group {
+        public:
+            ServerGroup(VirtualServerId /* server id */, GroupId /* id */, GroupType /* type */, std::string /* name */, std::shared_ptr<permission::v2::PermissionRegister> /* permissions */);
+    };
+
+    class ChannelGroup : public Group {
+        public:
+            ChannelGroup(VirtualServerId /* server id */, GroupId /* id */, GroupType /* type */, std::string /* name */, std::shared_ptr<permission::v2::PermissionRegister> /* permissions */);
+    };
 }

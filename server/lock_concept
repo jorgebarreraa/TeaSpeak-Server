@@ -1,58 +1,85 @@
-CommandResult handleCommandClientUpdate(Command&);
-CommandResult handleCommandClientEdit(Command&);
-CommandResult handleCommandClientEdit(Command&, const std::shared_ptr<ConnectedClient>& /* target */);
-CommandResult handleCommandClientMove(Command&);
-CommandResult handleCommandClientGetVariables(Command&);
-CommandResult handleCommandClientKick(Command&);
-CommandResult handleCommandClientPoke(Command&);
+General lock order:
+- Client execute lock
+- Server state lock
+- Server channel tree
+- Client channel tree
 
-CommandResult handleCommandChannelSubscribe(Command&); read lock: server channel tree => client lock write
-CommandResult handleCommandChannelSubscribeAll(Command&); read lock: server channel tree => client lock write
-CommandResult handleCommandChannelUnsubscribe(Command&); read lock: server channel tree => client lock write
-CommandResult handleCommandChannelUnsubscribeAll(Command&); read lock: server channel tree => client lock write
-CommandResult handleCommandChannelCreate(Command&); write lock server channel tree => iterate clients lock (write)
-CommandResult handleCommandChannelDelete(Command&); write lock server channel tree => iterate clients lock (write)
-CommandResult handleCommandChannelEdit(Command&); write lock server channel tree
-CommandResult handleCommandChannelGetDescription(Command&); read lock: server channel tree
-CommandResult handleCommandChannelMove(Command&); write lock server channel tree
+When executing a command:
+    Lock order:
+    - Client execute lock
+    - Server state lock (Server should not try to change state while a client is executing something)
+    Notes:
+    The server might be null or the default server.
+    This must be checked via the given macro!
 
-CommandResult handleCommandChannelAddPerm(Command&); read lock: server channel tree => all clients write lock
-CommandResult handleCommandChannelDelPerm(Command&); read lock: server channel tree => all clients write lock
+Disconnect/unregister a client:
+- Lock client execute lock
+- Lock server state
+- Unregister client from server and set server variable to nullptr
+- Underlying server (UDP, Web, etc. disconnect)
 
-CommandResult handleCommandChannelGroupDel(Command&); read lock: server channel tree => all clients in the group should not be allowed to switch a channel
-CommandResult handleCommandSetClientChannelGroup(Command&); read lock: server channel tree => client should not be allowed to switch channel
+Client channel tree connect/mode/disconnect:
+- Lock client execute lock
+- Lock server channel tree in write mode
+- Lock client channel tree in write mode
+- Move client & notify (notify required all clients to have their channel tree locked in shared mode)
 
-CommandResult handleCommandPluginCmd(Command&);
+Command lock overview:
+    CommandResult handleCommandClientUpdate(Command&);
+    CommandResult handleCommandClientEdit(Command&);
+    CommandResult handleCommandClientEdit(Command&, const std::shared_ptr<ConnectedClient>& /* target */);
+    CommandResult handleCommandClientMove(Command&);
+    CommandResult handleCommandClientGetVariables(Command&);
+    CommandResult handleCommandClientKick(Command&);
+    CommandResult handleCommandClientPoke(Command&);
 
-CommandResult handleCommandClientMute(Command&);
-CommandResult handleCommandClientUnmute(Command&);
+    CommandResult handleCommandChannelSubscribe(Command&); read lock: server channel tree => client lock write
+    CommandResult handleCommandChannelSubscribeAll(Command&); read lock: server channel tree => client lock write
+    CommandResult handleCommandChannelUnsubscribe(Command&); read lock: server channel tree => client lock write
+    CommandResult handleCommandChannelUnsubscribeAll(Command&); read lock: server channel tree => client lock write
+    CommandResult handleCommandChannelCreate(Command&); write lock server channel tree => iterate clients lock (write)
+    CommandResult handleCommandChannelDelete(Command&); write lock server channel tree => iterate clients lock (write)
+    CommandResult handleCommandChannelEdit(Command&); write lock server channel tree
+    CommandResult handleCommandChannelGetDescription(Command&); read lock: server channel tree
+    CommandResult handleCommandChannelMove(Command&); write lock server channel tree
 
-//Original from query but still reachable for all
-CommandResult handleCommandClientList(Command&);
+    CommandResult handleCommandChannelAddPerm(Command&); read lock: server channel tree => all clients write lock
+    CommandResult handleCommandChannelDelPerm(Command&); read lock: server channel tree => all clients write lock
 
-CommandResult handleCommandClientFind(Command&);
-CommandResult handleCommandClientInfo(Command&);
+    CommandResult handleCommandChannelGroupDel(Command&); read lock: server channel tree => all clients in the group should not be allowed to switch a channel
+    CommandResult handleCommandSetClientChannelGroup(Command&); read lock: server channel tree => client should not be allowed to switch channel
 
-CommandResult handleCommandVerifyChannelPassword(Command&); read lock: server channel tree
+    CommandResult handleCommandPluginCmd(Command&);
 
-handleCommandChannelFind read lock: server channel tree
-handleCommandChannelInfo read lock: server channel tree
+    CommandResult handleCommandClientMute(Command&);
+    CommandResult handleCommandClientUnmute(Command&);
 
-General command handling: client_command_lock
-    Ensure that only one command at time will be handeled
+    //Original from query but still reachable for all
+    CommandResult handleCommandClientList(Command&);
+
+    CommandResult handleCommandClientFind(Command&);
+    CommandResult handleCommandClientInfo(Command&);
+
+    CommandResult handleCommandVerifyChannelPassword(Command&); read lock: server channel tree
+
+    handleCommandChannelFind read lock: server channel tree
+    handleCommandChannelInfo read lock: server channel tree
+
+    General command handling: client_command_lock
+        Ensure that only one command at time will be handeled
 
 
-Read access server channel tree: read lock channel_tree_lock
-Write access server channel tree: lock channel_tree_lock
-Write access client channel tree: read lock channel_tree_lock => lock client channel tree
-    if we write to the server channel tree no client should have their channel tree updated
-Read access client channel tree: no lock required
-    Note: the server channel tree should not be accessed!
+    Read access server channel tree: read lock channel_tree_lock
+    Write access server channel tree: lock channel_tree_lock
+    Write access client channel tree: read lock channel_tree_lock => lock client channel tree
+        if we write to the server channel tree no client should have their channel tree updated
+    Read access client channel tree: no lock required
+        Note: the server channel tree should not be accessed!
 
-Move client acts like access server channel tree: write lock channel_tree_lock => for each client write lock their tree
+    Move client acts like access server channel tree: write lock channel_tree_lock => for each client write lock their tree
 
 
 TODO: Some kind of perm channel lock
 TODO: Fix handleCommandChannelEdit
 
-Test: Channel hide & show with clients! Multible clients as well!
+Test: Channel hide & show with clients! Multiple clients as well!

@@ -29,6 +29,10 @@ namespace ts::server::permissions {
         ChannelId last_server_channel{0};
     };
 
+    enum struct PermissionResetResult {
+        SUCCESS
+    };
+
     class PermissionService {
         public:
             explicit PermissionService(vserver::VirtualServerBase*);
@@ -38,6 +42,8 @@ namespace ts::server::permissions {
 
             bool load_data(std::string& /* error */);
             void unload_data();
+
+            PermissionResetResult reset_server_permissions();
 
             permission::v2::PermissionFlaggedValue calculate_client_permission(
                     permission::PermissionType,
