@@ -98,6 +98,8 @@ namespace ts {
 
 
                 virtual bool loadDataForCurrentServer();
+
+                [[nodiscard]] inline std::shared_ptr<permission::v2::PermissionRegister> permissions() { return this->clientPermissions; }
             protected:
                 sql::SqlManager* sql;
                 std::shared_ptr<VirtualServer> server;

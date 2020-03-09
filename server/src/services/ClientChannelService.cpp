@@ -317,13 +317,14 @@ ClientMoveResult ClientChannelService::client_move(const std::shared_ptr<Connect
     }
     client_channel_lock.unlock();
     /* both methods lock if they require stuff */
-    this->notifyClientPropertyUpdates(target, client_updates, s_source_channel ? true : false);
+    this->virtual_server_->broadcast_service().client_updated(target, client_updates, s_source_channel ? true : false);
     TIMING_STEP(timings, "notify cpro");
     if(s_target_channel) {
         target->updateChannelClientProperties(false, s_source_channel ? true : false);
         TIMING_STEP(timings, "notify_t_pr");
     }
     debugMessage(this->get_server_id(), "{} Client move timings: {}", CLIENT_STR_LOG_PREFIX_(target), TIMING_FINISH(timings));
+    return ClientMoveResult ::SUCCESS;
 }
 
 /*
@@ -361,7 +362,7 @@ ChannelDeleteResult ClientChannelService::delete_channel(std::shared_ptr<ServerC
 
     std::deque<std::unique_lock<threads::Mutex>> command_locks;
     for(const auto& client : clients)
-        command_locks.push_back(std::move(std::unique_lock(client->get_channel_lock())));
+        command_locks.push_back(std::move(client->lock_command_handling<std::unique_lock<threads::Mutex>>()));
 
     for(const auto& client : clients) {
         auto result = this->client_move(client, default_channel, invoker, kick_message, ViewReasonId::VREASON_CHANNEL_KICK, true, tree_lock);

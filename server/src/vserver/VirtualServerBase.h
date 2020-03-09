@@ -4,6 +4,7 @@
 #include <lock/rw_mutex.h>
 #include <PermissionRegister.h>
 #include <sql/SqlQuery.h>
+#include <src/services/VirtualServerBroadcastService.h>
 #include "../services/PermissionsService.h"
 #include "../services/ClientChannelService.h"
 
@@ -93,7 +94,8 @@ do {                                                        \
             [[nodiscard]] inline const std::shared_ptr<stats::ConnectionStatistics>& server_connection_statistics() { return this->server_connection_statistics_; }
 
             [[nodiscard]] inline permissions::PermissionService& permission_service() { return this->permission_service_; }
-
+            [[nodiscard]] inline BroadcastService& broadcast_service() { return this->broadcast_service_; }
+            
             [[nodiscard]] inline channels::ClientChannelService&  channel_service() { return this->channel_service_; }
             [[nodiscard]] inline ts::rwshared_lock<ts::rw_mutex> lock_channel_clients() { return ts::rwshared_lock{this->channel_clients_lock_, ts::rw_lock_shared}; }
             [[nodiscard]] inline std::mutex& client_nickname_lock() { return this->client_nickname_lock_; }
@@ -135,6 +137,7 @@ do {                                                        \
             /* some services */
             permissions::PermissionService permission_service_;
             channels::ClientChannelService channel_service_;
+            BroadcastService broadcast_service_;
 
             struct {
                 size_t count{0};

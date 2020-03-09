@@ -174,6 +174,7 @@ void SpeakingClient::handlePacketVoiceWhisper(const pipes::buffer_view& data, bo
 #endif
 
         deque<shared_ptr<SpeakingClient>> available_clients;
+        auto type_id_string = std::to_string(type_id);
         for(const auto& client : this->server->getClients()) {
             auto speakingClient = dynamic_pointer_cast<SpeakingClient>(client);
             if(!speakingClient || client == this) continue;
@@ -185,16 +186,15 @@ void SpeakingClient::handlePacketVoiceWhisper(const pipes::buffer_view& data, bo
                 if(type_id == 0)
                     available_clients.push_back(speakingClient);
                 else {
-                    shared_lock client_lock(this->channel_lock);
-                    for(const auto& id : client->cached_server_groups) {
-                        if(id == type_id) {
-                            available_clients.push_back(speakingClient);
-                            break;
-                        }
-                    }
+                    auto client_groups = client->properties()[property::CLIENT_SERVERGROUPS].as<std::string>();
+                    auto index = client_groups.find(client_groups);
+                    if(index == std::string::npos) continue;
+                    if(index != client_groups.length() && client_groups[index] != ',') continue;
+
+                    available_clients.push_back(speakingClient);
                 }
             } else if(type == WhisperType::CHANNEL_GROUP) {
-                if(client->cached_channel_group == type_id)
+                if(client->properties()[property::CLIENT_CHANNEL_GROUP_ID].as_save<GroupId>() == type_id)
                     available_clients.push_back(speakingClient);
             } else if(type == WhisperType::CHANNEL_COMMANDER) {
                 if(client->properties()[property::CLIENT_IS_CHANNEL_COMMANDER].as<bool>())

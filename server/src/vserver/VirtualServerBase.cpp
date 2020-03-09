@@ -7,6 +7,7 @@
 #include "../client/ConnectedClient.h"
 #include "VirtualServerBase.h"
 #include <log/LogUtils.h>
+#include <src/InstanceHandler.h>
 
 using namespace ts::server::vserver;
 
@@ -78,6 +79,9 @@ VirtualServerStopResult VirtualServerBase::stop_server() {
 
 VirtualServerStartResult VirtualServerBase::start_server_(ts::rwshared_lock<ts::rw_mutex> &slock, std::string &error) {
     //TODO: Load server permissions, etc
+
+    error = "Not implemented";
+    return VirtualServerStartResult::CUSTOM;
 }
 
 VirtualServerClientRegisterResult VirtualServerBase::register_client(const std::shared_ptr<ConnectedClient> &client) {
@@ -201,14 +205,14 @@ void VirtualServerBase::unregister_client(const std::shared_ptr<ConnectedClient>
     }
 
     {
-        if(!chan_tree_lock.owns_lock())
-            chan_tree_lock.lock();
-
-        if(cl->currentChannel) //We dont have to make him invisible if he hasnt even a channel
-            this->client_move(cl, nullptr, nullptr, reason, ViewReasonId::VREASON_SERVER_LEFT, false, chan_tree_lock);
+        auto channel_clients_lock = this->lock_channel_clients();
+        if(client->getChannel()) {//We dont have to make him invisible if he hasn't even a channel
+            auto result = this->channel_service().client_move(client, nullptr, nullptr, "", ViewReasonId::VREASON_SERVER_LEFT, false, channel_clients_lock);;
+            if(result != channels::ClientMoveResult::SUCCESS)
+                logCritical(this->server_id(), "Failed to unregister client {} from the server channel tree ({}).", client->getDisplayName(), (int) result);
+        }
     }
 
-    serverInstance->databaseHelper()->saveClientPermissions(this->ref(), cl->getClientDatabaseId(), cl->clientPermissions);
-    cl->setClientId(0);
-    return true;
+    serverInstance->databaseHelper()->saveClientPermissions(this->server_id(), client->getClientDatabaseId(), client->permissions());
+    client->setClientId(0);
 }

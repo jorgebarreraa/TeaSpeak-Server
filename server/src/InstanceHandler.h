@@ -45,7 +45,7 @@ namespace ts {
                 FileServer* getFileServer(){ return fileServer; }
                 QueryServer* getQueryServer(){ return queryServer; }
                 DatabaseHelper* databaseHelper(){ return this->dbHelper; }
-                BanManager* banManager(){ return this->banMgr; }
+                bans::BanManager* banManager(){ return this->banMgr; }
                 ssl::SSLManager* sslManager(){ return this->sslMgr; }
                 sql::SqlManager* getSql(){ return sql->sql(); }
 
@@ -114,7 +114,7 @@ namespace ts {
                 QueryServer* queryServer = nullptr;
                 VirtualServerManager* voiceServerManager = nullptr;
                 DatabaseHelper* dbHelper = nullptr;
-                BanManager* banMgr = nullptr;
+                bans::BanManager* banMgr = nullptr;
                 ssl::SSLManager* sslMgr = nullptr;
 
                 ts::Properties* _properties = nullptr;

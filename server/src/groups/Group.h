@@ -81,3 +81,5 @@ namespace ts::server::groups {
             ChannelGroup(VirtualServerId /* server id */, GroupId /* id */, GroupType /* type */, std::string /* name */, std::shared_ptr<permission::v2::PermissionRegister> /* permissions */);
     };
 }
+DEFINE_TRANSFORMS(ts::server::groups::GroupType, uint8_t);
+DEFINE_TRANSFORMS(ts::server::groups::GroupNameMode, uint8_t);

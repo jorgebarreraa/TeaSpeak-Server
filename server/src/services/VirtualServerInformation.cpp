@@ -11,5 +11,5 @@ InformationService::InformationService(ts::server::vserver::VirtualServerBase *h
 InformationService::~InformationService() {}
 
 float InformationService::averagePing() {
-
+    return -2;
 }

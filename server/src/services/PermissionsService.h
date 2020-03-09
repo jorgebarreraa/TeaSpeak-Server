@@ -51,7 +51,7 @@ namespace ts::server::permissions {
                     ClientType type,
                     ChannelId channel,
                     bool granted,
-                    std::shared_ptr<CalculateCache> cache{nullptr}
+                    std::shared_ptr<CalculateCache> cache = nullptr
             );
 
             std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_client_permissions(
@@ -60,7 +60,7 @@ namespace ts::server::permissions {
                     ClientType type,
                     ChannelId channel,
                     bool granted,
-                    std::shared_ptr<CalculateCache> cache{nullptr}
+                    std::shared_ptr<CalculateCache> cache = nullptr
             );
         private:
             vserver::VirtualServerBase* virtual_server_{nullptr};

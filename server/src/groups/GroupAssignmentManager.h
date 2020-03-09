@@ -32,6 +32,7 @@ namespace ts::server {
             ChannelGroupAssignment(ChannelId channel_id, GroupId group_id, bool t) : channel_id{channel_id}, group_id{group_id}, temporary_assignment{t} { }
             ChannelGroupAssignment(const ChannelGroupAssignment& other) = default;
             ChannelGroupAssignment(ChannelGroupAssignment&&) = default;
+            ChannelGroupAssignment&operator=(const ChannelGroupAssignment&) = default;
 
             ChannelId channel_id;
             GroupId group_id;
@@ -42,6 +43,7 @@ namespace ts::server {
             explicit ServerGroupAssignment(GroupId group_id) : group_id{group_id} { }
             ServerGroupAssignment(const ServerGroupAssignment& other) = default;
             ServerGroupAssignment(ServerGroupAssignment&&) = default;
+            ServerGroupAssignment&operator=(const ServerGroupAssignment&) = default;
 
             GroupId group_id;
         };

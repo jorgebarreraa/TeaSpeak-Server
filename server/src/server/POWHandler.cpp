@@ -9,7 +9,7 @@
 using namespace std;
 using namespace std::chrono;
 using namespace ts;
-using namespace ts::server;
+using namespace ts::server::server::udp;
 
 //#define POW_DEBUG
 //#define POW_ERROR
@@ -33,7 +33,7 @@ void POWHandler::execute_tick() {
     }), this->pending_clients.end());
 }
 
-void POWHandler::delete_client(const std::shared_ptr<ts::server::POWHandler::Client> &client) {
+void POWHandler::delete_client(const std::shared_ptr<POWHandler::Client> &client) {
     lock_guard lock(this->pending_clients_lock);
     auto it = find(this->pending_clients.begin(), this->pending_clients.end(), client);
     if(it != this->pending_clients.end())
@@ -127,7 +127,7 @@ void POWHandler::handle_datagram(int socket, const sockaddr_storage &address,msg
     }
 }
 
-void POWHandler::send_data(const std::shared_ptr<ts::server::POWHandler::Client> &client, const pipes::buffer_view &buffer) {
+void POWHandler::send_data(const std::shared_ptr<POWHandler::Client> &client, const pipes::buffer_view &buffer) {
     auto datagram = io::DatagramPacket::create(client->address, client->address_info, buffer.length() + MAC_SIZE + SERVER_HEADER_SIZE, nullptr);
     if(!datagram) return; //Should never happen
 
@@ -144,7 +144,7 @@ void POWHandler::send_data(const std::shared_ptr<ts::server::POWHandler::Client>
     this->server->send_datagram(client->socket, datagram);
 }
 
-void POWHandler::reset_client(const std::shared_ptr<ts::server::POWHandler::Client> &client) {
+void POWHandler::reset_client(const std::shared_ptr<POWHandler::Client> &client) {
     uint8_t buffer[2] = {COMMAND_RESET, 0};
     this->send_data(client, pipes::buffer_view{buffer, 2});
     client->state = LowHandshakeState::COOKIE_GET;
@@ -161,7 +161,7 @@ inline void write_reversed(uint8_t* destination, uint8_t* source, size_t length)
         *(--destination) = *(source++);
 }
 
-void POWHandler::handle_cookie_get(const std::shared_ptr<ts::server::POWHandler::Client> &client, const pipes::buffer_view &buffer) {
+void POWHandler::handle_cookie_get(const std::shared_ptr<POWHandler::Client> &client, const pipes::buffer_view &buffer) {
     if(buffer.length() != 21) {
         #ifdef POW_ERROR
         debugMessage(this->get_server_id(), "[POW][{}][Cookie] Received an invalid packet with an invalid length. Expected {} bytes, but got {} bytes", net::to_string(client->address), 21, buffer.length());
@@ -191,7 +191,7 @@ void POWHandler::handle_cookie_get(const std::shared_ptr<ts::server::POWHandler:
     client->state = LowHandshakeState::PUZZLE_GET;
 }
 
-void POWHandler::handle_puzzle_get(const std::shared_ptr<ts::server::POWHandler::Client> &client, const pipes::buffer_view &buffer) {
+void POWHandler::handle_puzzle_get(const std::shared_ptr<POWHandler::Client> &client, const pipes::buffer_view &buffer) {
     if(buffer.length() != 25) {
         #ifdef POW_ERROR
         debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle request with an invalid length. Expected {} bytes, but got {} bytes", net::to_string(client->address), 25, buffer.length());
@@ -211,7 +211,7 @@ void POWHandler::handle_puzzle_get(const std::shared_ptr<ts::server::POWHandler:
     }
 
     if(!client->rsa_challenge)
-        client->rsa_challenge = serverInstance->getVoiceServerManager()->rsaPuzzles()->nextPuzzle();
+        client->rsa_challenge = serverInstance->getVoiceServerManager()->rsaPuzzles()->next_puzzle();
 
     /* send response */
     {
@@ -239,7 +239,7 @@ void POWHandler::handle_puzzle_get(const std::shared_ptr<ts::server::POWHandler:
     client->state = LowHandshakeState::PUZZLE_SOLVE;
 }
 
-void POWHandler::handle_puzzle_solve(const std::shared_ptr<ts::server::POWHandler::Client> &client, const pipes::buffer_view &buffer) {
+void POWHandler::handle_puzzle_solve(const std::shared_ptr<POWHandler::Client> &client, const pipes::buffer_view &buffer) {
     if(buffer.length() < 301) {
         #ifdef POW_ERROR
         debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle solution with an invalid length. Expected at least {} bytes, but got {} bytes", net::to_string(client->address), 301, buffer.length());
@@ -283,7 +283,7 @@ void POWHandler::handle_puzzle_solve(const std::shared_ptr<ts::server::POWHandle
     }
 }
 
-shared_ptr<VoiceClient> POWHandler::register_verified_client(const std::shared_ptr <ts::server::POWHandler::Client> &client) {
+shared_ptr<ts::server::VoiceClient> POWHandler::register_verified_client(const std::shared_ptr <POWHandler::Client> &client) {
     shared_ptr<VoiceClient> voice_client;
     {
         lock_guard lock(this->server->connectionLock);

@@ -11,11 +11,11 @@
 #include "VoiceIOManager.h"
 
 namespace ts {
-    namespace protocol {
-        class PuzzleManager;
-    }
-
     namespace server {
+        namespace server::udp {
+            class POWHandler;
+        }
+
         class VirtualServer;
         class ConnectedClient;
         class VoiceClient;
@@ -33,7 +33,7 @@ namespace ts {
                 friend class VoiceClient;
                 friend class io::VoiceIOManager;
                 friend struct io::IOEventLoopEvents;
-                friend class POWHandler;
+                friend class server::udp::POWHandler;
             public:
                 explicit VoiceServer(const std::shared_ptr<VirtualServer>& server);
                 ~VoiceServer();

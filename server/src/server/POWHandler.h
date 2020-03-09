@@ -3,12 +3,12 @@
 #include <mutex>
 #include <netinet/in.h>
 #include <pipes/buffer.h>
-#include <src/client/voice/PrecomputedPuzzles.h>
 #include <Definitions.h>
 #include "VoiceServer.h"
 #include "src/VirtualServer.h"
+#include "./udp-server/PrecomputedPuzzles.h"
 
-namespace ts::server {
+namespace ts::server::server::udp {
         class POWHandler {
             public:
                 enum LowHandshakeState : uint8_t {
@@ -38,7 +38,7 @@ namespace ts::server {
 
                     uint32_t client_version;
 
-                    std::shared_ptr<protocol::Puzzle> rsa_challenge;
+                    std::shared_ptr<Puzzle> rsa_challenge;
                 };
 
                 explicit POWHandler(VoiceServer* /* server */);

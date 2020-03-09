@@ -13,7 +13,7 @@
 #include "../ConnectedClient.h"
 #include "protocol/CryptHandler.h"
 #include "VoiceClientConnection.h"
-#include "PrecomputedPuzzles.h"
+#include "src/server/udp-server/PrecomputedPuzzles.h"
 #include "../../lincense/TeamSpeakLicense.h"
 
 //#define LOG_INCOMPING_PACKET_FRAGMENTS
@@ -42,7 +42,7 @@ namespace ts {
         class VoiceClient : public SpeakingClient {
                 friend class VirtualServer;
                 friend class VoiceServer;
-                friend class POWHandler;
+                friend class ts::server::server::udp::POWHandler;
                 friend class ts::connection::VoiceClientConnection;
                 friend class ConnectedClient;
                 friend class io::IOServerHandler;

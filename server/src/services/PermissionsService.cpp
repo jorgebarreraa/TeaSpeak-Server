@@ -62,7 +62,7 @@ std::vector<std::pair<ts::permission::PermissionType, ts::permission::v2::Permis
     cache->client_database_id = client_dbid;
 
     if(!cache->client_permissions)
-        cache->client_permissions = serverInstance->databaseHelper()->loadClientPermissionManager(this->virtual_server_->server_ref(), client_dbid);
+        cache->client_permissions = serverInstance->databaseHelper()->loadClientPermissionManager(this->get_server_id(), client_dbid);
 
     bool have_skip_permission = false;
     int skip_permission_type = -1; /* -1 := unset | 0 := skip, not explicit | 1 := skip, explicit */
@@ -361,7 +361,7 @@ PermissionResetResult PermissionService::reset_server_permissions() {
             client->notifyChannelGroupList();
         }
 
-        if(this->notifyClientPropertyUpdates(client, group_manager->assignments().update_client_group_properties(client, client->getChannelId()))) {
+        if(this->virtual_server_->broadcast_service().client_updated(client, group_manager->assignments().update_client_group_properties(client, client->getChannelId()))) {
             if(client->update_cached_permissions()) /* update cached calculated permissions */
                 client->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
         }

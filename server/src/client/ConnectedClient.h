@@ -8,6 +8,7 @@
 #include "../channel/ClientChannelView.h"
 #include "DataClient.h"
 #include "query/command3.h"
+#include "src/manager/BanManager.h"
 
 #define CLIENT_STR_LOG_PREFIX_(this) (std::string("[") + this->getLoggingPeerIp() + ":" + std::to_string(this->getPeerPort()) + "/" + this->getDisplayName() + " | " + std::to_string(this->getClientId()) + "]")
 #define CLIENT_STR_LOG_PREFIX CLIENT_STR_LOG_PREFIX_(this)
@@ -244,7 +245,7 @@ namespace ts {
                 virtual void updateChannelClientProperties(bool /* lock channel tree */, bool /* notify our self */);
                 void updateTalkRights(permission::PermissionValue talk_power);
 
-                virtual std::shared_ptr<BanRecord> resolveActiveBan(const std::string& ip_address);
+                virtual std::shared_ptr<bans::BanRecord> resolveActiveBan(const std::string& ip_address);
 
                 inline std::shared_ptr<stats::ConnectionStatistics> getConnectionStatistics() {
                     return this->connectionStatistics;
@@ -295,7 +296,8 @@ namespace ts {
                     return this->_subscribed_playlist.lock() == playlist;
                 }
 
-                [[nodiscard]] inline auto lock_command_handling() { return std::lock_guard{this->command_lock}; }
+                template <typename T = std::lock_guard<threads::Mutex>>
+                [[nodiscard]] inline auto lock_command_handling() { return T{this->command_lock}; }
                 void increase_join_state() { this->join_state_id++; }
             protected:
                 std::weak_ptr<ConnectedClient> _this;

@@ -332,7 +332,7 @@ GroupAssignmentResult GroupAssignmentManager::add_server_group(ClientDbId client
             auto cache = std::make_unique<ClientCache>();
             cache->client_database_id = client;
             cache->server_group_assignments.emplace_back(group);
-            this->client_cache.push_back(cache);
+            this->client_cache.push_back(std::move(cache));
         }
     }
 
@@ -424,7 +424,7 @@ GroupAssignmentResult GroupAssignmentManager::set_channel_group(ClientDbId clien
                 auto cache = std::make_unique<ClientCache>();
                 cache->client_database_id = client;
                 cache->channel_group_assignments.emplace_back(channel_id, group, temporary);
-                this->client_cache.push_back(cache);
+                this->client_cache.push_back(std::move(cache));
             } else {
                 return GroupAssignmentResult::SUCCESS;
             }
