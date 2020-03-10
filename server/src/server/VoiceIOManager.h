@@ -3,6 +3,7 @@
 #include <deque>
 #include <event.h>
 #include <ThreadPool/Thread.h>
+#include <ThreadPool/Mutex.h>
 #include <condition_variable>
 #include <pipes/buffer.h>
 #include <misc/spin_lock.h>

@@ -344,7 +344,7 @@ PermissionResetResult PermissionService::reset_server_permissions() {
             if(!group) {
                 logError(this->get_server_id(), "Could not find server admin group from template name ({}). We're not generating an admin token.", group_name, group);
             } else {
-                auto token = vs->token_manager().createToken(server::tokens::TOKEN_SERVER, group->group_id(), "Default server token for the server admin.");
+                auto token = vs->token_manager().createToken(ts::server::tokens::TOKEN_SERVER, group->group_id(), "Default server token for the server admin.");
                 if(!token) {
                     logError(this->get_server_id(), "Failed to generate default server admin token.");
                 } else {

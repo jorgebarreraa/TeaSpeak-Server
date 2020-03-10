@@ -84,7 +84,7 @@ namespace ts::server {
                 /* Use channel group id 0 to delete any assignment */
                 GroupAssignmentResult set_channel_group(ClientDbId /* client database id */, GroupId /* group id */, ChannelId /* channel id */, bool /* temporary assignment */);
 
-                std::deque<property::ClientProperties> update_client_group_properties(const std::shared_ptr<server::ConnectedClient> &client, ChannelId /* target channel */);
+                std::deque<property::ClientProperties> update_client_group_properties(const std::shared_ptr<ConnectedClient> &client, ChannelId /* target channel */);
 
                 void cleanup_assignments();
                 void cleanup_channel_assignments(ChannelId /* channel */);

@@ -19,7 +19,6 @@ namespace ts {
         class VirtualServer;
         class ConnectedClient;
         class VoiceClient;
-        class POWHandler;
 
         struct VoiceServerBinding {
             sockaddr_storage address{};
@@ -62,7 +61,7 @@ namespace ts {
 
                 inline std::shared_ptr<VirtualServer> get_server() { return this->server; }
             private:
-                std::unique_ptr<POWHandler> pow_handler;
+                std::unique_ptr<server::udp::POWHandler> pow_handler;
                 std::shared_ptr<VirtualServer> server = nullptr;
 
                 bool running = false;

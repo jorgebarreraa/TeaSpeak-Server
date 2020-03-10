@@ -69,7 +69,7 @@ void VoiceClient::handlePacketPing(const protocol::ClientPacketParser& packet) {
     le2be16(packet.packet_id(), buffer);
     auto pkt = make_shared<ServerPacket>(PacketTypeInfo::Pong, pipes::buffer_view{buffer, 2});
     pkt->enable_flag(PacketFlag::Unencrypted);
-    this->connection->sendPacket(pkt);
+    this->connection->send_packet(pkt);
 }
 
 void VoiceClient::handlePacketVoice(const protocol::ClientPacketParser& packet) {

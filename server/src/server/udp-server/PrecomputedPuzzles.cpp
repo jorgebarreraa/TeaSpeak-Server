@@ -18,7 +18,7 @@ bool PuzzleManager::precompute_puzzles(size_t amount) {
     std::mt19937 mt{rd()};
 
     while(this->precomputed_puzzle_count() < amount)
-        this->generate_puzzle();
+        this->generate_puzzle(mt);
     return this->precomputed_puzzle_count() > 0;
 }
 

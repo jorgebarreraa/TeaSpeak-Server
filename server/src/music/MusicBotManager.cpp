@@ -47,19 +47,19 @@ void MusicBotManager::cleanup_client_bots(ts::ClientDbId clientid) {
             this->deleteBot(bot);
 }
 
-std::deque<std::shared_ptr<server::MusicClient>> MusicBotManager::available_bots() {
+std::deque<std::shared_ptr<MusicClient>> MusicBotManager::available_bots() {
     lock_guard lock(music_bots_lock);
     return this->music_bots;
 }
 
-std::shared_ptr<server::MusicClient> MusicBotManager::find_bot_by_playlist(const std::shared_ptr<ts::music::PlayablePlaylist> &playlist) {
+std::shared_ptr<MusicClient> MusicBotManager::find_bot_by_playlist(const std::shared_ptr<ts::music::PlayablePlaylist> &playlist) {
     for(const auto& bot : this->available_bots())
         if(bot->playlist() == playlist)
             return bot;
     return nullptr;
 }
 
-std::deque<std::shared_ptr<server::MusicClient>> MusicBotManager::listBots(ClientDbId clid) {
+std::deque<std::shared_ptr<MusicClient>> MusicBotManager::listBots(ClientDbId clid) {
     lock_guard lock(music_bots_lock);
     std::deque<std::shared_ptr<server::MusicClient>> res;
     for(const auto& bot : this->music_bots)
@@ -67,7 +67,7 @@ std::deque<std::shared_ptr<server::MusicClient>> MusicBotManager::listBots(Clien
     return res;
 }
 
-std::shared_ptr<server::MusicClient> MusicBotManager::createBot(ClientDbId owner) {
+std::shared_ptr<MusicClient> MusicBotManager::createBot(ClientDbId owner) {
     if(!config::license->isPremium()) {
         if(this->current_bot_count() >= this->max_bots()) return nullptr; //Test the license
     }
@@ -177,7 +177,7 @@ int MusicBotManager::current_bot_count() {
     return this->music_bots.size();
 }
 
-std::shared_ptr<server::MusicClient> MusicBotManager::findBotById(ClientDbId id) {
+std::shared_ptr<MusicClient> MusicBotManager::findBotById(ClientDbId id) {
     lock_guard lock(music_bots_lock);
     for(const auto& bot : this->music_bots)
         if(bot->getClientDatabaseId() == id) return bot;

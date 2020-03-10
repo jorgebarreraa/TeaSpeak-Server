@@ -28,7 +28,7 @@ extern InstanceHandler* serverInstance;
 
 VoiceServer::VoiceServer(const std::shared_ptr<VirtualServer>& server) {
     this->server = server;
-    this->pow_handler = make_unique<POWHandler>(this);
+    this->pow_handler = make_unique<server::udp::POWHandler>(this);
 }
 
 VoiceServer::~VoiceServer() { }
@@ -169,7 +169,7 @@ void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &no
             }
             //logTrace(client->getServerId(), "{} Resending {} packets.", CLIENT_STR_LOG_PREFIX_(client), buffers.size());
             buffers.clear();
-            connection->triggerWrite();
+            connection->register_client_for_write();
         }
     }
 }
@@ -447,7 +447,7 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
     auto voice_server = event_handle->voice_server;
 
     bool retrigger = false;
-    int buffer_state;
+    connection::WriteBufferStatus buffer_state{connection::WriteBufferStatus::UNSET};
 
     IOData<0x100> io{};
     io.file_descriptor = fd;
@@ -472,15 +472,15 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
             auto client_ptr = &*client;
 
             TIMING_STEP(timings, "client get");
-            more_to_prepare = connection->preprocess_write_packets();
+            more_to_prepare = connection->encode_packets();
             TIMING_STEP(timings, "client prepare");
 
             while(system_clock::now() <= write_timeout) {
                 buffer_state = connection->pop_write_buffer(buffer);
-                more_to_write = buffer_state == 1;
+                more_to_write = buffer_state == connection::WriteBufferStatus::BUFFERS_LEFT;
 
                 TIMING_STEP(timings, "buffer pop");
-                if(buffer_state != 2) {
+                if(buffer_state != connection::WriteBufferStatus::NO_CHANGES) {
                     ssize_t res = write_datagram(io, client_ptr->remote_address, &client_ptr->address_info, buffer.length(), buffer.data_ptr());
                     TIMING_STEP(timings, "buffer write");
                     if(res != buffer.length()){

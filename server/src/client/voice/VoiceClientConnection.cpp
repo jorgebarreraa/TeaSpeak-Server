@@ -29,8 +29,16 @@ using namespace ts::connection;
 using namespace ts::protocol;
 using namespace ts::server;
 
-VoiceClientConnection::VoiceClientConnection(VoiceClient* client) : client(client) {
+VoiceClientConnection::VoiceClientConnection(VoiceClient* client) :
+        packet_encoder_{&this->crypt_handler, &this->compress_handler, &this->acknowledge_handler},
+        packet_decoder_{&this->crypt_handler, &this->compress_handler, &this->acknowledge_handler} {
     memtrack::allocated<VoiceClientConnection>(this);
+
+    this->packet_encoder_.callback_encoded_buffers = std::bind(&VoiceClientConnection::handle_encoded_buffers, this, std::placeholders::_1);
+    this->packet_encoder_.callback_encode_failed = std::bind(&VoiceClientConnection::handle_encode_error, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3);
+
+    this->server_id = client->getServerId();
+    this->client_handle = client;
 
     this->crypt_handler.reset();
     debugMessage(client->getServer()->getServerId(), "Allocated new voice client connection at {}", (void*) this);
@@ -43,19 +51,16 @@ VoiceClientConnection::~VoiceClientConnection() {
         this->write_queue.clear();
     }
 
-    for(auto& category : this->write_preprocess_queues) {
-        lock_guard work_lock{category.work_lock};
-        lock_guard queue_lock{category.queue_lock};
-
-        category.queue.clear();
-    }
-    this->client = nullptr;
+    this->client_handle = nullptr;
     memtrack::freed<VoiceClientConnection>(this);
 }
 
-void VoiceClientConnection::triggerWrite() {
-    if(this->client->voice_server)
-        this->client->voice_server->triggerWrite(dynamic_pointer_cast<VoiceClient>(this->client->_this.lock()));
+void VoiceClientConnection::register_client_for_write() {
+    std::shared_lock client_lock{this->client_mutex};
+    if(!this->client_handle) return;
+
+    if(this->client_handle->voice_server)
+        this->client_handle->voice_server->triggerWrite(dynamic_pointer_cast<VoiceClient>(this->client_handle->_this.lock()));
 }
 
 #ifdef CLIENT_LOG_PREFIX
@@ -372,50 +377,23 @@ bool VoiceClientConnection::next_reassembled_command(unique_lock<std::recursive_
 }
 
 
-void VoiceClientConnection::sendPacket(const shared_ptr<protocol::ServerPacket>& original_packet, bool copy, bool prepare_directly) {
+void VoiceClientConnection::send_packet(const shared_ptr<protocol::ServerPacket>& original_packet, bool copy, bool prepare_directly) {
     if(this->client->state == ConnectionState::DISCONNECTED)
         return;
 
-    shared_ptr<protocol::ServerPacket> packet;
-    if(copy) {
-        packet = protocol::ServerPacket::from_buffer(original_packet->buffer().dup(buffer::allocate_buffer(original_packet->buffer().length())));
-        if(original_packet->getListener())
-            packet->setListener(std::move(original_packet->getListener()));
-        packet->memory_state.flags = original_packet->memory_state.flags;
-    } else {
-        packet = original_packet;
-    }
+    using EncodeFlags = server::server::udp::PacketEncoder::EncodeFlags;
+    int flags{EncodeFlags::none};
+    if(!copy)
+        flags |= EncodeFlags::no_copy;
+    if(prepare_directly)
+        flags |= EncodeFlags::sync;
 
-    auto type = WritePreprocessCategory::from_type(packet->type().type());
-    auto& queue = this->write_preprocess_queues[type];
-    if(prepare_directly) {
-        vector<pipes::buffer> buffers;
-        this->prepare_process_count++;
-
-        {
-            unique_lock work_lock{queue.work_lock};
-            if(!this->prepare_packet_for_write(buffers, packet, work_lock)) {
-                logError(this->client->getServerId(), "{} Dropping packet!", CLIENT_STR_LOG_PREFIX_(this->client));
-                this->prepare_process_count--;
-                return;
-            }
-        }
-
-        /* enqueue buffers for write */
-        {
-            lock_guard write_queue_lock(this->write_queue_lock);
-            this->write_queue.insert(this->write_queue.end(), buffers.begin(), buffers.end());
-        }
-        this->prepare_process_count--; /* we're now done preparing */
-    } else {
-        lock_guard queue_lock{queue.queue_lock};
-        queue.queue.push_back(packet);
-        queue.has_work = true;
-    }
-    this->triggerWrite();
+    if(this->packet_encoder_.encode_packet(original_packet, (EncodeFlags) flags))
+        this->register_client_for_write();
 }
 
-bool VoiceClientConnection::prepare_packet_for_write(vector<pipes::buffer> &result, const shared_ptr<ServerPacket> &packet, std::unique_lock<std::mutex>& work_lock) {
+#if 0
+bool VoiceClientConnection::encode_packet(vector<pipes::buffer> &result, const shared_ptr<ServerPacket> &packet, std::unique_lock<std::mutex>& work_lock) {
     assert(work_lock.owns_lock());
 
     string error = "success";
@@ -518,68 +496,50 @@ bool VoiceClientConnection::prepare_packet_for_write(vector<pipes::buffer> &resu
 
     return true;
 }
+#endif
 
-bool VoiceClientConnection::preprocess_write_packets() {
-    std::shared_ptr<ServerPacket> packet{nullptr};
-    vector<pipes::buffer> buffers{};
-    bool flag_more{false};
-
-    prepare_process_count++; /* we're not preparing a packet */
-    for(auto& category : this->write_preprocess_queues) {
-        if(!category.has_work) continue;
-        else if(packet) {
-            flag_more = true;
+void VoiceClientConnection::handle_encode_error(const shared_ptr<protocol::ServerPacket> &packet,
+                                                ts::server::server::udp::PacketEncodeResult &result, std::string &message) {
+    using PacketEncodeResult = ts::server::server::udp::PacketEncodeResult;
+    switch (result) {
+        case PacketEncodeResult::PACKET_TOO_LARGE:
+            logWarning(this->server_id, "{} Dropping packet of type {}. Packet is too large ({}bytes).", this->client_log_prefix(), packet->type().name(), packet->length());
             break;
-        }
 
-        unique_lock work_lock{category.work_lock, try_to_lock};
-        if(!work_lock) continue; /* This particular category will already be processed */
-
-        {
-            lock_guard buffer_lock{category.queue_lock};
-            if(category.queue.empty()) {
-                category.has_work = false;
-                continue;
-            }
-
-            packet = std::move(category.queue.front());
-            category.queue.pop_front();
-            category.has_work = !category.queue.empty();
-            flag_more = category.has_work;
-        }
-
-        if(!this->prepare_packet_for_write(buffers, packet, work_lock)) {
-            logError(this->client->getServerId(), "{} Dropping packet!", CLIENT_STR_LOG_PREFIX_(this->client));
-            if(flag_more)
-                break;
-            else
-                continue; /* find out if we have more */
-        }
-
-        if(flag_more)
+        case PacketEncodeResult::COMPRESS_FAILED:
+            logWarning(this->server_id, "{} Dropping packet of type {}. Failed to compress packet ({}).", this->client_log_prefix(), packet->type().name(), message);
             break;
-        else
-            continue; /* find out if we have more */
-    }
 
-    /* enqueue buffers for write */
-    if(!buffers.empty()) {
-        lock_guard write_queue_lock(this->write_queue_lock);
-        this->write_queue.insert(this->write_queue.end(), buffers.begin(), buffers.end());
-    }
-    this->prepare_process_count--; /* we're now done preparing */
+        case PacketEncodeResult::ENCRYPT_KEY_GEN_FAILED:
+            logWarning(this->server_id, "{} Dropping packet of type {}. Failed to generate crypto key for packet.", this->client_log_prefix(), packet->type().name());
+            break;
 
-    return flag_more;
+        case PacketEncodeResult::ENCRYPT_FAILED:
+            logWarning(this->server_id, "{} Dropping packet of type {}. Failed to encrypt packet ({}).", this->client_log_prefix(), packet->type().name(), message);
+            break;
+
+        case PacketEncodeResult::SUCCESS:
+            break;
+    }
 }
 
-int VoiceClientConnection::pop_write_buffer(pipes::buffer& target) {
-    if(this->client->state == DISCONNECTED)
-        return 2;
+void VoiceClientConnection::handle_encoded_buffers(const std::vector<pipes::buffer> &buffers) {
+    {
+        std::lock_guard lock{this->write_queue_lock};
+        this->write_queue.insert(this->write_queue.begin(), buffers.begin(), buffers.end());
+    }
+    this->register_client_for_write();
+}
 
-    lock_guard write_queue_lock(this->write_queue_lock);
+bool VoiceClientConnection::encode_packets() {
+    return this->packet_encoder_.do_encode();
+}
+
+WriteBufferStatus VoiceClientConnection::pop_write_buffer(pipes::buffer& target) {
+    lock_guard wqlock(this->write_queue_lock);
     size_t size = this->write_queue.size();
     if(size == 0)
-        return 2;
+        return WriteBufferStatus::EMPTY;
 
     target = std::move(this->write_queue.front());
     this->write_queue.pop_front();
@@ -596,11 +556,12 @@ int VoiceClientConnection::pop_write_buffer(pipes::buffer& target) {
     }
     #endif
 #endif
-    return size > 1;
+    return size > 1 ? WriteBufferStatus::BUFFERS_LEFT : WriteBufferStatus::EMPTY;
 }
 
 bool VoiceClientConnection::wait_empty_write_and_prepare_queue(chrono::time_point<chrono::system_clock> until) {
     while(true) {
+#if 0
         for(auto& queue : this->write_preprocess_queues) {
             {
                 lock_guard lock{queue.queue_lock};
@@ -621,6 +582,7 @@ bool VoiceClientConnection::wait_empty_write_and_prepare_queue(chrono::time_poin
             if(this->prepare_process_count != 0)
                 goto _wait;
         }
+#endif
         break;
 
         _wait:
@@ -633,16 +595,11 @@ bool VoiceClientConnection::wait_empty_write_and_prepare_queue(chrono::time_poin
 }
 
 void VoiceClientConnection::reset() {
-    for(auto& queue : this->write_preprocess_queues) {
-        {
-            lock_guard lock{queue.queue_lock};
-            queue.queue.clear();
-        }
-    }
+    this->packet_encoder_.reset();
+
 
     this->acknowledge_handler.reset();
     this->crypt_handler.reset();
-    this->packet_id_manager.reset();
 
     {
         lock_guard buffer_lock(this->packet_buffer_lock);

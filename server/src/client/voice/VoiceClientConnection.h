@@ -15,6 +15,8 @@
 #include "VoiceClient.h"
 #include "protocol/AcknowledgeManager.h"
 #include <protocol/generation.h>
+#include "./PacketEncoder.h"
+#include "./PacketDecoder.h"
 
 //#define LOG_ACK_SYSTEM
 #ifdef LOG_ACK_SYSTEM
@@ -28,77 +30,79 @@ namespace ts {
     namespace server {
         class VoiceClient;
         class VoiceServer;
-        class POWHandler;
     }
 
     namespace connection {
+        struct CommandFragment {
+            uint16_t packet_id{0};
+            uint16_t packet_generation{0};
+
+            uint8_t packet_flags{0};
+            uint32_t payload_length : 24;
+            pipes::buffer payload{};
+
+            CommandFragment() { this->payload_length = 0; }
+            CommandFragment(uint16_t packetId, uint16_t packetGeneration, uint8_t packetFlags, uint32_t payloadLength, pipes::buffer payload)
+                    : packet_id{packetId}, packet_generation{packetGeneration}, packet_flags{packetFlags}, payload_length{payloadLength}, payload{std::move(payload)} {}
+
+            CommandFragment& operator=(const CommandFragment&) = default;
+            CommandFragment(const CommandFragment& other) = default;
+            CommandFragment(CommandFragment&&) = default;
+        };
+        static_assert(sizeof(CommandFragment) == 8 + sizeof(pipes::buffer));
+
+        enum struct WriteBufferStatus {
+            EMPTY,
+            BUFFERS_LEFT,
+
+            NO_CHANGES,
+
+            UNSET
+        };
+
         class VoiceClientConnection {
-                friend class AcknowledgeManager;
                 friend class server::VoiceServer;
                 friend class server::VoiceClient;
-                friend class server::POWHandler;
             public:
-                struct CommandFragment {
-                    uint16_t packet_id{0};
-                    uint16_t packet_generation{0};
-
-                    uint8_t packet_flags{0};
-                    uint32_t payload_length : 24;
-                    pipes::buffer payload{};
-
-                    CommandFragment() { this->payload_length = 0; }
-                    CommandFragment(uint16_t packetId, uint16_t packetGeneration, uint8_t packetFlags, uint32_t payloadLength, pipes::buffer payload) : packet_id{packetId}, packet_generation{packetGeneration}, packet_flags{packetFlags},
-                                                                                                                                                               payload_length{payloadLength}, payload{std::move(payload)} {}
-
-                    CommandFragment& operator=(const CommandFragment&) = default;
-                    CommandFragment(const CommandFragment& other) = default;
-                    CommandFragment(CommandFragment&&) = default;
-                };
-                static_assert(sizeof(CommandFragment) == 8 + sizeof(pipes::buffer));
-
                 typedef protocol::PacketRingBuffer<CommandFragment, 32, CommandFragment> command_fragment_buffer_t;
                 typedef std::array<command_fragment_buffer_t, 2> command_packet_reassembler;
 
                 explicit VoiceClientConnection(server::VoiceClient*);
                 virtual ~VoiceClientConnection();
 
-                void sendPacket(const std::shared_ptr<protocol::ServerPacket>& original_packet, bool copy = false, bool prepare_directly = false);
+                [[nodiscard]] inline CryptHandler* getCryptHandler(){ return &crypt_handler; }
+                //[[nodiscard]] inline server::VoiceClient* getClient(){ return client; }
 
-                CryptHandler* getCryptHandler(){ return &crypt_handler; }
+                void send_packet(const std::shared_ptr<protocol::ServerPacket>& original_packet, bool copy = false, bool prepare_directly = false);
 
-                server::VoiceClient* getClient(){ return client; }
-
-#ifdef VC_USE_READ_QUEUE
-                bool handleNextDatagram();
-#endif
                 /*
                  * Split packets waiting in write_process_queue and moves the final buffers to writeQueue.
                  * @returns true when there are more packets to prepare
                  */
-                bool preprocess_write_packets();
+                bool encode_packets();
+
                 /* return 2 => Nothing | 1 => More and buffer is set | 0 => Buffer is set, nothing more */
-                int pop_write_buffer(pipes::buffer& /* buffer */);
+                [[nodiscard]] WriteBufferStatus pop_write_buffer(pipes::buffer& /* buffer */);
 
                 bool wait_empty_write_and_prepare_queue(std::chrono::time_point<std::chrono::system_clock> until = std::chrono::time_point<std::chrono::system_clock>());
 
-                protocol::PacketIdManager& getPacketIdManager() { return this->packet_id_manager; }
                 void reset();
 
                 void force_insert_command(const pipes::buffer_view& /* payload */);
                 void register_initiv_packet();
-                //buffer::SortedBufferQueue<protocol::ClientPacket>** getReadQueue() { return this->readTypedQueue; }
             protected:
                 void handle_incoming_datagram(const pipes::buffer_view &buffer);
                 bool verify_encryption(const pipes::buffer_view& /* full packet */);
 
-                void triggerWrite();
+                void register_client_for_write();
             private:
-                server::VoiceClient* client = nullptr;
+                VirtualServerId server_id{0};
+                std::shared_mutex client_mutex{};
+                server::VoiceClient* client_handle{nullptr};
 
-                //Decryption / encryption stuff
-                CryptHandler crypt_handler; /* access to CryptHandler is thread save */
-                CompressionHandler compress_handler;
-                AcknowledgeManager acknowledge_handler;
+                CryptHandler crypt_handler{};
+                CompressionHandler compress_handler{};
+                AcknowledgeManager acknowledge_handler{};
 
                 //Handle stuff
                 void execute_handle_command_packets(const std::chrono::system_clock::time_point& /* scheduled */);
@@ -109,69 +113,21 @@ namespace ts {
                 spin_lock write_queue_lock; /* queue access isn't for long in general */
                 std::deque<pipes::buffer> write_queue;
 
-                struct WritePreprocessCategory {
-                    enum value {
-                        PING_PONG = 0, //Ping/Pongs
-                        ACK = 2,
-                        VOICE_WHISPER = 1, //Voice/Whisper
-                        COMMAND = 3,
-                        INIT = 4,
+                server::server::udp::PacketEncoder packet_encoder_;
+                server::server::udp::PacketDecoder packet_decoder_;
+                /* will be called on the IO thread or if sync has been set directly in any thread */
+                void handle_encode_error(const std::shared_ptr<protocol::ServerPacket> &/* the packet */, ts::server::server::udp::PacketEncodeResult& /* error */, std::string& /* custom message */);
+                void handle_encoded_buffers(const std::vector<pipes::buffer>& /* buffers */);
 
-                        MAX = INIT
-                    };
-
-                    inline static value from_type(protocol::PacketType type) {
-                        switch(type) {
-                            case protocol::PING:
-                            case protocol::PONG:
-                                return value::PING_PONG;
-
-                            case protocol::VOICE:
-                            case protocol::VOICE_WHISPER:
-                                return value::VOICE_WHISPER;
-
-                            case protocol::ACK:
-                            case protocol::ACK_LOW:
-                                return value::ACK;
-
-                            case protocol::COMMAND:
-                            case protocol::COMMAND_LOW:
-                                return value::COMMAND;
-
-                            default:
-                                return value::INIT;
-                        }
-                    }
-                };
-
-                struct WritePreprocessQueue {
-                    int _zero1{0};
-                    bool has_work{false};
-                    std::mutex work_lock{};
-
-                    spin_lock queue_lock{};
-                    std::deque<std::shared_ptr<protocol::ServerPacket>> queue{};
-
-                    int _zero{0};
-                };
-                std::array<WritePreprocessQueue, WritePreprocessCategory::MAX> write_preprocess_queues{};
-
-                /* ---------- Processing ---------- */
-                /* automatically locked because packets of the same kind should be lock their "work_lock" from their WritePreprocessQueue object */
-                protocol::PacketIdManager packet_id_manager;
-
-                /* this function is thread save :) */
-                std::atomic<uint8_t> prepare_process_count{0}; /* current thread count preparing a packet */
-                bool prepare_packet_for_write(std::vector<pipes::buffer> &/* buffers which need to be transferred */, const std::shared_ptr<protocol::ServerPacket> &/* the packet */, std::unique_lock<std::mutex>& /* work lock */);
-
-                std::array<protocol::generation_estimator, 9> incoming_generation_estimators{}; /* implementation is thread save */
-                std::recursive_mutex packet_buffer_lock;
-                command_packet_reassembler _command_fragment_buffers;
+                /* will be called on the IO thread */
+                void handle_decoded_packet(const protocol::ClientPacketParser&);
+                void handle_decode_error();
 
                 static inline uint8_t command_fragment_buffer_index(uint8_t packet_index) {
                     return packet_index & 0x1U; /* use 0 for command and 1 for command low */
                 }
 
+                [[nodiscard]] std::string client_log_prefix();
         };
     }
 }

@@ -29,7 +29,7 @@ namespace ts {
 
         class TokenManager {
             public:
-                TokenManager(server::VirtualServer*);
+                explicit TokenManager(::ts::server::VirtualServer*);
                 ~TokenManager();
                 bool loadTokens();
 
@@ -39,7 +39,7 @@ namespace ts {
                 bool deleteToke(const std::string&);
             private:
                 int loadTokenFromDb(int length, char** values, char** columns);
-                server::VirtualServer* handle;
+                ts::server::VirtualServer* handle;
                 std::vector<std::shared_ptr<TokenEntry>> tokens;
         };
     }

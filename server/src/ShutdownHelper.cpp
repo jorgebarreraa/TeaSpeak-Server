@@ -42,8 +42,8 @@ void ts::server::shutdownInstance(const std::string& message) {
     mainThreadActive = false;
 }
 
-std::shared_ptr<server::ShutdownData> currentShutdown = nullptr;
-std::shared_ptr<server::ShutdownData> server::scheduledShutdown() { return currentShutdown; }
+std::shared_ptr<ts::server::ShutdownData> currentShutdown = nullptr;
+std::shared_ptr<ts::server::ShutdownData> ts::server::scheduledShutdown() { return currentShutdown; }
 
 inline void broadcastMessage(const std::string& message) {
     if(!serverInstance || !serverInstance->getVoiceServerManager())
@@ -57,8 +57,8 @@ inline void broadcastMessage(const std::string& message) {
 }
 
 void executeScheduledShutdown(const std::shared_ptr<ShutdownData>& data);
-bool server::scheduleShutdown(const std::chrono::system_clock::time_point& time, const std::string& reason) {
-    server::cancelShutdown(false); //Cancel old shutdown
+bool ts::server::scheduleShutdown(const std::chrono::system_clock::time_point& time, const std::string& reason) {
+    ts::server::cancelShutdown(false); //Cancel old shutdown
 
     auto data = std::make_shared<ShutdownData>();
     data->active = true;
@@ -73,13 +73,13 @@ bool server::scheduleShutdown(const std::chrono::system_clock::time_point& time,
     return true;
 }
 
-void server::cancelShutdown(bool notify) {
+void ts::server::cancelShutdown(bool notify) {
     if(!currentShutdown) return;
     if(notify && !config::messages::shutdown::canceled.empty()) {
         broadcastMessage(config::messages::shutdown::canceled);
     }
 
-    auto current = server::scheduledShutdown();
+    auto current = ts::server::scheduledShutdown();
     current->active = false;
     current->shutdownNotify.notify_all();
     if(!threads::save_join(current->shutdown_thread)) {

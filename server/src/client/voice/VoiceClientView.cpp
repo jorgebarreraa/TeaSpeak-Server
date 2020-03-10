@@ -14,7 +14,7 @@ void VoiceClient::sendPingRequest() {
 
     auto packet = make_shared<ServerPacket>(PacketTypeInfo::Ping, pipes::buffer_view{});
     packet->enable_flag(PacketFlag::Unencrypted);
-    this->connection->sendPacket(packet, false, true); /* prepare directly so the packet gets a packet id */
+    this->connection->send_packet(packet, false, true); /* prepare directly so the packet gets a packet id */
 
     this->lastPingId = packet->packetId();
 

@@ -6,9 +6,14 @@
 #include <misc/spin_lock.h>
 #include <Definitions.h>
 #include <mutex>
+#include <deque>
 
 namespace ts::server {
     class VoiceClient;
+
+    namespace vserver {
+        class VirtualServerBase;
+    }
 }
 
 namespace ts::server::server::udp {
@@ -75,23 +80,24 @@ namespace ts::server::server::udp {
     };
 
     struct io_binding {
-        VirtualServerId server_id{0};
+        vserver::VirtualServerBase* virtual_server{nullptr};
         sockaddr_storage address{};
 
         size_t loop_entry_index{0};
         std::vector<io_loop_entry*> loop_entries{};
-
-        struct server_client {
-            std::shared_ptr<VoiceClient> client{};
-            ClientId client_id{0};
-        };
-
-        std::mutex client_lock{};
-        std::deque<server_client> known_clients{};
     };
 
     class Server {
         public:
+            Server();
+            ~Server();
+
+            bool initialize(std::string& /* error */);
+            void finalize();
+
+            void register_virtual_server(vserver::VirtualServerBase* /* server */);
+            /* this will block until all executions have been finished */
+            void unregister_virtual_server(vserver::VirtualServerBase* /* server */);
 
 
             void schedule_client_write(const std::shared_ptr<VoiceClient>& /* client */);
@@ -102,6 +108,6 @@ namespace ts::server::server::udp {
             std::vector<io_loop*> io_loops{};
 
             std::mutex bindings_lock{};
-            std::vector<io_binding*> io_bindings{};
+            std::vector<io_binding*> io_bindings{}; /* may contains nullptr! */
     };
 }
