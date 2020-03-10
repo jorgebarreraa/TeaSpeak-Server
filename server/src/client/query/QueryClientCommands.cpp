@@ -303,7 +303,7 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
             target = serverInstance->getVoiceServerManager()->findServerById(static_cast<ServerId>(stol(parm)));
 
     if(!target && (!cmd[0].has("0") && (!cmd[0].has("sid") || !cmd["sid"] == 0))) return command_result{error::server_invalid_id, "Invalid server id"};
-    if(target && target->getState() != ServerState::ONLINE) return command_result{error::server_is_not_running};
+    if(target && target->getState() != ServerState::ONLINE && target->getState() != ServerState::OFFLINE) return command_result{error::server_is_not_running};
     if(target == this->server) return command_result{error::ok};
 
     if(target) {
