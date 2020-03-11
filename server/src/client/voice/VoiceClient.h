@@ -59,7 +59,6 @@ namespace ts {
 
                 /* Note: Order is only guaranteed if progressDirectly is on! */
                 virtual void sendCommand0(const std::string_view& /* data */, bool low = false, bool progressDirectly = false, std::unique_ptr<threads::Future<bool>> listener = nullptr);
-                virtual void sendAcknowledge(uint16_t packetId, bool low = false);
 
                 connection::VoiceClientConnection* getConnection(){ return connection; }
                 std::shared_ptr<VoiceServer> getVoiceServer(){ return voice_server; }
@@ -74,11 +73,6 @@ namespace ts {
                 virtual void tick(const std::chrono::system_clock::time_point &time) override;
 
                 void handlePacketCommand(const pipes::buffer_view&);
-                void handlePacketAck(const protocol::ClientPacketParser&);
-                void handlePacketVoice(const protocol::ClientPacketParser&);
-                void handlePacketPing(const protocol::ClientPacketParser&);
-                void handlePacketInit(const protocol::ClientPacketParser&);
-
                 //Handshake helpers
 
 
@@ -88,9 +82,6 @@ namespace ts {
 
             protected:
                 virtual command_result handleCommand(Command &command) override;
-
-                //Some helper method
-                void sendPingRequest();
 
                 //Ping/pong
                 uint16_t lastPingId = 0;
@@ -119,7 +110,6 @@ namespace ts {
                 struct {
                     bool client_init = false;
                     bool new_protocol = false;
-                    bool protocol_encrypted = false;
 
                     uint32_t client_time = 0;
                     std::string alpha;

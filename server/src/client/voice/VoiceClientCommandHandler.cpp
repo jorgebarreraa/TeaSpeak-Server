@@ -1,12 +1,11 @@
 #include <log/LogUtils.h>
-#include <misc/endianness.h>
 #include <misc/base64.h>
 #include <ThreadPool/Timer.h>
 #include <openssl/sha.h>
+#include <misc/digest.h>
 #include <src/client/SpeakingClient.h>
 
 #include "../../InstanceHandler.h"
-#include "../../geo/GeoLocation.h"
 #include "VoiceClient.h"
 
 using namespace std;

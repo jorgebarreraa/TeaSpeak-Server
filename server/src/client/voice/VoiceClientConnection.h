@@ -17,6 +17,7 @@
 #include <protocol/generation.h>
 #include "./PacketEncoder.h"
 #include "./PacketDecoder.h"
+#include "./PingHandler.h"
 
 //#define LOG_ACK_SYSTEM
 #ifdef LOG_ACK_SYSTEM
@@ -33,24 +34,6 @@ namespace ts {
     }
 
     namespace connection {
-        struct CommandFragment {
-            uint16_t packet_id{0};
-            uint16_t packet_generation{0};
-
-            uint8_t packet_flags{0};
-            uint32_t payload_length : 24;
-            pipes::buffer payload{};
-
-            CommandFragment() { this->payload_length = 0; }
-            CommandFragment(uint16_t packetId, uint16_t packetGeneration, uint8_t packetFlags, uint32_t payloadLength, pipes::buffer payload)
-                    : packet_id{packetId}, packet_generation{packetGeneration}, packet_flags{packetFlags}, payload_length{payloadLength}, payload{std::move(payload)} {}
-
-            CommandFragment& operator=(const CommandFragment&) = default;
-            CommandFragment(const CommandFragment& other) = default;
-            CommandFragment(CommandFragment&&) = default;
-        };
-        static_assert(sizeof(CommandFragment) == 8 + sizeof(pipes::buffer));
-
         enum struct WriteBufferStatus {
             EMPTY,
             BUFFERS_LEFT,
@@ -60,13 +43,17 @@ namespace ts {
             UNSET
         };
 
+        enum struct ClientConnectionState {
+            INITIALITZING, /* crypto setup */
+            CONNECTED, /* basic connection has been established */
+            DISCONNECTING, /* connection is already disconnecting */
+            DISCONNECTED /* connection has been (maybe successfully) closed */
+        };
+
         class VoiceClientConnection {
                 friend class server::VoiceServer;
                 friend class server::VoiceClient;
             public:
-                typedef protocol::PacketRingBuffer<CommandFragment, 32, CommandFragment> command_fragment_buffer_t;
-                typedef std::array<command_fragment_buffer_t, 2> command_packet_reassembler;
-
                 explicit VoiceClientConnection(server::VoiceClient*);
                 virtual ~VoiceClientConnection();
 
@@ -81,15 +68,20 @@ namespace ts {
                  */
                 bool encode_packets();
 
+                [[nodiscard]] inline server::server::udp::PacketEncoder& packet_encoder() { return this->packet_encoder_; }
+                [[nodiscard]] inline server::server::udp::PacketDecoder& packet_decoder() { return this->packet_decoder_; }
+
                 /* return 2 => Nothing | 1 => More and buffer is set | 0 => Buffer is set, nothing more */
                 [[nodiscard]] WriteBufferStatus pop_write_buffer(pipes::buffer& /* buffer */);
 
                 bool wait_empty_write_and_prepare_queue(std::chrono::time_point<std::chrono::system_clock> until = std::chrono::time_point<std::chrono::system_clock>());
 
                 void reset();
+                void tick();
 
                 void force_insert_command(const pipes::buffer_view& /* payload */);
-                void register_initiv_packet();
+                void send_packet_acknowledge(uint16_t /* packet id */, bool /* is command low */);
+                void send_packet_ping(uint16_t& /* ping id */);
             protected:
                 void handle_incoming_datagram(const pipes::buffer_view &buffer);
                 bool verify_encryption(const pipes::buffer_view& /* full packet */);
@@ -100,14 +92,11 @@ namespace ts {
                 std::shared_mutex client_mutex{};
                 server::VoiceClient* client_handle{nullptr};
 
+                ClientConnectionState connection_state_{ClientConnectionState::INITIALITZING};
+
                 CryptHandler crypt_handler{};
                 CompressionHandler compress_handler{};
                 AcknowledgeManager acknowledge_handler{};
-
-                //Handle stuff
-                void execute_handle_command_packets(const std::chrono::system_clock::time_point& /* scheduled */);
-                bool next_reassembled_command(std::unique_lock<std::recursive_timed_mutex> &buffer_execute_lock /* packet channel execute lock */, pipes::buffer & /* buffer*/, uint16_t& /* packet id */);
-
 
                 /* ---------- Write declarations ---------- */
                 spin_lock write_queue_lock; /* queue access isn't for long in general */
@@ -115,19 +104,18 @@ namespace ts {
 
                 server::server::udp::PacketEncoder packet_encoder_;
                 server::server::udp::PacketDecoder packet_decoder_;
+                server::server::udp::PingHandler ping_handler_{};
+                //Handle stuff
+                [[nodiscard]] std::string client_log_prefix();
+                void execute_handle_command_packets(const std::chrono::system_clock::time_point& /* scheduled */);
+
                 /* will be called on the IO thread or if sync has been set directly in any thread */
-                void handle_encode_error(const std::shared_ptr<protocol::ServerPacket> &/* the packet */, ts::server::server::udp::PacketEncodeResult& /* error */, std::string& /* custom message */);
+                void handle_encode_error(const std::shared_ptr<protocol::ServerPacket> &/* the packet */, ts::server::server::udp::PacketEncodeResult /* error */, const std::string& /* custom message */);
                 void handle_encoded_buffers(const std::vector<pipes::buffer>& /* buffers */);
 
                 /* will be called on the IO thread */
                 void handle_decoded_packet(const protocol::ClientPacketParser&);
-                void handle_decode_error();
-
-                static inline uint8_t command_fragment_buffer_index(uint8_t packet_index) {
-                    return packet_index & 0x1U; /* use 0 for command and 1 for command low */
-                }
-
-                [[nodiscard]] std::string client_log_prefix();
+                void handle_decode_error(ts::server::server::udp::PacketDecodeResult /* error */, const std::string& /* custom message */);
         };
     }
 }

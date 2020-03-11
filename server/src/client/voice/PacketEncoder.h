@@ -68,8 +68,11 @@ namespace ts::server::server::udp {
                 sync = 0x02 /* directly process the packet */
             };
 
-            typedef std::function<void(const std::vector<pipes::buffer>& /* buffers */)> callback_encoded_buffers_t;
-            typedef std::function<void(const std::shared_ptr<protocol::ServerPacket> &/* the packet */, PacketEncodeResult& /* error */, std::string& /* custom message */)> callback_encode_failed_t;
+            //typedef std::function<void(const std::vector<pipes::buffer>& /* buffers */)> callback_encoded_buffers_t;
+            //typedef std::function<void(const std::shared_ptr<protocol::ServerPacket> &/* the packet */, PacketEncodeResult /* error */, std::string& /* custom message */)> callback_encode_failed_t;
+            /* gets better optimized out */
+            typedef void(*callback_encoded_buffers_t)(void* /* cb argument */, const std::vector<pipes::buffer>& /* buffers */);
+            typedef void(*callback_encode_failed_t)(void* /* cb argument */, const std::shared_ptr<protocol::ServerPacket> &/* the packet */, PacketEncodeResult /* error */, const std::string& /* custom message */);
 
             PacketEncoder(connection::CryptHandler* /* crypt handler */, connection::CompressionHandler* /* compress handler */, connection::AcknowledgeManager* /* acknowledge handler */);
             ~PacketEncoder();
@@ -86,6 +89,7 @@ namespace ts::server::server::udp {
             [[nodiscard]] inline bool is_protocol_encrypted() const { return this->protocol_encrypted; }
             void set_protocol_encrypted(bool flag) { this->protocol_encrypted = flag; }
 
+            void* callback_argument{nullptr};
             callback_encoded_buffers_t callback_encoded_buffers{};
             callback_encode_failed_t callback_encode_failed{};
         private:

@@ -57,13 +57,13 @@ bool PacketEncoder::encode_packet(const std::shared_ptr<protocol::ServerPacket> 
             auto encode_result = this->encode_packet_(error, buffers, packet, work_lock);
             if(encode_result != PacketEncodeResult::SUCCESS) {
                 if(auto callback{this->callback_encode_failed}; callback)
-                    callback(original_packet, encode_result, error);
+                    callback(this->callback_argument, original_packet, encode_result, error);
                 goto sync_cleanup_exit;
             }
         }
 
         if(auto callback{this->callback_encoded_buffers}; callback)
-            callback(buffers);
+            callback(this->callback_argument, buffers);
 
         sync_cleanup_exit:
         this->process_count--; /* we're now done preparing */
@@ -110,7 +110,7 @@ bool PacketEncoder::do_encode() {
 
         if(auto errc = this->encode_packet_(error, buffers, packet, work_lock); errc != PacketEncodeResult::SUCCESS) {
             if(auto callback{this->callback_encode_failed}; callback)
-                callback(packet, errc, error);
+                callback(this->callback_argument, packet, errc, error);
             if(flag_more)
                 break;
             else
@@ -126,7 +126,7 @@ bool PacketEncoder::do_encode() {
     /* enqueue buffers for write */
     if(!buffers.empty()) {
         if(auto callback{this->callback_encoded_buffers}; callback)
-            callback(buffers);
+            callback(this->callback_argument, buffers);
     }
     this->process_count--; /* we're now done preparing */
 

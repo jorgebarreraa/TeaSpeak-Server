@@ -69,8 +69,8 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
     state_lock.unlock();
 
     this->connection->reset();
-    this->connection->register_initiv_packet();
-    this->crypto.protocol_encrypted = false;
+    this->connection->packet_decoder().register_initiv_packet();
+    this->connection->packet_decoder().set_protocol_encrypted(false);
 
     bool use_teaspeak = command.hasParm("teaspeak");
     if(use_teaspeak ? !config::server::clients::teaspeak : !config::server::clients::teamspeak)
@@ -175,7 +175,9 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
                 logError(this->server->getServerId(), "Could not setup shared secret! (" + error + ")");
                 return ts::command_result{error::vs_critical};
             }
-            this->crypto.protocol_encrypted = true;
+
+            auto& decoder = this->connection->packet_decoder();
+            decoder.set_protocol_encrypted(true);
         }
     }
     return ts::command_result{error::ok};
@@ -190,7 +192,9 @@ ts::command_result VoiceClient::handleCommandClientEk(Command& cmd) {
 
     this->connection->getCryptHandler()->setupSharedSecretNew(this->crypto.alpha, this->crypto.beta, (char*) private_key.data(), client_key.data());
     this->connection->acknowledge_handler.reset();
-    this->crypto.protocol_encrypted = true;
-    this->sendAcknowledge(1); //Send the encrypted acknowledge (most the times the second packet; If not we're going into the resend loop)
+
+    auto& decoder = this->connection->packet_decoder();
+    decoder.set_protocol_encrypted(true);
+    this->connection->send_packet_acknowledge(1, false); //Send the encrypted acknowledge (most the times the second packet; If not we're going into the resend loop)
     return ts::command_result{error::ok};
 }

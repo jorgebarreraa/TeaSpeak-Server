@@ -82,6 +82,7 @@ void VoiceClient::sendAcknowledge(uint16_t packetId, bool low) {
 
 void VoiceClient::tick(const std::chrono::system_clock::time_point &time) {
     SpeakingClient::tick(time);
+    this->connection->tick();
     {
         ALARM_TIMER(A1, "VoiceClient::tick", milliseconds(3));
         if(this->state == ConnectionState::CONNECTED) {
