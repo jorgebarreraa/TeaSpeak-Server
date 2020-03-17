@@ -23,6 +23,10 @@ namespace ts {
             class LicenseService;
         }
 
+        namespace server::udp {
+            class Server;
+        }
+
         class InstanceHandler {
             public:
                 explicit InstanceHandler(SqlDataManager*);
@@ -48,6 +52,8 @@ namespace ts {
                 bans::BanManager* banManager(){ return this->banMgr; }
                 ssl::SSLManager* sslManager(){ return this->sslMgr; }
                 sql::SqlManager* getSql(){ return sql->sql(); }
+
+                [[nodiscard]] inline auto udp_server() { return this->udpServer; }
 
                 std::chrono::time_point<std::chrono::system_clock> getStartTimestamp(){ return startTimestamp; }
 
@@ -112,6 +118,8 @@ namespace ts {
 
                 FileServer* fileServer = nullptr;
                 QueryServer* queryServer = nullptr;
+                server::udp::Server* udpServer{nullptr};
+
                 VirtualServerManager* voiceServerManager = nullptr;
                 DatabaseHelper* dbHelper = nullptr;
                 bans::BanManager* banMgr = nullptr;

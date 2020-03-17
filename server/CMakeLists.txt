@@ -33,8 +33,8 @@ add_definitions(-DUSE_BORINGSSL)
 #3 = PRIVATE
 option(BUILD_TYPE "Sets the build type" OFF)
 option(BUILD_TYPE_NAME "Sets the build type name" OFF)
-option(COMPILE_WEB_CLIENT "Enable/Disable the web cleint future" OFF)
-#set(COMPILE_WEB_CLIENT "ON")
+option(COMPILE_WEB_CLIENT "Enable/Disable the web client future" OFF)
+set(COMPILE_WEB_CLIENT "OFF") #FIXME!
 
 set(CMAKE_VERBOSE_MAKEFILE ON)
 set(SERVER_SOURCE_FILES
@@ -147,6 +147,20 @@ set(SERVER_SOURCE_FILES
 
         src/services/PermissionsService.cpp
         src/services/ClientChannelService.cpp
+
+        src/music/PlaylistPermissions.cpp
+        src/lincense/LicenseService.cpp
+        src/groups/GroupManager.cpp
+        src/groups/GroupAssignmentManager.cpp
+        src/groups/Group.cpp
+        src/services/VirtualServerInformation.cpp
+        src/vserver/VirtualServerManager.cpp
+        src/services/VirtualServerBroadcastService.cpp
+        src/server/udp-server/UDPServer.cpp
+        src/client/voice/PacketEncoder.cpp
+        src/client/voice/PacketDecoder.cpp
+        src/client/voice/PingHandler.cpp
+        src/client/query/QueryClientConnection.cpp
 )
 if (COMPILE_WEB_CLIENT)
     add_definitions(-DCOMPILE_WEB_CLIENT)
@@ -160,7 +174,7 @@ if (COMPILE_WEB_CLIENT)
             src/client/web/WSWebClient.cpp
             src/client/web/SampleHandler.cpp
             src/client/web/VoiceBridge.cpp
-            src/client/command_handler/helpers.h src/music/PlaylistPermissions.cpp src/music/PlaylistPermissions.h src/lincense/LicenseService.cpp src/lincense/LicenseService.h src/groups/GroupManager.cpp src/groups/GroupManager.h src/groups/GroupAssignmentManager.cpp src/groups/GroupAssignmentManager.h src/groups/Group.cpp src/groups/Group.h src/services/VirtualServerInformation.cpp src/services/VirtualServerInformation.h src/vserver/VirtualServerManager.cpp src/vserver/VirtualServerManager.h src/services/VirtualServerBroadcastService.cpp src/services/VirtualServerBroadcastService.h src/server/udp-server/UDPServer.cpp src/server/udp-server/UDPServer.h src/client/voice/PacketEncoder.cpp src/client/voice/PacketEncoder.h src/client/voice/PacketDecoder.cpp src/client/voice/PacketDecoder.h src/client/voice/PingHandler.cpp src/client/voice/PingHandler.h)
+            )
 endif ()
 
 add_executable(PermHelper helpers/permgen.cpp)
@@ -276,7 +290,6 @@ target_link_libraries(TeaSpeakServer
 
         #Require a so
         sqlite3
-        DataPipes::rtc::shared
 
         breakpad::static
         protobuf::libprotobuf
@@ -290,8 +303,10 @@ target_link_libraries(TeaSpeakServer
 )
 
 if (COMPILE_WEB_CLIENT)
-    target_link_libraries(TeaSpeakServer ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10)
-endif ()
+    target_link_libraries(TeaSpeakServer DataPipes::rtc::shared ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10)
+else()
+    target_link_libraries(TeaSpeakServer DataPipes::core::shared)
+endif()
 
 # include_directories(${LIBRARY_PATH}/boringssl/include/)
 target_link_libraries(TeaSpeakServer

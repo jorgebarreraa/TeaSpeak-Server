@@ -17,10 +17,10 @@ using namespace ts;
 
 command_result VoiceClient::handleCommand(ts::Command &command) {
     threads::MutexLock l2(this->command_lock);
-    if(this->state == ConnectionState::DISCONNECTED) return command_result{error::client_not_logged_in};
+    if(this->state == ClientState::DISCONNECTED) return command_result{error::client_not_logged_in};
     if(!this->voice_server) return command_result{error::server_unbound};
 
-    if(this->state == ConnectionState::INIT_HIGH && this->handshake.state == HandshakeState::SUCCEEDED) {
+    if(this->state == ClientState::INITIALIZING && this->crypto_handshake_state == CryptoHandshakeState::DONE) {
         if(command.command() == "clientinit")
             return this->handleCommandClientInit(command);
     } else if(command.command() == "clientdisconnect")

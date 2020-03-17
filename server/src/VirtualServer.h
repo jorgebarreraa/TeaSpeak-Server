@@ -204,7 +204,6 @@ namespace ts {
 
                 std::shared_ptr<stats::ConnectionStatistics> getServerStatistics(){ return serverStatistics; }
 
-                std::shared_ptr<VoiceServer> getVoiceServer(){ return this->udpVoiceServer; }
                 WebControlServer* getWebServer(){ return this->webControlServer; }
 
                 /* calculate permissions for an client in this server */
@@ -288,7 +287,6 @@ namespace ts {
                 std::chrono::system_clock::time_point lastTick;
                 void executeServerTick();
 
-                std::shared_ptr<VoiceServer> udpVoiceServer = nullptr;
                 WebControlServer* webControlServer = nullptr;
                 ts::server::tokens::TokenManager* tokenManager = nullptr;
                 ComplainManager* complains = nullptr;

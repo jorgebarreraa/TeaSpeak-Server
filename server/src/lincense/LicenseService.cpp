@@ -4,6 +4,7 @@
 #include <netdb.h>
 #include <cassert>
 #include <misc/strobf.h>
+#include <misc/net.h>
 #include <log/LogUtils.h>
 #include <src/Configuration.h>
 #include <src/ShutdownHelper.h>

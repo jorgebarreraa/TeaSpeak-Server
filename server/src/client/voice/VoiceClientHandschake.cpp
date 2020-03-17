@@ -23,10 +23,13 @@ inline void generate_random(uint8_t *destination, size_t length) {
 }
 
 ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
+    auto connection = this->connection_;
+    if(!connection) return ts::command_result{error::vs_critical};
+
     this->last_packet_handshake = system_clock::now();
 
     std::unique_lock state_lock{this->state_lock};
-    if(this->state == ConnectionState::CONNECTED) { /* we've a reconnect */
+    if(this->state == ClientState::CONNECTED) { /* we've a reconnect */
         if(system_clock::now() - this->lastPingResponse < seconds(5)) {
             logMessage(this->getServerId(), "{} Client initialized session reconnect, but last ping response is not older then 5 seconds ({}). Ignoring attempt",
                     CLIENT_STR_LOG_PREFIX,
@@ -53,24 +56,24 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
                 this->server->client_move(this->ref(), nullptr, nullptr, config::messages::timeout::connection_reinitialized, ViewReasonId::VREASON_TIMEOUT, false, server_channel_lock);
         }
 
-        this->finalDisconnect();
+        this->finalize();
         state_lock.lock();
-    } else if(this->state >= ConnectionState::DISCONNECTING) {
-        state_lock.unlock();
-        std::shared_lock disconnect_finish{this->finalDisconnectLock}; /* await until the last disconnect has been processed */
-        state_lock.lock();
-        this->state = ConnectionState::INIT_HIGH;
-    } else if(this->state == ConnectionState::INIT_HIGH) {
-        logTrace(this->getServerId(), "{} Received a duplicated initiv. It seems like our initivexpand2 hasn't yet reached the client. The acknowledge handler should handle this issue for us.", CLIENT_STR_LOG_PREFIX);
-        return command_result{error::ok};
+    } else if(this->state == ClientState::DISCONNECTED) {
+        this->state = ClientState::INITIALIZING;
+        this->crypto_handshake_state = CryptoHandshakeState::INITEV;
+        connection->reset();
     } else {
-        this->state = ConnectionState::INIT_HIGH;
+        assert(this->state == ClientState::INITIALIZING);
+        if(this->crypto_handshake_state != CryptoHandshakeState::INITEV) {
+            logTrace(this->getServerId(), "{} Received a duplicated initiv. It seems like our initivexpand2 hasn't yet reached the client. The acknowledge handler should handle this issue for us.", CLIENT_STR_LOG_PREFIX);
+            return command_result{error::ok};
+        }
     }
     state_lock.unlock();
 
-    this->connection->reset();
-    this->connection->packet_decoder().register_initiv_packet();
-    this->connection->packet_decoder().set_protocol_encrypted(false);
+    connection->reset();
+    connection->packet_decoder().register_initiv_packet();
+    connection->packet_decoder().set_protocol_encrypted(false);
 
     bool use_teaspeak = command.hasParm("teaspeak");
     if(use_teaspeak ? !config::server::clients::teaspeak : !config::server::clients::teamspeak)
@@ -145,6 +148,7 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
         initivexpand2["ot"] = 1;
 
         this->sendCommand(initivexpand2);
+        this->crypto_handshake_state = CryptoHandshakeState::CLIENT_EK;
         this->handshake.state = HandshakeState::SUCCEEDED; /* we're doing the verify via TeamSpeak */
     } else {
         debugMessage(this->getServerId(), "{} Got non client 3.1 protocol with build timestamp {}", CLIENT_STR_LOG_PREFIX, this->crypto.client_time);
@@ -167,34 +171,41 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
                 this->handshake.state = HandshakeState::SUCCEEDED; /* we're doing the verify via TeamSpeak */
             }
             this->sendCommand0(initivexpand.build(), false, true); //If we setup the encryption now
+            this->crypto_handshake_state = CryptoHandshakeState::DONE;
         }
 
         {
             string error;
-            if(!this->connection->getCryptHandler()->setupSharedSecret(this->crypto.alpha, this->crypto.beta, this->crypto.remote_key.get(), this->server->serverKey(), error)){
+            if(!connection->getCryptHandler()->setupSharedSecret(this->crypto.alpha, this->crypto.beta, this->crypto.remote_key.get(), this->server->serverKey(), error)){
                 logError(this->server->getServerId(), "Could not setup shared secret! (" + error + ")");
                 return ts::command_result{error::vs_critical};
             }
 
-            auto& decoder = this->connection->packet_decoder();
+            auto& decoder = connection->packet_decoder();
             decoder.set_protocol_encrypted(true);
         }
     }
+
     return ts::command_result{error::ok};
 }
 
 ts::command_result VoiceClient::handleCommandClientEk(Command& cmd) {
+    auto connection = this->connection_;
+    if(!connection) return ts::command_result{error::vs_critical};
+    if(this->crypto_handshake_state != CryptoHandshakeState::CLIENT_EK) return ts::command_result{error::client_hacked};
+
     this->last_packet_handshake = system_clock::now();
     debugMessage(this->getServerId(), "{} Got client ek!", CLIENT_STR_LOG_PREFIX);
 
     auto client_key = base64::decode(cmd["ek"]);
     auto private_key = this->crypto.chain_data->chain->generatePrivateKey(this->crypto.chain_data->root_key, this->crypto.chain_data->root_index);
 
-    this->connection->getCryptHandler()->setupSharedSecretNew(this->crypto.alpha, this->crypto.beta, (char*) private_key.data(), client_key.data());
-    this->connection->acknowledge_handler.reset();
+    connection->getCryptHandler()->setupSharedSecretNew(this->crypto.alpha, this->crypto.beta, (char*) private_key.data(), client_key.data());
+    connection->acknowledge_handler.reset();
+    this->crypto_handshake_state = CryptoHandshakeState::DONE;
 
-    auto& decoder = this->connection->packet_decoder();
+    auto& decoder = connection->packet_decoder();
     decoder.set_protocol_encrypted(true);
-    this->connection->send_packet_acknowledge(1, false); //Send the encrypted acknowledge (most the times the second packet; If not we're going into the resend loop)
+    connection->send_packet_acknowledge(1, false); //Send the encrypted acknowledge (most the times the second packet; If not we're going into the resend loop)
     return ts::command_result{error::ok};
 }

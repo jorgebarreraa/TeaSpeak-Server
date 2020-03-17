@@ -24,6 +24,7 @@
 #include "Configuration.h"
 #include "VirtualServer.h"
 #include "src/manager/ConversationManager.h"
+#include "src/server/udp-server/UDPServer.h"
 #include <misc/sassert.h>
 
 using namespace std;
@@ -313,64 +314,65 @@ bool VirtualServer::start(std::string& error) {
         }
     }
 
-    auto host = this->properties()[property::VIRTUALSERVER_HOST].as<string>();
-    if(config::binding::enforce_default_voice_host)
-        host = config::binding::DefaultVoiceHost;
+    {
+        auto host = this->properties()[property::VIRTUALSERVER_HOST].as<string>();
+        if(config::binding::enforce_default_voice_host)
+            host = config::binding::DefaultVoiceHost;
 
-    if(host.empty()){
-        error = "invalid host (\"" + host + "\")";
-        this->stop("failed to start", true);
-        return false;
-    }
-    if(this->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>() <= 0){
-        error = "invalid port";
-        this->stop("failed to start", true);
-        return false;
-    }
-
-    deque<shared_ptr<VoiceServerBinding>> bindings;
-    for(const auto& address : split_hosts(host, ',')) {
-        auto entry = make_shared<VoiceServerBinding>();
-        if(net::is_ipv4(address)) {
-            sockaddr_in addr{};
-            memset(&addr, 0, sizeof(addr));
-            addr.sin_family = AF_INET;
-            addr.sin_port = htons(this->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>());
-            if(!evaluateAddress4(address, addr.sin_addr)) {
-                logError(this->serverId, "Fail to resolve v4 address info for \"{}\"", address);
-                continue;
-            }
-
-            memcpy(&entry->address, &addr, sizeof(addr));
-        } else if(net::is_ipv6(address)) {
-            sockaddr_in6 addr{};
-            memset(&addr, 0, sizeof(addr));
-            addr.sin6_family = AF_INET6;
-            addr.sin6_port = htons(this->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>());
-            if(!evaluateAddress6(address, addr.sin6_addr)) {
-                logError(this->serverId, "Fail to resolve v6 address info for \"{}\"", address);
-                continue;
-            }
-
-            memcpy(&entry->address, &addr, sizeof(addr));
-        } else {
-            logError(this->serverId, "Failed to determinate address type for \"{}\"", address);
-            continue;
+        if(host.empty()){
+            error = "invalid host (\"" + host + "\")";
+            this->stop("failed to start", true);
+            return false;
         }
-        bindings.push_back(entry);
-    }
-    if(bindings.empty()) {
-        error = "failed to resole any host!";
-        this->stop("failed to start", false);
-        return false;
-    }
+        if(this->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>() <= 0){
+            error = "invalid port";
+            this->stop("failed to start", true);
+            return false;
+        }
 
-    //Setup voice server
-    udpVoiceServer = make_shared<VoiceServer>(self.lock());
-    if(!udpVoiceServer->start(bindings, error)) {
-        error = "could not start voice server. Message: " + error;
-        this->stop("failed to start", false);
-        return false;
+        deque<shared_ptr<VoiceServerBinding>> bindings;
+        for(const auto& address : split_hosts(host, ',')) {
+            auto entry = make_shared<VoiceServerBinding>();
+            if(net::is_ipv4(address)) {
+                sockaddr_in addr{};
+                memset(&addr, 0, sizeof(addr));
+                addr.sin_family = AF_INET;
+                addr.sin_port = htons(this->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>());
+                if(!evaluateAddress4(address, addr.sin_addr)) {
+                    logError(this->serverId, "Fail to resolve v4 address info for \"{}\"", address);
+                    continue;
+                }
+
+                memcpy(&entry->address, &addr, sizeof(addr));
+            } else if(net::is_ipv6(address)) {
+                sockaddr_in6 addr{};
+                memset(&addr, 0, sizeof(addr));
+                addr.sin6_family = AF_INET6;
+                addr.sin6_port = htons(this->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>());
+                if(!evaluateAddress6(address, addr.sin6_addr)) {
+                    logError(this->serverId, "Fail to resolve v6 address info for \"{}\"", address);
+                    continue;
+                }
+
+                memcpy(&entry->address, &addr, sizeof(addr));
+            } else {
+                logError(this->serverId, "Failed to determinate address type for \"{}\"", address);
+                continue;
+            }
+            bindings.push_back(entry);
+        }
+        if(bindings.empty()) {
+            error = "failed to resole any host!";
+            this->stop("failed to start", false);
+            return false;
+        }
+
+        auto result = serverInstance->udp_server()->register_virtual_server(this);
+        if(result != server::udp::ServerRegisterResult::SUCCESS) {
+            error = "failed to start udp voice server (" + std::to_string((int) result) + ")";
+            this->stop("failed to start", false);
+            return false;
+        }
     }
 
     if(ts::config::web::activated && serverInstance->sslManager()->web_ssl_options()) {
@@ -501,9 +503,7 @@ void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
     this->musicManager->disconnectBots();
 
     serverInstance->cancelExecute(this);
-
-    if(this->udpVoiceServer) this->udpVoiceServer->stop();
-    this->udpVoiceServer = nullptr;
+    serverInstance->udp_server()->unregister_virtual_server(this);
 
 #ifdef COMPILE_WEB_CLIENT
     if(this->webControlServer) this->webControlServer->stop();
@@ -637,30 +637,26 @@ std::shared_ptr<ConnectedClient> VirtualServer::findClient(std::string name, boo
 }
 
 bool VirtualServer::forEachClient(std::function<void(std::shared_ptr<ConnectedClient>)> function) {
-    for(const auto& elm : this->getClients()) {
-        shared_lock close_lock(elm->finalDisconnectLock, try_to_lock_t{});
-        if(close_lock.owns_lock()) //If not locked than client is on the way to disconnect
-            if(elm->state == ConnectionState::CONNECTED && elm->getType() != ClientType::CLIENT_INTERNAL) {
-                function(elm);
-            }
-    }
+    for(const auto& elm : this->getClients())
+        if(elm->state == ClientState::CONNECTED && elm->getType() != ClientType::CLIENT_INTERNAL)
+            function(elm);
     return true;
 }
 
 std::vector<std::shared_ptr<ConnectedClient>> VirtualServer::getClients() {
-    vector<shared_ptr<ConnectedClient>> clients;
+    vector<shared_ptr<ConnectedClient>> result{};
 
     {
         lock_guard lock(this->clients.lock);
-        clients.reserve(this->clients.count);
+        result.reserve(this->clients.count);
 
         for(auto& client : this->clients.clients) {
             if(!client) continue;
-            clients.push_back(client);
+            result.push_back(client);
         }
     }
 
-    return clients;
+    return result;
 }
 
 deque<shared_ptr<ConnectedClient>> VirtualServer::getClientsByChannel(std::shared_ptr<BasicChannel> channel) {
@@ -677,7 +673,7 @@ deque<shared_ptr<ConnectedClient>> VirtualServer::getClientsByChannel(std::share
     for(const auto& weak_client : weak_clients) {
         auto client = weak_client.lock();
         if(!client) continue;
-        if(client->connectionState() != ConnectionState::CONNECTED) continue;
+        if(client->connectionState() != ClientState::CONNECTED) continue;
         if(client->getChannel() != channel) continue; /* to be sure */
 
         result.push_back(move(client));
@@ -1189,7 +1185,7 @@ void VirtualServer::send_text_message(const std::shared_ptr<BasicChannel> &chann
     bool conversation_private = channel->properties()[property::CHANNEL_FLAG_CONVERSATION_PRIVATE].as<bool>();
     auto flag_password = channel->properties()[property::CHANNEL_FLAG_PASSWORD].as<bool>();
     for(const auto& client : this->getClients()) {
-        if(client->connectionState() != ConnectionState::CONNECTED)
+        if(client->connectionState() != ClientState::CONNECTED)
             continue;
 
         auto type = client->getType();

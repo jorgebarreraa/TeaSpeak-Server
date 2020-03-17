@@ -68,14 +68,13 @@ namespace ts {
                 friend class QueryServer;
                 friend class DataClient;
                 friend class SpeakingClient;
-                friend class connection::VoiceClientConnection;
                 friend class ts::GroupManager;
                 friend class VirtualServerManager;
             public:
                 explicit ConnectedClient(sql::SqlManager*, const std::shared_ptr<VirtualServer>& server);
                 ~ConnectedClient() override;
 
-                ConnectionState connectionState(){ return this->state; }
+                ClientState connectionState(){ return this->state; }
                 std::string getLoggingPeerIp() { return config::server::disable_ip_saving || (this->server && this->server->disable_ip_saving()) ? "X.X.X.X" : this->getPeerIp(); }
                 std::string getPeerIp(){ return this->isAddressV4() ? net::to_string(this->getAddressV4()->sin_addr) : this->isAddressV6() ? net::to_string(this->getAddressV6()->sin6_addr) : "localhost"; }
                 uint16_t getPeerPort(){ return ntohs(this->isAddressV4() ? this->getAddressV4()->sin_port : this->isAddressV6() ? this->getAddressV6()->sin6_port : (uint16_t) 0); }
@@ -273,27 +272,12 @@ namespace ts {
                  */
                 bool update_cached_permissions();
 
-                std::shared_lock<std::shared_mutex> require_connected_state(bool blocking = false) {
-                    //try_to_lock_t
-                    std::shared_lock<std::shared_mutex> disconnect_lock{};
-                    if(blocking) [[unlikely]]
-                        disconnect_lock = std::shared_lock{this->finalDisconnectLock};
-                    else
-                        disconnect_lock = std::shared_lock{this->finalDisconnectLock, std::try_to_lock};
-
-                    if(!disconnect_lock) [[unlikely]]
-                        return disconnect_lock;
-
-                    {
-                        std::lock_guard state_lock{this->state_lock};
-                        if(this->state != ConnectionState::CONNECTED)
-                            return {};
-                    }
-                    return disconnect_lock;
-                }
-
                 inline bool playlist_subscribed(const std::shared_ptr<ts::music::Playlist>& playlist) const {
                     return this->_subscribed_playlist.lock() == playlist;
+                }
+
+                [[nodiscard]] auto require_connected_state() {
+                    return ts::rwshared_lock{this->state_lock};
                 }
 
                 template <typename T = std::lock_guard<threads::Mutex>>
@@ -304,12 +288,10 @@ namespace ts {
                 sockaddr_storage remote_address;
 
                 //General states
-                std::mutex state_lock;
-                ConnectionState state{ConnectionState::UNKNWON};
+                ts::rw_mutex state_lock{};
+                ClientState state{ClientState::UNKNWON};
 
                 bool allowedToTalk = false;
-
-                std::shared_mutex finalDisconnectLock; /* locked before state lock! */
 
                 std::deque<std::weak_ptr<ConnectedClient>> visibleClients{}; /* variable locked with channel_lock */
                 std::deque<std::weak_ptr<ConnectedClient>> mutedClients{}; /* variable locked with channel_lock */
@@ -647,7 +629,7 @@ namespace ts {
                 this->connection_lock = std::move(other.connection_lock);
             }
 
-            inline bool valid() const { return !!this->client && !!this->connection_lock; }
+            inline bool valid() const { return !!this->client && this->connection_lock.shared_locked() && client->connectionState() == ClientState::CONNECTED; }
 
             inline operator bool() const { return this->valid(); }
 
@@ -661,7 +643,7 @@ namespace ts {
             T &operator*() { return *this->client; }
 
             std::shared_ptr<T> client;
-            std::shared_lock<std::shared_mutex> connection_lock{};
+            ts::rwshared_lock<ts::rw_mutex> connection_lock{};
         };
     }
 }

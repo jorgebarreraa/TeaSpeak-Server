@@ -629,6 +629,7 @@ bool ConnectedClient::handle_text_command(
             if(!vc) return false;
 
             send_message(_this.lock(), "Packet generations:");
+            auto& id_generator = vc->getConnection()->packet_encoder().id_generator();
             for(const auto& type : {
                     protocol::PacketTypeInfo::Command,
                     protocol::PacketTypeInfo::CommandLow,
@@ -639,8 +640,8 @@ bool ConnectedClient::handle_text_command(
                     protocol::PacketTypeInfo::Ping,
                     protocol::PacketTypeInfo::Pong}) {
 
-                auto id = vc->getConnection()->getPacketIdManager().currentPacketId(type);
-                auto gen = vc->getConnection()->getPacketIdManager().generationId(type);
+                auto id = id_generator.currentPacketId(type);
+                auto gen = id_generator.generationId(type);
                 send_message(_this.lock(), " OUT " + type.name() + " => generation: " + to_string(gen) + " id: " + to_string(id));
                 //auto& buffer = vc->getConnection()->packet_buffers()[type.type()];
                 //send_message(_this.lock(), " IN  " + type.name() + " => generation: " + to_string(buffer.generation(0)) + " id: " + to_string(buffer.current_index()));

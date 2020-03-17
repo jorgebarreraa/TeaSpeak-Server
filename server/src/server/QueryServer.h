@@ -80,6 +80,8 @@ namespace ts {
                 bool change_query_password(const std::shared_ptr<QueryAccount>& /* account */, const std::string& /* new password */);
 
                 threads::ThreadPool* executePool() { return this->_executePool; }
+                [[nodiscard]] inline event_base* io_event_loop() { return this->eventLoop; }
+                [[nodiscard]] inline std::thread::id io_event_loop_id() { return {}; }
             private:
                 sql::SqlManager* sql;
 

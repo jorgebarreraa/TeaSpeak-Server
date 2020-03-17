@@ -1,0 +1,9 @@
+The general namespace prefix is ts::
+
+TeaSpeak - Server: ts::server
+    Basic: ts::server
+    Sub-Server:
+        Query: ts::server::server::query
+        Voice: ts::server::server::udp
+        File:  ts::server::server::file
+        Web:   ts::server::server::web

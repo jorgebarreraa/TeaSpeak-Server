@@ -10,19 +10,18 @@ namespace ts::server {
     class QueryServer;
     class QueryAccount;
 
+    namespace server::query {
+        class QueryClientConnection;
+    }
+
     class QueryClient : public ConnectedClient {
             friend class QueryServer;
-
-            enum ConnectionType {
-                PLAIN,
-                SSL_ENCRIPTED,
-                UNKNOWN
-            };
+            friend class server::query::QueryClientConnection;
         public:
             QueryClient(QueryServer*, int sockfd);
             ~QueryClient() override;
 
-
+            [[nodiscard]] inline QueryServer* getQueryServer() { return this->handle; }
             void writeMessage(const std::string&);
 
             void sendCommand(const ts::Command &command, bool low = false) override;
@@ -30,7 +29,6 @@ namespace ts::server {
 
             bool disconnect(const std::string &reason) override;
             bool close_connection(const std::chrono::system_clock::time_point& timeout = std::chrono::system_clock::time_point()) override;
-            void disconnectFinal();
 
             bool eventActive(QueryEventGroup, QueryEventSpecifier);
             void toggleEvent(QueryEventGroup, QueryEventSpecifier, bool);
@@ -41,50 +39,25 @@ namespace ts::server {
 
             inline std::shared_ptr<QueryAccount> getQueryAccount() { return this->query_account; }
         protected:
-            void preInitialize();
-            void postInitialize();
+            /* Will be called as soon the connection has been initialized. This means directly within the initialize call or within the IO read callback. */
+            void handle_connection_initialized();
+            void handle_connection_finalized();
+
             void tick(const std::chrono::system_clock::time_point &time) override;
             void queryTick();
 
         protected:
-            void initializeSSL();
+            /* returns true if more commands are pending */
+            bool process_next_command();
 
-            bool handleMessage(const pipes::buffer_view&);
-            bool tickIOMessageProgress();
-
-            void handleMessageRead(int, short, void*);
-            void handleMessageWrite(int, short, void*);
-            void writeRawMessage(const std::string&);
-
-            void applySelfLock(const std::shared_ptr<QueryClient> &cl);
+            [[nodiscard]] bool initialize(std::string& /* error */, const std::shared_ptr<QueryClient> &cl);
         private:
             QueryServer* handle;
-
-            ConnectionType connectionType = ConnectionType::UNKNOWN;
-
+            server::query::QueryClientConnection* connection{nullptr};
             bool whitelisted = false;
-            int clientFd = -1;
 
-            ::event* readEvent = nullptr;
-            ::event* writeEvent = nullptr;
-            threads::Mutex closeLock;
-
-            pipes::SSL ssl_handler;
-
-            std::mutex buffer_lock;
-            std::deque<std::string> writeQueue;
-            std::deque<std::string> readQueue;
-
-            threads::Mutex flushThreadLock;
-            threads::Thread* flushThread = nullptr;
-            bool final_disconnected = false;
-
-            std::string lineBuffer;
             std::chrono::time_point<std::chrono::system_clock> connectedTimestamp;
             uint16_t eventMask[QueryEventGroup::QEVENTGROUP_MAX];
-
-            std::recursive_mutex lock_packet_handle;
-            std::recursive_mutex lock_query_tick;
 
             std::shared_ptr<QueryAccount> query_account;
         protected:

@@ -9,11 +9,15 @@
 #include <deque>
 
 namespace ts::server {
-    class VoiceClient;
+    class VirtualServer;
+}
 
-    namespace vserver {
-        class VirtualServerBase;
-    }
+namespace ts::connection {
+    class VoiceClientConnection;
+}
+
+namespace ts::server::vserver {
+    class VirtualServerBase;
 }
 
 namespace ts::server::server::udp {
@@ -61,14 +65,14 @@ namespace ts::server::server::udp {
 
         int file_descriptor{0};
 
-        event* event_read{};
-        event* event_write{};
+        struct event* event_read{};
+        struct event* event_write{};
 
         spin_lock write_queue_lock{};
         datagram_packet* dg_write_queue_head{nullptr};
         datagram_packet* dg_write_queue_tail{nullptr};
 
-        write_ring_queue<std::weak_ptr<VoiceClient>, 1024 * 8> voice_write_queue{};
+        write_ring_queue<std::weak_ptr<connection::VoiceClientConnection>, 1024 * 8> voice_write_queue{};
     };
 
     struct io_loop {
@@ -80,11 +84,16 @@ namespace ts::server::server::udp {
     };
 
     struct io_binding {
-        vserver::VirtualServerBase* virtual_server{nullptr};
+        VirtualServer* virtual_server{nullptr};
         sockaddr_storage address{};
 
         size_t loop_entry_index{0};
         std::vector<io_loop_entry*> loop_entries{};
+    };
+
+    enum struct ServerRegisterResult {
+        SUCCESS,
+        FAILED_TO_BIND
     };
 
     class Server {
@@ -95,19 +104,22 @@ namespace ts::server::server::udp {
             bool initialize(std::string& /* error */);
             void finalize();
 
-            void register_virtual_server(vserver::VirtualServerBase* /* server */);
+            ServerRegisterResult register_virtual_server(VirtualServer* /* server */);
             /* this will block until all executions have been finished */
-            void unregister_virtual_server(vserver::VirtualServerBase* /* server */);
+            void unregister_virtual_server(VirtualServer* /* server */);
 
 
-            void schedule_client_write(const std::shared_ptr<VoiceClient>& /* client */);
-
-            void unregister_client(const std::shared_ptr<VoiceClient>& /* client */);
+            void schedule_client_write(const std::shared_ptr<connection::VoiceClientConnection>& /* client */);
+            void unregister_client(const std::shared_ptr<connection::VoiceClientConnection>& /* client */);
         private:
             std::mutex io_lock{};
             std::vector<io_loop*> io_loops{};
 
             std::mutex bindings_lock{};
             std::vector<io_binding*> io_bindings{}; /* may contains nullptr! */
+
+            std::thread client_tick_thread{};
+
+            void execute_client_ticking();
     };
 }

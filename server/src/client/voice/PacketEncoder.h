@@ -83,6 +83,8 @@ namespace ts::server::server::udp {
             bool encode_packet(const std::shared_ptr<protocol::ServerPacket> &/* the packet */, EncodeFlags /* flags */);
             bool do_encode();
 
+            [[nodiscard]] inline protocol::PacketIdManager& id_generator() { return this->id_generator_; }
+
             [[nodiscard]] inline std::shared_ptr<stats::ConnectionStatistics> get_statistics() { return this->statistics_; }
             inline void set_statistics(const std::shared_ptr<stats::ConnectionStatistics>& stats) { this->statistics_ = stats; }
 
@@ -111,7 +113,7 @@ namespace ts::server::server::udp {
 
             /* ---------- Processing ---------- */
             /* automatically locked because packets of the same kind should be lock their "work_lock" from their WritePreprocessQueue object */
-            protocol::PacketIdManager id_generator{};
+            protocol::PacketIdManager id_generator_{};
 
             std::atomic<size_t> process_count{0};
 

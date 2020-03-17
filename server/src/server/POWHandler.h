@@ -4,7 +4,6 @@
 #include <netinet/in.h>
 #include <pipes/buffer.h>
 #include <Definitions.h>
-#include "VoiceServer.h"
 #include "src/VirtualServer.h"
 #include "./udp-server/PrecomputedPuzzles.h"
 

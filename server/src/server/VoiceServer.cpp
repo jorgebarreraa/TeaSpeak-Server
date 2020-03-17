@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include "VoiceServer.h"
+#include "../client/voice/VoiceClientConnection.h"
 #include "../client/voice/VoiceClient.h"
 #include "../Configuration.h"
 #include <log/LogUtils.h>
@@ -109,7 +110,7 @@ bool VoiceServer::start(const std::deque<std::shared_ptr<VoiceServerBinding>>& b
     return true;
 }
 
-void VoiceServer::triggerWrite(const std::shared_ptr<VoiceClient>& client) {
+void VoiceServer::triggerWrite(const std::shared_ptr<connection::VoiceClientConnection>& client) {
     if(!client) {
         logError(this->server->getServerId(), "Invalid client for triggerWrite()");
         return;
@@ -118,7 +119,7 @@ void VoiceServer::triggerWrite(const std::shared_ptr<VoiceClient>& client) {
     this->io->invoke_write(client);
 }
 
-void VoiceServer::schedule_command_handling(const ts::server::VoiceClient *client) {
+void VoiceServer::schedule_command_handling(const connection::VoiceClientConnection *client) {
     auto vmanager = serverInstance->getVoiceServerManager();
     if(!vmanager)
         return;
@@ -129,7 +130,7 @@ void VoiceServer::schedule_command_handling(const ts::server::VoiceClient *clien
     evloop->schedule(client->event_handle_packet);
 }
 
-void VoiceServer::tickHandshakingClients() {
+void VoiceServer::tickClients() {
     this->pow_handler->execute_tick();
 
     decltype(this->activeConnections) connections;
@@ -138,8 +139,7 @@ void VoiceServer::tickHandshakingClients() {
         connections = this->activeConnections;
     }
     for(const auto& client : connections)
-        if(client->state == ConnectionState::INIT_HIGH || client->state == ConnectionState::INIT_LOW)
-            client->tick(system_clock::now());
+        client->tick();
 }
 
 void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &now, std::chrono::system_clock::time_point &next) {
@@ -157,7 +157,7 @@ void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &no
         if (connection->acknowledge_handler.execute_resend(now, next, buffers, error) < 0) {
             debugMessage(client->getServerId(), "{} Failed to execute packet resend: {}", CLIENT_STR_LOG_PREFIX_(client), error);
 
-            if(client->state == ConnectionState::CONNECTED) {
+            if(client->state == ClientState::CONNECTED) {
                 client->disconnect(ViewReasonId::VREASON_TIMEOUT, config::messages::timeout::packet_resend_failed, nullptr, true);
             } else {
                 client->close_connection(system_clock::now() + seconds(1));
@@ -342,7 +342,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
             continue;
 
         if(memcmp(&client->remote_address, &remote_address, sizeof(sockaddr_storage)) != 0) { /* verify the remote address */
-            if((read_buffer[12] & 0x80) == 0 && client->state == ConnectionState::CONNECTED) { /* only encrypted packets are allowed */
+            if((read_buffer[12] & 0x80) == 0 && client->state == ClientState::CONNECTED) { /* only encrypted packets are allowed */
                 if(client->connection->verify_encryption(read_buffer.view(0, bytes_read))) { /* the ip had changed */
                     auto old_address = net::to_string(client->remote_address);
                     auto new_address = net::to_string(remote_address);
@@ -357,7 +357,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
             }
         }
 
-        if(client->state != ConnectionState::DISCONNECTED){
+        if(client->state != ClientState::DISCONNECTED){
             client->connection->handle_incoming_datagram(read_buffer.view(0, bytes_read));
             client = nullptr;
         }

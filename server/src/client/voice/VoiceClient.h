@@ -7,7 +7,6 @@
 #include <netinet/in.h>
 #include <deque>
 #include <cstdint>
-#include <src/server/VoiceServer.h>
 #include <EventLoop.h>
 #include "../SpeakingClient.h"
 #include "../ConnectedClient.h"
@@ -42,12 +41,10 @@ namespace ts {
         class VoiceClient : public SpeakingClient {
                 friend class VirtualServer;
                 friend class VoiceServer;
-                friend class ts::server::server::udp::POWHandler;
                 friend class ts::connection::VoiceClientConnection;
                 friend class ConnectedClient;
-                friend class io::IOServerHandler;
             public:
-                VoiceClient(const std::shared_ptr<VoiceServer>& server,const sockaddr_storage*);
+                VoiceClient(const std::shared_ptr<VirtualServer>& server,const sockaddr_storage*);
                 ~VoiceClient();
 
                 bool close_connection(const std::chrono::system_clock::time_point &timeout) override;
@@ -60,52 +57,35 @@ namespace ts {
                 /* Note: Order is only guaranteed if progressDirectly is on! */
                 virtual void sendCommand0(const std::string_view& /* data */, bool low = false, bool progressDirectly = false, std::unique_ptr<threads::Future<bool>> listener = nullptr);
 
-                connection::VoiceClientConnection* getConnection(){ return connection; }
-                std::shared_ptr<VoiceServer> getVoiceServer(){ return voice_server; }
-                std::chrono::milliseconds calculatePing(){ return ping; }
+                /* the connection might be null! */
+                [[nodiscard]] inline auto connection() { return this->connection_; }
+                [[nodiscard]] std::chrono::milliseconds calculatePing();
             private:
-                connection::VoiceClientConnection* connection;
+                std::shared_ptr<connection::VoiceClientConnection> connection_{nullptr};
 
             protected:
-                std::shared_ptr<VoiceServer> voice_server;
+                void initialize(const std::shared_ptr<connection::VoiceClientConnection>& /* connection */);
+                void finalize();
 
-                void initialize();
                 virtual void tick(const std::chrono::system_clock::time_point &time) override;
-
-                void handlePacketCommand(const pipes::buffer_view&);
-                //Handshake helpers
-
 
             public:
                 void send_voice_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;
                 void send_voice_whisper_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;
 
             protected:
+                void handlePacketCommand(const pipes::buffer_view&);
                 virtual command_result handleCommand(Command &command) override;
-
-                //Ping/pong
-                uint16_t lastPingId = 0;
-                std::chrono::milliseconds ping = std::chrono::milliseconds(0);
-                std::chrono::system_clock::time_point lastPingResponse;
-                std::chrono::system_clock::time_point lastPingRequest;
 
                 std::chrono::system_clock::time_point last_packet_handshake;
 
             private:
-                int socket = 0;
-                io::pktinfo_storage address_info;
-
-                void finalDisconnect();
-                bool final_disconnected = false;
 
                 //General TS3 manager commands
                 command_result handleCommandClientInitIv(Command&);
                 command_result handleCommandClientEk(Command&);
                 command_result handleCommandClientInit(Command&) override;
                 command_result handleCommandClientDisconnect(Command&);
-
-                //Locked by finalDisconnect, disconnect and close connection
-                std::shared_ptr<threads::Thread> flushing_thread;
 
                 struct {
                     bool client_init = false;
@@ -118,8 +98,11 @@ namespace ts {
                     std::shared_ptr<ecc_key> remote_key;
                 } crypto;
 
-                std::shared_ptr<event::ProxiedEventEntry<VoiceClient>> event_handle_packet;
-                void execute_handle_packet(const std::chrono::system_clock::time_point& /* scheduled */);
+                enum struct CryptoHandshakeState {
+                    INITEV,
+                    CLIENT_EK,
+                    DONE
+                } crypto_handshake_state{CryptoHandshakeState::INITEV};
         };
     }
 }

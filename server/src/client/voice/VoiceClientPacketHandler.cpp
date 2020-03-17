@@ -1,7 +1,6 @@
 #include <misc/endianness.h>
 #include <log/LogUtils.h>
-#include "../web/WebClient.h"
-#include "VoiceClient.h"
+#include "./VoiceClient.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -10,6 +9,11 @@ using namespace ts::protocol;
 
 //#define PKT_LOG_PING
 void VoiceClient::handlePacketCommand(const pipes::buffer_view& command_string) {
+    {
+        std::lock_guard slock{this->state_lock};
+        if(this->state == ClientState::DISCONNECTED) return;
+    }
+
     std::unique_ptr<Command> command;
     command_result result{};
     try {

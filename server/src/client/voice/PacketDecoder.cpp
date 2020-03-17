@@ -7,11 +7,13 @@
 #include <protocol/buffers.h>
 #include <protocol/AcknowledgeManager.h>
 #include <protocol/CompressionHandler.h>
-#include <protocol/CryptHandler.cpp>
+#include <protocol/CryptHandler.h>
 
 #include "../../ConnectionStatistics.h"
 
 using namespace ts;
+using namespace ts::protocol;
+using namespace ts::connection;
 using namespace ts::server::server::udp;
 
 PacketDecoder::PacketDecoder(ts::connection::CryptHandler *crypt_handler)
@@ -69,7 +71,7 @@ PacketDecodeResult PacketDecoder::decode_incoming_data_(std::string& error, bool
         /* handle the order stuff */
         auto& fragment_buffer = this->_command_fragment_buffers[PacketDecoder::command_fragment_buffer_index(packet_parser.type())];
 
-        unique_lock queue_lock(fragment_buffer.buffer_lock);
+        std::unique_lock queue_lock(fragment_buffer.buffer_lock);
         auto result = fragment_buffer.accept_index(packet_parser.packet_id());
         if(result != 0) { /* packet index is ahead buffer index */
             error = "pid: " + std::to_string(packet_parser.packet_id()) + ",";
@@ -78,7 +80,7 @@ PacketDecodeResult PacketDecoder::decode_incoming_data_(std::string& error, bool
 
             if(result == -1) { /* underflow */
                 /* we've already got the packet, but the client dosn't know that so we've to send the acknowledge again */
-                this->callback_send_acknowledge(packet_parser.packet_id(), packet_parser.type() == protocol::COMMAND_LOW);
+                this->callback_send_acknowledge(this->callback_argument, packet_parser.packet_id(), packet_parser.type() == protocol::COMMAND_LOW);
                 return PacketDecodeResult::DUPLICATED_PACKET;
             }
 
@@ -145,7 +147,7 @@ PacketDecodeResult PacketDecoder::decode_incoming_data_(std::string& error, bool
         };
 
         {
-            unique_lock queue_lock(fragment_buffer.buffer_lock);
+            std::unique_lock queue_lock(fragment_buffer.buffer_lock);
 
             if(!fragment_buffer.insert_index(packet_parser.packet_id(), std::move(fragment_entry)))
                 return PacketDecodeResult::COMMAND_INSTERT_FAILED;
@@ -156,6 +158,8 @@ PacketDecodeResult PacketDecoder::decode_incoming_data_(std::string& error, bool
     } else {
         this->callback_decoded_packet(this->callback_argument, packet_parser);
     }
+
+    return PacketDecodeResult::SUCCESS;
 }
 
 bool PacketDecoder::verify_encryption(const pipes::buffer_view &buffer) {
@@ -169,14 +173,14 @@ bool PacketDecoder::verify_encryption(const pipes::buffer_view &buffer) {
 CommandReassembleResult PacketDecoder::reassemble_command(pipes::buffer &result, bool &is_command_low) {
     bool more_commands_pending{false};
     command_fragment_buffer_t* buffer{nullptr};
-    unique_lock<std::recursive_timed_mutex> buffer_lock; /* general buffer lock */
+    std::unique_lock<std::recursive_timed_mutex> buffer_lock; /* general buffer lock */
 
     {
         //FIXME: Currently command low packets cant be handled if there is a command packet stuck in reassemble queue
 
         /* handle commands before command low packets */
         for(auto& buf : this->_command_fragment_buffers) {
-            unique_lock ring_lock(buf.buffer_lock, try_to_lock);
+            std::unique_lock ring_lock(buf.buffer_lock, std::try_to_lock);
             if(!ring_lock.owns_lock()) continue;
 
             if(buf.front_set()) {
@@ -284,13 +288,13 @@ void PacketDecoder::force_insert_command(const pipes::buffer_view &buffer) {
 
     {
         auto& fragment_buffer = this->_command_fragment_buffers[command_fragment_buffer_index(protocol::COMMAND)];
-        unique_lock queue_lock(fragment_buffer.buffer_lock);
+        std::unique_lock queue_lock(fragment_buffer.buffer_lock);
         fragment_buffer.push_front(std::move(fragment_entry));
     }
 }
 
 void PacketDecoder::register_initiv_packet() {
     auto& fragment_buffer = this->_command_fragment_buffers[command_fragment_buffer_index(protocol::COMMAND)];
-    unique_lock buffer_lock(fragment_buffer.buffer_lock);
+    std::unique_lock buffer_lock(fragment_buffer.buffer_lock);
     fragment_buffer.set_full_index_to(1); /* the first packet (0) is already the clientinitiv packet */
 }

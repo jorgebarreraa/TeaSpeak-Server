@@ -7,6 +7,7 @@ General lock order:
 When executing a command:
     Lock order:
     - Client execute lock
+    - Client state lock
     - Server state lock (Server should not try to change state while a client is executing something)
     Notes:
     The server might be null or the default server.

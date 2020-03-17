@@ -535,7 +535,7 @@ bool ConnectedClient::notifyClientLeftViewBanned(const std::shared_ptr<Connected
 }
 
 bool ConnectedClient::sendNeededPermissions(bool enforce) {
-    if(!enforce && this->state != ConnectionState::CONNECTED) return false;
+    if(!enforce && this->state != ClientState::CONNECTED) return false;
 
     if(!enforce && chrono::system_clock::now() - this->lastNeededNotify < chrono::seconds(5) && this->lastNeededPermissionNotifyChannel == this->currentChannel) { //Dont spam these (hang up ui)
         this->requireNeededPermissionResend = true;
@@ -720,7 +720,7 @@ void ConnectedClient::sendChannelDescription(const std::shared_ptr<BasicChannel>
 
 void ConnectedClient::tick(const std::chrono::system_clock::time_point &time) {
     ALARM_TIMER(A1, "ConnectedClient::tick", milliseconds(2));
-    if(this->state == ConnectionState::CONNECTED) {
+    if(this->state == ClientState::CONNECTED) {
         if(this->requireNeededPermissionResend)
             this->sendNeededPermissions(false);
         if(this->lastOnlineTimestamp.time_since_epoch().count() == 0) {
@@ -833,7 +833,7 @@ bool ConnectedClient::handleCommandFull(Command& cmd, bool disconnectOnFail) {
     if(generateReturnStatus)
         this->notifyError(result, cmd["return_code"].size() > 0 ? cmd["return_code"].first().as<std::string>() : "");
 
-    if(result.error_code() != error::ok && this->state == ConnectionState::INIT_HIGH)
+    if(result.error_code() != error::ok && this->state == ClientState::INITIALIZING)
         this->close_connection(system_clock::now()); //Disconnect now
 
     for (const auto& handler : postCommandHandler)

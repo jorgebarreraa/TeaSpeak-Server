@@ -622,7 +622,7 @@ command_result SpeakingClient::handleCommandClientInit(Command& cmd) {
     {
         for(const auto &cl : this->server->getClients())
             if((cl->getType() == CLIENT_TEAMSPEAK || cl->getType() == CLIENT_WEB || cl->getType() == CLIENT_TEASPEAK || cl->getType() == CLIENT_MUSIC))
-                if(cl->connectionState() <= ConnectionState::CONNECTED && cl->connectionState() >= ConnectionState::INIT_HIGH)
+                if(cl->connectionState() <= ClientState::CONNECTED && cl->connectionState() >= ClientState::CONNECTED) //TODO: Get "real" state and do not ignore just initializing clients!
                     count++;
     }
 
@@ -653,19 +653,8 @@ command_result SpeakingClient::handleCommandClientInit(Command& cmd) {
         }
     }
 
-    this->postCommandHandler.emplace_back([&](){
-        auto self = dynamic_pointer_cast<SpeakingClient>(_this.lock());
-        std::thread([self](){
-            if(self->state != ConnectionState::INIT_HIGH) return;
-            try {
-                self->processJoin();
-            } catch (std::exception& ex) {
-                logError(self->getServerId(), "Failed to proceed client join for {}. Got exception with message {}", CLIENT_STR_LOG_PREFIX_(self), ex.what());
-                self->close_connection(chrono::system_clock::now() + chrono::seconds{5});
-            }
-        }).detach();
-    });
-
+    /* we're not doing this anymore from a different thread */
+    this->processJoin();
     debugMessage(this->getServerId(), "{} Client init timings: {}", CLIENT_STR_LOG_PREFIX, TIMING_FINISH(timings));
     return command_result{error::ok};
 }
@@ -679,7 +668,7 @@ void SpeakingClient::processJoin() {
     this->resetIdleTime();
     threads::MutexLock lock(this->command_lock); //Don't process any commands!
 
-    if(this->state != ConnectionState::INIT_HIGH) {
+    if(this->state != ClientState::INITIALIZING) {
         logError(this->getServerId(), "{} Invalid processJoin() connection state!", CLIENT_STR_LOG_PREFIX);
         return;
     }
@@ -729,7 +718,7 @@ void SpeakingClient::processJoin() {
     TIMING_STEP(timings, "assign chan");
 
     this->sendChannelList(true);
-    this->state = ConnectionState::CONNECTED;
+    this->state = ClientState::CONNECTED;
     TIMING_STEP(timings, "send chan t");
 
     /* trick the join method */
@@ -767,7 +756,7 @@ void SpeakingClient::processJoin() {
 void SpeakingClient::processLeave() {
     auto ownLock = _this.lock();
     auto server = this->getServer();
-    if(server){
+    if(server) {
         logMessage(this->getServerId(), "Voice client {}/{} ({}) from {} left.", this->getClientDatabaseId(), this->getUid(), this->getDisplayName(), this->getLoggingPeerIp() + ":" + to_string(this->getPeerPort()));
         {
             unique_lock server_channel_lock(this->server->channel_tree_lock);
@@ -776,14 +765,6 @@ void SpeakingClient::processLeave() {
         server->groups->disableCache(ownLock->getClientDatabaseId());
         server->musicManager->cleanup_client_bots(this->getClientDatabaseId());
         //ref_server = nullptr; Removed caused nullptr exceptions
-    }
-    {   //Delete own viewing clients
-        /*
-         * No need, are only weak references!
-        threads::MutexLock l(this->viewLock);
-        this->visibleClients.clear();
-        this->mutedClients.clear();
-         */
     }
 }
 
@@ -815,7 +796,7 @@ void SpeakingClient::tick(const std::chrono::system_clock::time_point &time) {
     ALARM_TIMER(A1, "SpeakingClient::tick", milliseconds(2));
     this->updateSpeak(true, time);
 
-    if(this->state == ConnectionState::CONNECTED) {
+    if(this->state == ClientState::CONNECTED) {
         if(this->max_idle_time.has_value) {
             auto max_idle = this->max_idle_time.value;
             if(max_idle > 0 && this->idleTimestamp.time_since_epoch().count() > 0 && duration_cast<seconds>(time - this->idleTimestamp).count() > max_idle) {
@@ -833,7 +814,7 @@ void SpeakingClient::updateChannelClientProperties(bool channel_lock, bool notif
 }
 
 command_result SpeakingClient::handleCommand(Command &command) {
-    if(this->connectionState() == ConnectionState::INIT_HIGH) {
+    if(this->connectionState() == ClientState::INITIALIZING) {
         if(this->handshake.state == HandshakeState::BEGIN || this->handshake.state == HandshakeState::IDENTITY_PROOF) {
             command_result result;
             if(command.command() == "handshakebegin")

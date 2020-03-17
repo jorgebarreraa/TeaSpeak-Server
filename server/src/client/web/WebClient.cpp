@@ -26,7 +26,7 @@ WebClient::WebClient(WebControlServer* server, int fd) : SpeakingClient(server->
     memtrack::allocated<WebClient>(this);
 
     assert(server->getTS());
-    this->state = ConnectionState::INIT_LOW;
+    this->state = ClientState::INITIALIZING;
     this->file_descriptor = fd;
 }
 
@@ -178,9 +178,9 @@ bool WebClient::close_connection(const std::chrono::system_clock::time_point& ti
     assert(self_lock);
 
     unique_lock state_lock(this->state_lock);
-    if(this->state == ConnectionState::DISCONNECTED) return false;
-    if(this->state == ConnectionState::DISCONNECTING && flushing) return true;
-    this->state = flushing ? ConnectionState::DISCONNECTING : ConnectionState::DISCONNECTED;
+    if(this->state == ClientState::DISCONNECTED) return false;
+    if(this->state == ClientState::DISCONNECTING && flushing) return true;
+    this->state = flushing ? ClientState::DISCONNECTING : ClientState::DISCONNECTED;
 
     unique_lock close_lock(this->close_lock);
     state_lock.unlock();
@@ -203,7 +203,7 @@ bool WebClient::close_connection(const std::chrono::system_clock::time_point& ti
             while(true) {
                 {
                     lock_guard lock(self_lock->state_lock);
-                    if(self_lock->state != ConnectionState::DISCONNECTING) return; /* somebody else had this problem now */
+                    if(self_lock->state != ClientState::DISCONNECTING) return; /* somebody else had this problem now */
                 }
 
                 flag_flushed = true;
@@ -226,8 +226,8 @@ bool WebClient::close_connection(const std::chrono::system_clock::time_point& ti
 
             {
                 lock_guard lock(self_lock->state_lock);
-                if(self_lock->state != ConnectionState::DISCONNECTING) return; /* somebody else had this problem now */
-                self_lock->state = ConnectionState::DISCONNECTED;
+                if(self_lock->state != ClientState::DISCONNECTING) return; /* somebody else had this problem now */
+                self_lock->state = ClientState::DISCONNECTED;
             }
             /* we can lock here again because we've already ensured that we're still disconnecting and updated the status to disconnected.
              * So no thread will wait for this thread while close_lock had been locked
@@ -246,7 +246,7 @@ bool WebClient::close_connection(const std::chrono::system_clock::time_point& ti
 }
 
 command_result WebClient::handleCommand(Command &command) {
-    if(this->connectionState() == ConnectionState::INIT_HIGH && this->handshake.state == HandshakeState::SUCCEEDED){
+    if(this->connectionState() == ClientState::INIT_HIGH && this->handshake.state == HandshakeState::SUCCEEDED){
         if(command.command() == "clientinit") {
             auto result = this->handleCommandClientInit(command);
             if(result.error_code())
@@ -289,7 +289,7 @@ void WebClient::tick(const std::chrono::system_clock::time_point& point) {
 }
 
 void WebClient::onWSConnected() {
-    this->state = ConnectionState::INIT_HIGH;
+    this->state = ClientState::INIT_HIGH;
     this->handshake.state = HandshakeState::BEGIN;
     debugMessage(this->getServerId(), "{} WebSocket handshake completed!", CLIENT_STR_LOG_PREFIX);
     //TODO here!

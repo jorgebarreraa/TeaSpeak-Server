@@ -30,7 +30,7 @@ void PacketEncoder::reset() {
 
         category.queue.clear();
     }
-    this->id_generator.reset();
+    this->id_generator_.reset();
 }
 
 bool PacketEncoder::encode_packet(const std::shared_ptr<protocol::ServerPacket> &original_packet, EncodeFlags flags) {
@@ -191,7 +191,7 @@ PacketEncodeResult PacketEncoder::encode_packet_(std::string& error,
     /* apply packet ids */
     for(const auto& fragment : fragments) {
         if(!fragment->memory_state.id_branded)
-            fragment->applyPacketId(this->id_generator);
+            fragment->applyPacketId(this->id_generator_);
     }
     work_lock.unlock(); /* the rest could be unordered */
 

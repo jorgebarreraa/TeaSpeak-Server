@@ -12,8 +12,11 @@ namespace ts {
     namespace server {
         class VirtualServer;
         class VoiceServer;
-        class VoiceClient;
     }
+    namespace connection {
+        class VoiceClientConnection;
+    }
+
     namespace io {
         union pktinfo_storage {
             in_pktinfo v4;
@@ -84,7 +87,7 @@ namespace ts {
             datagram_packet_t dg_write_queue_head = nullptr;
             datagram_packet_t dg_write_queue_tail = nullptr;
 
-            std::deque<std::weak_ptr<server::VoiceClient>> voice_write_queue;
+            std::deque<std::weak_ptr<connection::VoiceClientConnection>> voice_write_queue;
 
             inline datagram_packet_t pop_dg_write_queue() {
                 std::lock_guard lock(this->write_queue_lock);
@@ -112,13 +115,13 @@ namespace ts {
                 this->dg_write_queue_tail = packet;
             }
 
-            inline void push_voice_write_queue(const std::shared_ptr<server::VoiceClient>& client) {
+            inline void push_voice_write_queue(const std::shared_ptr<connection::VoiceClientConnection>& client) {
                 std::lock_guard lock(this->write_queue_lock);
                 this->voice_write_queue.push_back(client);
             }
 
             /* return 0 on success | 1 on there is more, but success | 2 on empty */
-            inline int pop_voice_write_queue(std::shared_ptr<server::VoiceClient>& result) {
+            inline int pop_voice_write_queue(std::shared_ptr<connection::VoiceClientConnection>& result) {
                 std::lock_guard lock(this->write_queue_lock);
 
                 auto it_begin = this->voice_write_queue.begin();

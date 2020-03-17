@@ -1,12 +1,13 @@
 #include <misc/endianness.h>
 #include <algorithm>
 #include <log/LogUtils.h>
-#include "../../server/VoiceServer.h"
 #include <misc/memtracker.h>
 #include <protocol/Packet.h>
 #include <ThreadPool/Timer.h>
 #include "./VoiceClientConnection.h"
 #include "./VoiceClient.h"
+#include "src/server/udp-server/UDPServer.h"
+#include "src/InstanceHandler.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -15,7 +16,9 @@ using namespace ts::connection;
 using namespace ts::protocol;
 using namespace ts::server;
 
-VoiceClientConnection::VoiceClientConnection(VoiceClient* client) :
+VoiceClientConnection::VoiceClientConnection(server::server::udp::Server* server, const std::shared_ptr<server::VoiceClient>& client, int socket) :
+        socket{socket},
+        udp_server{server},
         packet_encoder_{&this->crypt_handler, &this->compress_handler, &this->acknowledge_handler},
         packet_decoder_{&this->crypt_handler} {
     memtrack::allocated<VoiceClientConnection>(this);
@@ -43,13 +46,24 @@ VoiceClientConnection::VoiceClientConnection(VoiceClient* client) :
     this->ping_handler_.callback_send_ping = [](auto _this, auto& a1) {
         reinterpret_cast<VoiceClientConnection*>(_this)->send_packet_ping(a1);
     };
-    //TODO: The two other callbacks!
+    this->ping_handler_.callback_send_recovery_command = [](auto _this) {
+        reinterpret_cast<VoiceClientConnection*>(_this)->send_packet_ping_recovery();
+    };
+    this->ping_handler_.callback_time_outed = [](auto _this) {
+        reinterpret_cast<VoiceClientConnection*>(_this)->handle_ping_timeout();
+    };
 
     this->server_id = client->getServerId();
-    this->client_handle = client;
+    this->client_handle_ = client;
 
     this->crypt_handler.reset();
     debugMessage(this->server_id, "Allocated new voice client connection at {}", (void*) this);
+}
+
+void VoiceClientConnection::initialize(const std::shared_ptr<VoiceClientConnection> &self) {
+    assert(&*self == this);
+    this->weak_this = self;
+    this->event_handle_packet = make_shared<event::ProxiedEventEntry<VoiceClientConnection>>(self, &VoiceClientConnection::execute_handle_command_packets);
 }
 
 VoiceClientConnection::~VoiceClientConnection() {
@@ -61,16 +75,25 @@ VoiceClientConnection::~VoiceClientConnection() {
         this->write_queue.clear();
     }
 
-    this->client_handle = nullptr;
+    this->client_handle_ = nullptr;
     memtrack::freed<VoiceClientConnection>(this);
 }
 
-void VoiceClientConnection::register_client_for_write() {
-    std::shared_lock client_lock{this->client_mutex};
-    if(!this->client_handle) return;
+void VoiceClientConnection::register_for_write() {
+    auto self = this->weak_this.lock();
+    assert(self);
+    this->udp_server->schedule_client_write(self);
+}
 
-    if(this->client_handle->voice_server)
-        this->client_handle->voice_server->triggerWrite(dynamic_pointer_cast<VoiceClient>(this->client_handle->_this.lock()));
+void VoiceClientConnection::register_for_command_handling() {
+    auto vmanager = serverInstance->getVoiceServerManager();
+    if(!vmanager)
+        return;
+    auto evloop = vmanager->get_executor_loop();
+    if(!evloop)
+        return;
+
+    evloop->schedule(this->event_handle_packet);
 }
 
 #ifdef CLIENT_LOG_PREFIX
@@ -82,14 +105,7 @@ void VoiceClientConnection::register_client_for_write() {
 
 void VoiceClientConnection::handle_incoming_datagram(const pipes::buffer_view& buffer) {
     auto command_pending = this->packet_decoder_.decode_incoming_data(buffer);
-    if(command_pending) {
-        std::shared_lock clock{this->client_mutex};
-        if(!this->client_handle) return; //TODO: Warn etc?
-
-        auto voice_server = this->client_handle->voice_server;
-        if(voice_server)
-            voice_server->schedule_command_handling(this->client_handle);
-    }
+    if(command_pending) this->register_for_command_handling();
 }
 
 bool VoiceClientConnection::verify_encryption(const pipes::buffer_view &buffer) {
@@ -98,20 +114,27 @@ bool VoiceClientConnection::verify_encryption(const pipes::buffer_view &buffer) 
 
 void VoiceClientConnection::handle_decoded_packet(const ts::protocol::ClientPacketParser &packet) {
     auto packet_type = packet.type();
-    if(packet_type == PacketType::VOICE ) {
-        std::shared_lock clock{this->client_mutex};
-        if(!this->client_handle) return; //TODO: Warn etc?
+    if(packet_type == PacketType::VOICE) {
+        auto client = this->client_handle_;
+        if(!client) [[unlikely]] {
+            logWarning(this->server_id, "Received voice data for client, but we've no client associated with the connection.");
+            return;
+        }
 
-        this->client_handle->handlePacketVoice(packet.payload(), (packet.flags() & PacketFlag::Compressed) > 0, (packet.flags() & PacketFlag::Fragmented) > 0);
+        client->handlePacketVoice(packet.payload(), (packet.flags() & PacketFlag::Compressed) > 0, (packet.flags() & PacketFlag::Fragmented) > 0);
     } else if(packet_type == PacketType::VOICE_WHISPER) {
-        std::shared_lock clock{this->client_mutex};
-        if(!this->client_handle) return; //TODO: Warn etc?
+        auto client = this->client_handle_;
+        if(!client) [[unlikely]] {
+            logWarning(this->server_id, "Received voice whisper data for client, but we've no client associated with the connection.");
+            return;
+        }
 
-        this->client_handle->handlePacketVoice(packet.payload(), (packet.flags() & PacketFlag::Compressed) > 0, (packet.flags() & PacketFlag::Fragmented) > 0);
+        client->handlePacketVoice(packet.payload(), (packet.flags() & PacketFlag::Compressed) > 0, (packet.flags() & PacketFlag::Fragmented) > 0);
     } else if(packet_type == PacketType::ACK || packet_type == PacketType::ACK_LOW) {
         string error{};
         if(!this->acknowledge_handler.process_acknowledge(packet.type(), packet.payload(), error))
             debugMessage(this->server_id, "{} Failed to handle acknowledge: {}", this->client_log_prefix(), error);
+        this->ping_handler_.received_command_acknowledged();
     } else if(packet_type == PacketType::PING) {
         /* just send a pong response */
         char buffer[2];
@@ -122,8 +145,7 @@ void VoiceClientConnection::handle_decoded_packet(const ts::protocol::ClientPack
     } else if(packet_type == PacketType::PONG) {
         if(packet.payload_length() < 2) return;
 
-        uint16_t ping_id = be2le16((char*) packet.payload().data_ptr());
-        //TODO: Ping handler handle ping
+        this->ping_handler_.received_pong(be2le16((char*) packet.payload().data_ptr()));
     } else if(packet_type == PacketType::COMMAND || packet_type == PacketType::COMMAND_LOW) {
         logCritical(this->server_id, "{} Received command packet within handle_decoded_packet callback.", this->client_log_prefix());
     } else if(packet_type == PacketType::INIT1) {
@@ -188,12 +210,22 @@ void VoiceClientConnection::send_packet_ping(uint16_t& ping_id) {
     ping_id = packet->packetId();
 }
 
+void VoiceClientConnection::send_packet_ping_recovery() {
+    const char* command = "notifyserverpingrecovery";
+    auto packet = make_shared<protocol::ServerPacket>(protocol::PacketTypeInfo::Command,
+            pipes::buffer_view{(void*) command, strlen(command)}
+    );
+    this->send_packet(packet);
+}
+
 void VoiceClientConnection::execute_handle_command_packets(const std::chrono::system_clock::time_point& /* scheduled */) {
     if((int) this->connection_state_ >= (int) ClientConnectionState::DISCONNECTING)
         return;
 
-    std::shared_lock clock{this->client_handle};
-    if(!this->client_handle) return; //TODO: Warn etc?
+    auto client = this->client_handle_;
+    if(!client) [[unlikely]]
+        return;
+    std::lock_guard clock{client->command_lock};
 
     using CommandReassembleResult = ts::server::server::udp::CommandReassembleResult;
 
@@ -218,7 +250,7 @@ void VoiceClientConnection::execute_handle_command_packets(const std::chrono::sy
 
     auto startTime = system_clock::now();
     try {
-        this->client_handle->handlePacketCommand(payload);
+        client->handlePacketCommand(payload);
     } catch (std::exception& ex) {
         logCritical(this->server_id, "{} An exception has been thrown within command handling, which reached to root handler. This should not happen! (Message: {})", this->client_log_prefix(), ex.what());
     }
@@ -237,11 +269,8 @@ void VoiceClientConnection::execute_handle_command_packets(const std::chrono::sy
         );
     }
 
-    if(command_status == CommandReassembleResult::MORE_COMMANDS_PENDING) {
-        auto voice_server = this->client_handle->voice_server;
-        if(voice_server)
-            voice_server->schedule_command_handling(this->client_handle);
-    }
+    if(command_status == CommandReassembleResult::MORE_COMMANDS_PENDING)
+        this->register_for_command_handling();
 }
 
 
@@ -257,7 +286,7 @@ void VoiceClientConnection::send_packet(const shared_ptr<protocol::ServerPacket>
         flags |= (unsigned) EncodeFlags::sync;
 
     if(this->packet_encoder_.encode_packet(original_packet, (EncodeFlags) flags))
-        this->register_client_for_write();
+        this->register_for_write();
 }
 
 void VoiceClientConnection::handle_encode_error(const shared_ptr<protocol::ServerPacket> &packet,
@@ -290,7 +319,7 @@ void VoiceClientConnection::handle_encoded_buffers(const std::vector<pipes::buff
         std::lock_guard lock{this->write_queue_lock};
         this->write_queue.insert(this->write_queue.begin(), buffers.begin(), buffers.end());
     }
-    this->register_client_for_write();
+    this->register_for_write();
 }
 
 bool VoiceClientConnection::encode_packets() {
@@ -321,41 +350,6 @@ WriteBufferStatus VoiceClientConnection::pop_write_buffer(pipes::buffer& target)
     return size > 1 ? WriteBufferStatus::BUFFERS_LEFT : WriteBufferStatus::EMPTY;
 }
 
-bool VoiceClientConnection::wait_empty_write_and_prepare_queue(chrono::time_point<chrono::system_clock> until) {
-    while(true) {
-#if 0
-        for(auto& queue : this->write_preprocess_queues) {
-            {
-                lock_guard lock{queue.queue_lock};
-                if(!queue.queue.empty())
-                    goto _wait;
-            }
-
-            {
-                unique_lock lock{queue.work_lock, try_to_lock};
-                if(!lock.owns_lock())
-                    goto _wait;
-            }
-        }
-        {
-            lock_guard buffer_lock{this->write_queue_lock};
-            if(!this->write_queue.empty())
-                goto _wait;
-            if(this->prepare_process_count != 0)
-                goto _wait;
-        }
-#endif
-        break;
-
-        _wait:
-        if(until.time_since_epoch().count() != 0 && system_clock::now() > until)
-            return false;
-
-        threads::self::sleep_for(milliseconds(5));
-    }
-    return true;
-}
-
 void VoiceClientConnection::reset() {
     this->packet_encoder_.reset();
     this->packet_decoder_.reset();
@@ -366,15 +360,28 @@ void VoiceClientConnection::reset() {
 
 void VoiceClientConnection::force_insert_command(const pipes::buffer_view &buffer) {
     this->packet_decoder_.force_insert_command(buffer);
+    this->register_for_command_handling();
+}
 
-    std::shared_lock clock{this->client_handle};
-    if(!this->client_handle) return; //TODO: Warn etc?
+void VoiceClientConnection::close_connection(const std::chrono::system_clock::time_point &timeout) {
+    //TODO!
+    if(timeout.time_since_epoch().count() > 0) {
 
-    auto voice_server = this->client_handle->voice_server;
-    if(voice_server)
-        voice_server->schedule_command_handling(this->client_handle);
+    } else {
+        this->connection_state_ = ClientConnectionState::DISCONNECTED;
+
+        /* Unregister connection from server */
+    }
 }
 
 void VoiceClientConnection::tick() {
-    //TODO: Tick ping handler
+    auto now = std::chrono::system_clock::now();
+    this->ping_handler_.tick(now);
+
+    if(this->connection_state_ == ClientConnectionState::DISCONNECTING) {
+        //TODO!
+        if(now > this->disconnect_timeout_) {
+            //TODO!
+        }
+    }
 }

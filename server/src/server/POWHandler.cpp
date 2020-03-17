@@ -301,7 +301,7 @@ shared_ptr<ts::server::VoiceClient> POWHandler::register_verified_client(const s
         voice_client->initialize();
 
         voice_client->socket = client->socket;
-        voice_client->state = ConnectionState::INIT_LOW;
+        voice_client->state = ClientState::INITIALIZING;
         memcpy(&voice_client->address_info, &client->address_info, sizeof(client->address_info));
 
         {

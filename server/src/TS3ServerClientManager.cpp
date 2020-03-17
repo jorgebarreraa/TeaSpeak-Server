@@ -88,7 +88,7 @@ bool VirtualServer::registerClient(shared_ptr<ConnectedClient> client) {
 
 bool VirtualServer::unregisterClient(shared_ptr<ConnectedClient> cl, std::string reason, std::unique_lock<std::shared_mutex>& chan_tree_lock) {
     if(cl->getType() == ClientType::CLIENT_TEAMSPEAK && cl->getType() == ClientType::CLIENT_WEB) {
-        sassert(cl->state == ConnectionState::DISCONNECTED);
+        sassert(cl->state == ClientState::DISCONNECTED);
     }
 
     auto client_id = cl->getClientId();
@@ -128,7 +128,7 @@ bool VirtualServer::unregisterClient(shared_ptr<ConnectedClient> cl, std::string
 }
 
 void VirtualServer::registerInternalClient(std::shared_ptr<ConnectedClient> client) {
-    client->state = ConnectionState::CONNECTED;
+    client->state = ClientState::CONNECTED;
     {
         lock_guard lock(this->clients.lock);
         if(client->getClientId() > 0) {
@@ -152,7 +152,7 @@ void VirtualServer::registerInternalClient(std::shared_ptr<ConnectedClient> clie
 }
 
 void VirtualServer::unregisterInternalClient(std::shared_ptr<ConnectedClient> client) {
-    client->state = ConnectionState::DISCONNECTED;
+    client->state = ClientState::DISCONNECTED;
 
     {
         auto client_id = client->getClientId();

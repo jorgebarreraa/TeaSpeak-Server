@@ -13,6 +13,7 @@
 #include <src/InstanceHandler.h>
 #include <log/LogUtils.h>
 #include <src/client/ConnectedClient.h>
+#include "src/client/query/QueryClientConnection.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -22,6 +23,10 @@ using namespace ts::server;
 #if defined(TCP_CORK) && !defined(TCP_NOPUSH)
     #define TCP_NOPUSH TCP_CORK
 #endif
+
+namespace ts::server::server::query {
+    extern thread_local bool thread_is_event_loop;
+}
 
 QueryServer::QueryServer(sql::SqlManager* db) : sql(db) {
     this->_executePool = new threads::ThreadPool(4, "EXEC Query");
@@ -79,6 +84,7 @@ bool QueryServer::start(const deque<shared_ptr<QueryServer::Binding>> &bindings,
     {
         this->eventLoop = event_base_new();
         this->ioThread = new threads::Thread(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, [&]{
+            ts::server::server::query::thread_is_event_loop = true;
             while(this->active) {
                 debugMessage(LOG_QUERY, "Entering event loop ({})", (void*) this->eventLoop);
                 event_base_loop(this->eventLoop, EVLOOP_NO_EXIT_ON_EMPTY);
@@ -386,18 +392,19 @@ void QueryServer::on_client_receive(int _server_file_descriptor, short ev, void 
         }
     }
 
-    shared_ptr<QueryClient> client = std::make_shared<QueryClient>(this, file_descriptor);
-    client->applySelfLock(client);
+    std::string error{};
+    auto client = std::make_shared<QueryClient>(this, file_descriptor);
+    if(!client->initialize(error, client)) {
+        logError(LOG_QUERY, "Failed to initialize newly accepted query client: {}", error);
+        return;
+    }
     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
 
     {
         lock_guard lock(this->connected_clients_lock);
         this->connectedClients.push_back(client);
     }
-    client->preInitialize();
-    if(client->readEvent) {
-        event_add(client->readEvent, nullptr);
-    }
+    client->connection->add_read_event();
     logMessage(LOG_QUERY, "Got new client from {}", client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()));
 }
 

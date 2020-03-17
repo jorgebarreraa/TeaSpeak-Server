@@ -125,7 +125,7 @@ inline bool is_ssl_handshake_header(const pipes::buffer_view& buffer) {
 
 void WebClient::processNextMessage(const std::chrono::system_clock::time_point& /* scheduled */) {
     lock_guard execute_lock(this->execute_lock);
-    if(this->state != ConnectionState::INIT_HIGH && this->state != ConnectionState::INIT_LOW && this->state != ConnectionState::CONNECTED)
+    if(this->state != ClientState::INIT_HIGH && this->state != ClientState::INITIALIZING && this->state != ClientState::CONNECTED)
         return;
 
     unique_lock buffer_lock(this->queue_lock);
