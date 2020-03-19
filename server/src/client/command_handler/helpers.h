@@ -137,6 +137,10 @@ inline bool permission_require_granted_value(ts::permission::PermissionType type
         case permission::i_client_max_permanent_channels:
         case permission::i_client_max_semi_channels:
         case permission::i_client_max_temporary_channels:
+        case permission::i_channel_create_modify_with_temp_delete_delay:
+        case permission::i_client_talk_power:
+        case permission::i_client_needed_talk_power:
+        case permission::b_channel_create_with_needed_talk_power:
 
         case permission::i_channel_max_depth:
         case permission::i_channel_min_depth:
