@@ -53,9 +53,6 @@ namespace ts {
                     uint16_t packet_id = 0;
                     bool muted = true;
                 } voice;
-
-                bool negotiation_possible = false;
-                bool negotiation_required = false;
         };
     }
 }
