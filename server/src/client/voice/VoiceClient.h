@@ -120,6 +120,7 @@ namespace ts {
                     bool client_init = false;
                     bool new_protocol = false;
                     bool protocol_encrypted = false;
+                    bool is_teaspeak_client = false;
 
                     uint32_t client_time = 0;
                     std::string alpha;
