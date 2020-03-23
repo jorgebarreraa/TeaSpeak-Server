@@ -79,7 +79,7 @@ void LicenseService::abort_request(std::lock_guard<std::recursive_timed_mutex> &
             this->current_client->close_connection();
         }
 
-        this->current_client.release();
+        this->current_client.reset();
     }
 }
 

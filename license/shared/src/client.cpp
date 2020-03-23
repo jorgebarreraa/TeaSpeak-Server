@@ -7,6 +7,7 @@
 #include <event.h>
 #include <ThreadPool/ThreadHelper.h>
 #include <misc/endianness.h>
+#include <shared/include/license/client.h>
 #include "shared/include/license/client.h"
 #include "crypt.h"
 
@@ -46,7 +47,10 @@ LicenseServerClient::~LicenseServerClient() {
 
     if(this->buffers.read)
         Buffer::free(this->buffers.read);
-    threads::save_join(this->network.event_dispatch, false);
+
+    const auto is_event_loop = this->network.event_dispatch.get_id() == std::this_thread::get_id();
+    if(is_event_loop) this->network.event_dispatch.detach();
+    else this->network.event_dispatch.join();
 }
 
 bool LicenseServerClient::start_connection(std::string &error) {
@@ -95,7 +99,6 @@ bool LicenseServerClient::start_connection(std::string &error) {
         client->callback_write(e);
     }, this);
 
-    event_dispatch_spawned = true;
     this->network.event_dispatch = std::thread([&] {
         signal(SIGPIPE, SIG_IGN);
 
@@ -114,10 +117,6 @@ bool LicenseServerClient::start_connection(std::string &error) {
     return true;
     error_cleanup:
     this->cleanup_network_resources();
-    if(!event_dispatch_spawned) {
-        event_base_free(this->network.event_base);
-        this->network.event_base = nullptr;
-    }
     this->connection_state = ConnectionState::UNCONNECTED;
     return false;
 }
