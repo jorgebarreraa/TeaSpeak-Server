@@ -1,8 +1,7 @@
 #include <misc/std_unique_ptr.h>
 #include <log/LogUtils.h>
-#include <pipes/rtc/PeerConnection.h>
-#include <pipes/rtc/AudioStream.h>
 #include <misc/endianness.h>
+#include <dlfcn.h>
 #include "WebClient.h"
 #include "VoiceBridge.h"
 
@@ -11,7 +10,7 @@ using namespace ts;
 using namespace ts::server;
 using namespace ts::web;
 
-void log(pipes::Logger::LogLevel level, const std::string& name, const std::string& message, ...) {
+void VoiceBridge::callback_log(void* ptr, pipes::Logger::LogLevel level, const std::string& name, const std::string& message, ...) {
     auto max_length = 1024 * 8;
     char buffer[max_length];
 
@@ -20,7 +19,49 @@ void log(pipes::Logger::LogLevel level, const std::string& name, const std::stri
     max_length = vsnprintf(buffer, max_length, message.c_str(), args);
     va_end(args);
 
-    debugMessage(LOG_GENERAL, "[WebRTC][{}][{}] {}", level, name, string(buffer));
+    auto bridge = (VoiceBridge*) ptr;
+    debugMessage(LOG_GENERAL, "{}[WebRTC][{}][{}] {}", CLIENT_STR_LOG_PREFIX_(bridge->owner()), level, name, string(buffer));
+}
+
+namespace gioloop {
+    void* main_loop_;
+
+    void*(*g_main_loop_new)(void* /* context */, bool /* is true */);
+    void(*g_main_loop_run)(void* /* loop */);
+    void(*g_main_loop_unref)(void* /* loop */);
+    void*(*g_main_loop_ref)(void* /* loop */);
+
+    bool initialized{false};
+    void initialize() {
+        if(initialized) return;
+        initialized = true;
+
+        g_main_loop_new = (decltype(g_main_loop_new)) dlsym(nullptr, "g_main_loop_new");
+        g_main_loop_run = (decltype(g_main_loop_run)) dlsym(nullptr, "g_main_loop_run");
+        g_main_loop_ref = (decltype(g_main_loop_ref)) dlsym(nullptr, "g_main_loop_ref");
+        g_main_loop_unref = (decltype(g_main_loop_unref)) dlsym(nullptr, "g_main_loop_unref");
+
+        if(!g_main_loop_run || !g_main_loop_new || !g_main_loop_ref || !g_main_loop_unref) {
+            logWarning(LOG_INSTANCE, "Missing g_main_loop_new, g_main_loop_run, g_main_loop_ref or g_main_loop_unref functions. Could not spawn main loop.");
+            g_main_loop_run = nullptr;
+            g_main_loop_new = nullptr;
+            return;
+        }
+
+        main_loop_ = g_main_loop_new(nullptr, false);
+        if(!main_loop_) {
+            logError(LOG_INSTANCE, "Failed to spawn new event loop for the web client.");
+            return;
+        }
+
+        std::thread([]{
+            g_main_loop_run(main_loop_);
+        }).detach();
+    }
+
+    std::shared_ptr<GMainLoop> loop() {
+        return std::shared_ptr<GMainLoop>{(GMainLoop*) g_main_loop_ref(main_loop_), g_main_loop_unref};
+    }
 }
 
 VoiceBridge::VoiceBridge(const shared_ptr<WebClient>& owner) : _owner(owner) {
@@ -48,14 +89,16 @@ VoiceBridge::VoiceBridge(const shared_ptr<WebClient>& owner) : _owner(owner) {
     config->nice_config->allow_ice_tcp = false;
     config->nice_config->use_upnp = config::web::enable_upnp;
 
-    //FIXME Use the internal thread or a shared worker
-    /* Not creating the thread here because DataPipes has a better impl with a join
+    gioloop::initialize();
+    config->nice_config->main_loop = gioloop::loop();
+    /*
     config->nice_config->main_loop = std::shared_ptr<GMainLoop>(g_main_loop_new(nullptr, false), g_main_loop_unref);
     std::thread(g_main_loop_run, config->nice_config->main_loop.get()).detach();
     */
 
     config->logger = make_shared<pipes::Logger>();
-    config->logger->callback_log = log;
+    config->logger->callback_log = VoiceBridge::callback_log;
+    config->logger->callback_argument = this;
     //config->sctp.local_port = 5202; //Fire Fox don't support a different port :D
 
     this->connection = make_unique<rtc::PeerConnection>(config);
@@ -87,7 +130,7 @@ bool VoiceBridge::initialize(std::string &error) {
         }
     };
 
-    this->connection->callback_new_stream = [&](const std::shared_ptr<rtc::Stream> &channel) { this->handle_media_stream(channel); }; //bind(&VoiceBridge::handle_media_stream, this, placeholders::_1); => crash
+    this->connection->callback_new_stream = [&](const std::shared_ptr<rtc::Channel> &channel) { this->handle_media_stream(channel); }; //bind(&VoiceBridge::handle_media_stream, this, placeholders::_1); => crash
     this->connection->callback_setup_fail = [&](rtc::PeerConnection::ConnectionComponent comp, const std::string& reason) {
         debugMessage(this->server_id(), "{} WebRTC setup failed! Component {} ({})", CLIENT_STR_LOG_PREFIX_(this->owner()), comp, reason);
         if(this->callback_failed)
@@ -123,20 +166,25 @@ void VoiceBridge::execute_tick() {
     }
 }
 
-void VoiceBridge::handle_media_stream(const std::shared_ptr<rtc::Stream> &undefined_stream) {
+void VoiceBridge::handle_media_stream(const std::shared_ptr<rtc::Channel> &undefined_stream) {
     if(undefined_stream->type() == rtc::CHANTYPE_APPLICATION) {
-        auto stream = dynamic_pointer_cast<rtc::ApplicationStream>(undefined_stream);
+        auto stream = dynamic_pointer_cast<rtc::ApplicationChannel>(undefined_stream);
         if(!stream) return;
 
         stream->callback_datachannel_new = [&](const std::shared_ptr<rtc::DataChannel> &channel) { this->handle_data_channel(channel); }; //bind(&VoiceBridge::handle_data_channel, this, placeholders::_1); => may crash?
     } else if(undefined_stream->type() == rtc::CHANTYPE_AUDIO) {
-        auto stream = dynamic_pointer_cast<rtc::AudioStream>(undefined_stream);
+        auto stream = dynamic_pointer_cast<rtc::AudioChannel>(undefined_stream);
         if(!stream) return;
         this->_audio_channel = stream;
 
         stream->register_local_extension("urn:ietf:params:rtp-hdrext:ssrc-audio-level");
-        //bind(&VoiceBridge::handle_audio_data, this, placeholders::_1, placeholders::_2, placeholders::_3); => may crash?
-        stream->incoming_data_handler = [&](const std::shared_ptr<rtc::AudioChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) { this->handle_audio_data(channel, data, payload_offset); };
+        for(const auto& codec : stream->list_codecs()) {
+            if(codec->type == rtc::codec::Codec::OPUS) {
+                codec->accepted = true;
+                break;
+            }
+        }
+        stream->incoming_data_handler = [&](const std::shared_ptr<rtc::MediaChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) { this->handle_audio_data(channel, data, payload_offset); };
     } else {
         logError(this->server_id(), "Got offer for unknown channel of type {}", undefined_stream->type());
     }
@@ -163,8 +211,8 @@ void VoiceBridge::handle_data_channel(const std::shared_ptr<rtc::DataChannel> &c
     };
 }
 
-void VoiceBridge::handle_audio_data(const std::shared_ptr<rtc::AudioChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) {
-    if(channel->codec->type != rtc::codec::TypedAudio::OPUS) {
+void VoiceBridge::handle_audio_data(const std::shared_ptr<rtc::MediaChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) {
+    if(channel->codec->type != rtc::codec::Codec::OPUS) {
         debugMessage(this->server_id(), "{} Got unknown codec ({})!", CLIENT_STR_LOG_PREFIX_(this->owner()), channel->codec->type);
         return;
     }
@@ -172,7 +220,7 @@ void VoiceBridge::handle_audio_data(const std::shared_ptr<rtc::AudioChannel> &ch
     auto ac = _audio_channel.lock();
     if(!ac) return;
 
-    for(const auto& ext : ac->list_extensions(0x02)) {
+    for(const auto& ext : ac->list_extensions(rtc::direction::incoming)) {
         if(ext->name == "urn:ietf:params:rtp-hdrext:ssrc-audio-level") {
             int level;
             if(rtc::protocol::rtp_header_extension_parse_audio_level(data, ext->id, &level) == 0) {

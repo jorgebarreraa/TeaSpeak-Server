@@ -473,8 +473,10 @@ namespace terminal {
             if(cmd.arguments.size() < 1) {
                 value = 1024;
 
-                rlimit limit{1024, 10000};
-                setrlimit(7, &limit);
+                rlimit rlimit{0, 0};
+                getrlimit(RLIMIT_NOFILE, &rlimit);
+                logMessage("RLimit: {}/{}", rlimit.rlim_cur, rlimit.rlim_max);
+                //setrlimit(7, &limit);
             } else if(cmd.larguments[0] == "clear") {
                 logMessage("Clearup leaks");
                 for(auto& fd : fd_leaks)

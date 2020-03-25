@@ -476,8 +476,11 @@ void WebClient::handleMessage(const std::string &message) {
                     auto vb_ptr = &*this->voice_bridge; /* read only no lock needed */
                     std::thread([&, vb_ptr, lock = this->ref()]{
                         unique_lock vbl{this->voice_bridge_lock};
-                        if(&*this->voice_bridge == vb_ptr)
-                            this->voice_bridge.release();
+                        if(&*this->voice_bridge == vb_ptr) {
+                            auto bridge = std::exchange(this->voice_bridge, nullptr);
+                            vbl.unlock();
+                            bridge.reset();
+                        }
                     }).detach();
 
                     Json::Value response;
@@ -551,7 +554,7 @@ void WebClient::handleMessage(const std::string &message) {
                     this->sendJson(response);
                 }
             } else if(subType == "ice") {
-                shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
+                std::shared_lock read_voice_bridge_lock{this->voice_bridge_lock};
                 if(!this->voice_bridge) {
                     debugMessage(this->getServerId(), "[{}] Received remote ICE candidate without having a voice bridge! Dropping candidate.", CLIENT_STR_LOG_PREFIX);
                     return;
@@ -578,7 +581,7 @@ void WebClient::handleMessage(const std::string &message) {
                     }
                 }
             } else if(subType == "ice_finish") {
-                shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
+                std::shared_lock read_voice_bridge_lock{this->voice_bridge_lock};
                 if(!this->voice_bridge) {
                     debugMessage(this->getServerId(), "[{}] Received remote ICE candidate without having a voice bridge! Dropping candidate.", CLIENT_STR_LOG_PREFIX);
                     return;

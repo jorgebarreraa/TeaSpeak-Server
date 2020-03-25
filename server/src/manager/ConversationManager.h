@@ -222,7 +222,7 @@ namespace ts {
 
             class ConversationManager {
                 public:
-                    ConversationManager(const std::shared_ptr<VirtualServer>& /* server */);
+                    explicit ConversationManager(const std::shared_ptr<VirtualServer>& /* server */);
                     virtual ~ConversationManager();
 
                     void initialize(const std::shared_ptr<ConversationManager>& _this);

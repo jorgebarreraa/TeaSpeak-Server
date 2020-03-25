@@ -1,8 +1,8 @@
 #pragma once
 
 #include <pipes/rtc/PeerConnection.h>
-#include <pipes/rtc/ApplicationStream.h>
-#include <pipes/rtc/AudioStream.h>
+#include <pipes/rtc/channels/ApplicationChannel.h>
+#include <pipes/rtc/channels/AudioChannel.h>
 
 namespace ts {
     namespace server {
@@ -36,19 +36,20 @@ namespace ts {
 
                 void execute_tick();
             private:
+                static void callback_log(void* ptr, pipes::Logger::LogLevel level, const std::string& name, const std::string& message, ...);
 
                 inline int server_id();
                 inline std::shared_ptr<server::WebClient> owner();
 
-                void handle_media_stream(const std::shared_ptr<rtc::Stream>& /* stream */);
+                void handle_media_stream(const std::shared_ptr<rtc::Channel>& /* stream */);
                 void handle_data_channel(const std::shared_ptr<rtc::DataChannel> & /* channel */);
-                void handle_audio_data(const std::shared_ptr<rtc::AudioChannel>& /* channel */, const pipes::buffer_view& /* buffer */, size_t /* payload offset */);
+                void handle_audio_data(const std::shared_ptr<rtc::MediaChannel>& /* channel */, const pipes::buffer_view& /* buffer */, size_t /* payload offset */);
 
                 std::weak_ptr<server::WebClient> _owner;
                 std::chrono::system_clock::time_point offer_timestamp;
                 std::unique_ptr<rtc::PeerConnection> connection;
                 std::shared_ptr<rtc::DataChannel> _voice_channel;
-                std::weak_ptr<rtc::AudioStream> _audio_channel;
+                std::weak_ptr<rtc::AudioChannel> _audio_channel;
                 struct {
                     uint16_t packet_id = 0;
                     bool muted = true;
