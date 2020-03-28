@@ -252,8 +252,10 @@ void VoiceClientConnection::execute_handle_command_packets(const std::chrono::sy
         buffer_execute_lock.unlock();
 
     auto voice_server = this->client->voice_server;
-    if(voice_server && (reexecute_handle || this->should_reassembled_reschedule))
+    if(voice_server && (reexecute_handle || this->should_reassembled_reschedule)) {
+        should_reassembled_reschedule = false;
         this->client->voice_server->schedule_command_handling(this->client);
+    }
 }
 
 /* buffer_execute_lock: lock for in order execution */
