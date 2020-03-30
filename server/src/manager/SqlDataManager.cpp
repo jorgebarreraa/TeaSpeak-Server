@@ -45,7 +45,7 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
 #define CURRENT_DATABASE_VERSION 11
-#define CURRENT_PERMISSION_VERSION 2
+#define CURRENT_PERMISSION_VERSION 3
 
 #define CLIENT_UID_LENGTH "64"
 #define CLIENT_NAME_LENGTH "128"
@@ -443,14 +443,14 @@ bool SqlDataManager::update_permissions(std::string &error) {
             else
                 query += "OR IGNORE ";
             query += "INTO `permissions` (`serverId`, `type`, `id`, `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate`) ";
-            query += string() + "SELECT DISTINCT `permissions`.`serverId`, 0, `groupId`, 0, "
+            query += string() + "SELECT DISTINCT `permissions`.`serverId`, `permissions`.`type`, `groupId`, `permissions`.`channelId`, "
                     + "'" + permission + "', "
                     + to_string(value.has_value ? value.value : -2) + ", "
                     + to_string(granted.has_value ? granted.value : -2) + ", "
                     + to_string(skip) + ", "
                     + to_string(negate) + " FROM groups ";
             query += "INNER JOIN `permissions` ";
-            query += "ON permissions.permId = 'i_group_auto_update_type' AND permissions.channelId = 0 AND permissions.id = groups.groupId AND permissions.serverId = groups.serverId AND permissions.value = " + to_string(update_type);
+            query += "ON permissions.permId = 'i_group_auto_update_type' AND permissions.id = groups.groupId AND permissions.serverId = groups.serverId AND permissions.value = " + to_string(update_type);
 
             logTrace(LOG_GENERAL, "Executing sql update: {}", query);
             auto result = sql::command(this->sql(), query).execute();
@@ -547,6 +547,24 @@ bool SqlDataManager::update_permissions(std::string &error) {
                 if(!auto_update(permission::update::QUERY_ADMIN, "b_channel_conversation_message_delete", {1, true}, false, false, {100, true}))
                     return false;
                 perm_version(2);
+
+            case 2:
+                if(!auto_update(permission::update::SERVER_ADMIN, "b_client_query_create_own", {1, true}, false, false, {75, true}))
+                    return false;
+                if(!auto_update(permission::update::QUERY_ADMIN, "b_client_query_create_own", {1, true}, false, false, {100, true}))
+                    return false;
+
+                /* for some reason some users haven't received these updates from last time */
+                if(!auto_update(permission::update::SERVER_ADMIN, "i_playlist_song_move_power", {75, true}, false, false, {75, true}))
+                    return false;
+                if(!auto_update(permission::update::QUERY_ADMIN, "i_playlist_song_move_power", {100, true}, false, false, {100, true}))
+                    return false;
+                if(!auto_update(permission::update::SERVER_ADMIN, "i_playlist_song_needed_move_power", {0, false}, false, false, {75, true}))
+                    return false;
+                if(!auto_update(permission::update::QUERY_ADMIN, "i_playlist_song_needed_move_power", {0, false}, false, false, {100, true}))
+                    return false;
+
+                perm_version(3);
             default:
                 break;
         }
