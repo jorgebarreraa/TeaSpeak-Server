@@ -82,7 +82,7 @@ namespace ts {
                 bool wait_empty_write_and_prepare_queue(std::chrono::time_point<std::chrono::system_clock> until = std::chrono::time_point<std::chrono::system_clock>());
 
                 protocol::PacketIdManager& getPacketIdManager() { return this->packet_id_manager; }
-                inline auto get_incoming_generation_estimators() { return this->incoming_generation_estimators; }
+                inline auto& get_incoming_generation_estimators() { return this->incoming_generation_estimators; }
                 void reset();
 
                 void force_insert_command(const pipes::buffer_view& /* payload */);

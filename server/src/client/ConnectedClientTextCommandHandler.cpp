@@ -641,10 +641,32 @@ bool ConnectedClient::handle_text_command(
 
                 auto id = vc->getConnection()->getPacketIdManager().currentPacketId(type);
                 auto gen = vc->getConnection()->getPacketIdManager().generationId(type);
-                auto genestis = vc->getConnection()->get_incoming_generation_estimators();
+                auto& genestis = vc->getConnection()->get_incoming_generation_estimators();
 
                 send_message(_this.lock(), " OUT " + type.name() + " => generation: " + to_string(gen) + " id: " + to_string(id));
                 send_message(_this.lock(), " IN  " + type.name() + " => generation: " + to_string(genestis[type.type()].generation()) + " id: " + to_string(genestis[type.type()].current_packet_id()));
+            }
+            return true;
+        } else if(TARG(0, "sgeneration")) {
+            TLEN(4);
+
+            try {
+                auto type = stol(arguments[1]);
+                auto generation = stol(arguments[2]);
+                auto pid = stol(arguments[3]);
+
+                auto vc = dynamic_pointer_cast<VoiceClient>(_this.lock());
+                if(!vc) return false;
+
+                auto& genestis = vc->getConnection()->get_incoming_generation_estimators();
+                if(type >= genestis.size()) {
+                    send_message(_this.lock(), "Invalid type");
+                    return true;
+                }
+                genestis[type].set_last_state(pid, generation);
+            } catch(std::exception& ex) {
+                send_message(_this.lock(), "Failed to parse argument");
+                return true;
             }
             return true;
         } else if(TARG(0, "disconnect")) {
