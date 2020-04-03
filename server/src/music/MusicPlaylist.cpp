@@ -351,7 +351,7 @@ void Playlist::destroy_tree() {
     }
 }
 
-std::deque<std::shared_ptr<PlaylistEntryInfo> > Playlist::list_songs() {
+std::deque<std::shared_ptr<PlaylistEntryInfo>> Playlist::list_songs() {
     unique_lock list_lock(this->playlist_lock);
     return this->_list_songs(list_lock);
 }
