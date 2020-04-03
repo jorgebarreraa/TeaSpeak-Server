@@ -154,12 +154,12 @@ void VoiceBridge::remote_ice_finished() {
 }
 
 std::string VoiceBridge::generate_answer() {
-    return this->connection->generate_answer(true);
+    return this->connection->generate_answer(false);
 }
 
 void VoiceBridge::execute_tick() {
     if(!this->_voice_channel) {
-        if(this->offer_timestamp.time_since_epoch().count() > 0 && this->offer_timestamp + chrono::seconds(10) < chrono::system_clock::now()) {
+        if(this->offer_timestamp.time_since_epoch().count() > 0 && this->offer_timestamp + chrono::seconds{20} < chrono::system_clock::now()) {
             this->offer_timestamp = chrono::system_clock::time_point();
             this->connection->callback_setup_fail(rtc::PeerConnection::ConnectionComponent::BASE, "setup timeout");
         }

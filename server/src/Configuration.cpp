@@ -1352,12 +1352,14 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             }
 
             /* TeaSpeak */
+            /*
             {
                 CREATE_BINDING("teaspeak", FLAG_RELOADABLE);
                 BIND_BOOL(config::server::clients::teaspeak, true);
                 ADD_DESCRIPTION("Allow/disallow the TeaSpeak - Client to join the server.");
                 ADD_NOTE_RELOADABLE();
             }
+            */
             {
                 CREATE_BINDING("teaspeak_message", FLAG_RELOADABLE);
                 BIND_STRING(config::server::clients::extra_welcome_message_teaspeak, "");
