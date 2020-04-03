@@ -172,6 +172,9 @@ void LicenseService::handle_check_succeeded() {
         } else {
             logMessage(LOG_INSTANCE, strobf("Instance integrity has been validated.").string());
         }
+
+        if(!config::server::check_server_version_with_license())
+            handle_check_fail(strobf("memory invalid").string());
     }
 
     {
@@ -191,9 +194,10 @@ void LicenseService::handle_check_fail(const std::string &error) {
                                             this->timings.last_succeeded.time_since_epoch().count() == 0 ? this->timings.failed_count < 32 : /* About 12hours */
                                             this->timings.failed_count < 82 /* about 36 hours */
         );
-        if(config::license->isPremium() && !soft_license_check) {
+        const auto invalid_memory = !config::server::check_server_version_with_license();
+        if(invalid_memory || (config::license->isPremium() && !soft_license_check)) {
             logCritical(LOG_INSTANCE, strobf("Failed to validate license:").string());
-            logCritical(LOG_INSTANCE, error);
+            logCritical(LOG_INSTANCE, invalid_memory ? strobf("invalid memory").string() : error);
             logCritical(LOG_INSTANCE, strobf("Stopping server!").string());
             ts::server::shutdownInstance();
         } else {
@@ -305,11 +309,11 @@ void LicenseService::send_license_validate_request() {
         request.set_licensed(false);
         request.set_license_info(false);
     }
+    request.set_memory_valid(config::server::check_server_version_with_license());
     request.mutable_info()->set_uname(this->license_request_data->info.uname);
     request.mutable_info()->set_version(this->license_request_data->info.version);
     request.mutable_info()->set_timestamp(this->license_request_data->info.timestamp.count());
     request.mutable_info()->set_unique_id(this->license_request_data->info.unique_id);
-
     this->client_send_message(::license::protocol::PACKET_CLIENT_SERVER_VALIDATION, request);
 }
 

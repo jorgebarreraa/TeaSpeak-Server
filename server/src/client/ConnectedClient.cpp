@@ -381,7 +381,7 @@ bool ConnectedClient::notifyClientLeftView(
         std::shared_ptr<ConnectedClient> invoker,
         bool lock_channel_tree) {
     assert(!lock_channel_tree); /* not supported yet! */
-    assert(client && client->getClientId() != 0);
+    assert(client && client != this && client->getClientId() != 0);
     assert(client->currentChannel || &*client == this);
 
     if(client != this) {
