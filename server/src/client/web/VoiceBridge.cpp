@@ -121,7 +121,7 @@ bool VoiceBridge::initialize(std::string &error) {
     if(!this->connection->initialize(error)) return false;
 
     this->connection->callback_ice_candidate = [&](const rtc::IceCandidate& candidate) {
-        if(candidate.is_finished_candidate()) {
+        if(!candidate.is_finished_candidate()) {
             if(auto callback{this->callback_ice_candidate}; callback)
                 callback(candidate);
         } else {
