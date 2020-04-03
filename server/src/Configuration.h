@@ -113,8 +113,7 @@ namespace ts::config {
 
         __attribute__((always_inline)) inline std::string default_version() { return strobf("TeaSpeak ").string() + build::version()->string(true); }
         __attribute__((always_inline)) inline bool check_server_version_with_license() {
-            auto currentVersion = config::server::default_version();
-            return currentVersion == DefaultServerVersion || (license->isPremium() && license->isValid());
+            return default_version() == DefaultServerVersion || (license->isPremium() && license->isValid());
         }
     }
 
