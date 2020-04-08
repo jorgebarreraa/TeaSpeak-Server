@@ -44,9 +44,9 @@ command_result ConnectedClient::handleCommandClientGetVariables(Command &cmd) {
     if (!client || (client.client != this && !this->isClientVisible(client.client, false)))
         return command_result{error::client_invalid_id, ""};
 
-    deque<shared_ptr<property::PropertyDescription>> props;
+    deque<const property::PropertyDescription*> props;
     for (auto &prop : client->properties()->list_properties(property::FLAG_CLIENT_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
-        props.push_back(property::info((property::ClientProperties) prop.type().property_index));
+        props.push_back(&prop.type());
     }
 
     this->notifyClientUpdated(client.client, props, false);
@@ -391,13 +391,13 @@ command_result ConnectedClient::handleCommandClientDBEdit(Command &cmd) {
     for (auto &elm : cmd[0].keys()) {
         if (elm == "cldbid") continue;
 
-        auto info = property::info<property::ClientProperties>(elm);
-        if(*info == property::CLIENT_UNDEFINED) {
+        const auto& info = property::find<property::ClientProperties>(elm);
+        if(info == property::CLIENT_UNDEFINED) {
             logError(this->getServerId(), "Client " + this->getDisplayName() + " tried to change someone's db entry, but the entry in unknown: " + elm);
             continue;
         }
-        if(!info->validate_input(cmd[elm].as<string>())) {
-            logError(this->getServerId(), "Client " + this->getDisplayName() + " tried to change a property to an invalid value. (Value: '" + cmd[elm].as<string>() + "', Property: '" + info->name + "')");
+        if(!info.validate_input(cmd[elm].as<string>())) {
+            logError(this->getServerId(), "Client " + this->getDisplayName() + " tried to change a property to an invalid value. (Value: '" + cmd[elm].as<string>() + "', Property: '" + std::string{info.name} + "')");
             continue;
         }
         (*props)[info] = cmd[elm].string();
@@ -423,29 +423,29 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
 
     bool update_talk_rights = false;
     unique_ptr<lock_guard<std::recursive_mutex>> nickname_lock;
-    deque<pair<property::ClientProperties, string>> keys;
+    std::deque<std::pair<const property::PropertyDescription*, std::string>> keys;
     for(const auto& key : cmd[0].keys()) {
         if(key == "return_code") continue;
         if(key == "clid") continue;
 
-        const auto &info = property::info<property::ClientProperties>(key);
-        if(*info == property::CLIENT_UNDEFINED) {
+        const auto &info = property::find<property::ClientProperties>(key);
+        if(info == property::CLIENT_UNDEFINED) {
             logError(this->getServerId(), R"([{}] Tried to change a not existing client property for {}. (Key: "{}", Value: "{}"))", CLIENT_STR_LOG_PREFIX, CLIENT_STR_LOG_PREFIX_(client), key, cmd[key].string());
             continue;
         }
 
-        if((info->flags & property::FLAG_USER_EDITABLE) == 0) {
+        if((info.flags & property::FLAG_USER_EDITABLE) == 0) {
             logError(this->getServerId(), R"([{}] Tried to change a not user editable client property for {}. (Key: "{}", Value: "{}"))", CLIENT_STR_LOG_PREFIX, CLIENT_STR_LOG_PREFIX_(client), key, cmd[key].string());
             continue;
         }
 
-        if(!info->validate_input(cmd[key].as<string>())) {
+        if(!info.validate_input(cmd[key].as<string>())) {
             logError(this->getServerId(), R"([{}] Tried to change a client property to an invalid value for {}. (Key: "{}", Value: "{}"))", CLIENT_STR_LOG_PREFIX, CLIENT_STR_LOG_PREFIX_(client), key, cmd[key].string());
             continue;
         }
-        if(client->properties()[info].as<string>() == cmd[key].as<string>()) continue;
+        if(client->properties()[&info].as<string>() == cmd[key].as<string>()) continue;
 
-        if (*info == property::CLIENT_DESCRIPTION) {
+        if (info == property::CLIENT_DESCRIPTION) {
             if (self) {
                 ACTION_REQUIRES_PERMISSION(permission::b_client_modify_own_description, 1, client->getChannelId());
             } else if(client->getType() == ClientType::CLIENT_MUSIC) {
@@ -458,16 +458,16 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
 
             string value = cmd["client_description"].string();
             if (count_characters(value) > 200) return command_result{error::parameter_invalid, "Invalid description length. A maximum of 200 characters is allowed!"};
-        } else if (*info == property::CLIENT_IS_TALKER) {
+        } else if (info == property::CLIENT_IS_TALKER) {
             ACTION_REQUIRES_PERMISSION(permission::b_client_set_flag_talker, 1, client->getChannelId());
             cmd["client_is_talker"] = cmd["client_is_talker"].as<bool>();
             cmd["client_talk_request"] = 0;
             update_talk_rights = true;
 
-            keys.emplace_back(property::CLIENT_IS_TALKER, "client_is_talker");
-            keys.emplace_back(property::CLIENT_TALK_REQUEST, "client_talk_request");
+            keys.emplace_back(&property::describe(property::CLIENT_IS_TALKER), "client_is_talker");
+            keys.emplace_back(&property::describe(property::CLIENT_TALK_REQUEST), "client_talk_request");
             continue;
-        } else if(*info == property::CLIENT_NICKNAME) {
+        } else if(info == property::CLIENT_NICKNAME) {
             if(!self) {
                 if(client->getType() != ClientType::CLIENT_MUSIC) return command_result{error::client_invalid_type};
                 if(client->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId()) {
@@ -500,7 +500,7 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
                     continue;
                 }
             }
-        } else if(*info == property::CLIENT_PLAYER_VOLUME) {
+        } else if(info == property::CLIENT_PLAYER_VOLUME) {
             if(client->getType() != ClientType::CLIENT_MUSIC) return command_result{error::client_invalid_type};
             if(client->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId()) {
                 ACTION_REQUIRES_PERMISSION(permission::i_client_music_modify_power, client->calculate_permission(permission::i_client_music_needed_modify_power, client->getChannelId()), client->getChannelId());
@@ -515,7 +515,7 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
                 return command_result{permission::i_client_music_create_modify_max_volume};
 
             bot->volume_modifier(cmd["player_volume"]);
-        } else if(*info == property::CLIENT_IS_CHANNEL_COMMANDER) {
+        } else if(info == property::CLIENT_IS_CHANNEL_COMMANDER) {
             if(!self) {
                 if(client->getType() != ClientType::CLIENT_MUSIC) return command_result{error::client_invalid_type};
                 if(client->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId()) {
@@ -525,7 +525,7 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
 
             if(cmd["client_is_channel_commander"].as<bool>())
                 ACTION_REQUIRES_PERMISSION(permission::b_client_use_channel_commander, 1, client->getChannelId());
-        } else if(*info == property::CLIENT_IS_PRIORITY_SPEAKER) {
+        } else if(info == property::CLIENT_IS_PRIORITY_SPEAKER) {
             //FIXME allow other to remove this thing
             if(!self) {
                 if(client->getType() != ClientType::CLIENT_MUSIC)
@@ -544,7 +544,7 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
                 cmd["client_talk_request"] = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
             else
                 cmd["client_talk_request"] = 0;
-            keys.emplace_back(property::CLIENT_TALK_REQUEST, "client_talk_request");
+            keys.emplace_back(&property::describe(property::CLIENT_TALK_REQUEST), "client_talk_request");
             continue;
         } else if (self && key == "client_badges") {
             std::string str = cmd[key];
@@ -576,7 +576,7 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
             if(client->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId()) {
                 ACTION_REQUIRES_PERMISSION(permission::i_client_music_modify_power, client->calculate_permission(permission::i_client_music_needed_modify_power, client->getChannelId()), client->getChannelId());
             }
-        } else if(!self && (*info == property::CLIENT_FLAG_NOTIFY_SONG_CHANGE/* || *info == property::CLIENT_NOTIFY_SONG_MESSAGE*/)) {
+        } else if(!self && (info == property::CLIENT_FLAG_NOTIFY_SONG_CHANGE/* || info == property::CLIENT_NOTIFY_SONG_MESSAGE*/)) {
             if(client->getType() != ClientType::CLIENT_MUSIC) return command_result{error::client_invalid_type};
             if(client->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId()) {
                 ACTION_REQUIRES_PERMISSION(permission::i_client_music_modify_power, client->calculate_permission(permission::i_client_music_needed_modify_power, client->getChannelId()), client->getChannelId());
@@ -596,8 +596,8 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
                 cmd["client_lastconnected"] = value;
             }
 
-            keys.emplace_back(property::CLIENT_LASTCONNECTED, "client_lastconnected");
-        } else if(!self && *info == property::CLIENT_BOT_TYPE) {
+            keys.emplace_back(&property::describe(property::CLIENT_LASTCONNECTED), "client_lastconnected");
+        } else if(!self && info == property::CLIENT_BOT_TYPE) {
             ACTION_REQUIRES_PERMISSION(permission::i_client_music_modify_power, client->calculate_permission(permission::i_client_music_needed_modify_power, client->getChannelId()), client->getChannelId());
             auto type = cmd["client_bot_type"].as<MusicClient::Type::value>();
             if(type == MusicClient::Type::TEMPORARY) {
@@ -608,7 +608,7 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
                 ACTION_REQUIRES_PERMISSION(permission::b_client_music_modify_permanent, 1, client->getChannelId());
             } else
                 return command_result{error::parameter_invalid};
-        } else if(*info == property::CLIENT_AWAY_MESSAGE) {
+        } else if(info == property::CLIENT_AWAY_MESSAGE) {
             if(!self) continue;
 
             if(cmd["client_away_message"].string().length() > 256)
@@ -617,12 +617,12 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
             continue;
         }
 
-        keys.emplace_back((property::ClientProperties) info->property_index, key);
+        keys.emplace_back(&info, key);
     }
 
-    deque<property::ClientProperties> updates;
+    deque<const property::PropertyDescription*> updates;
     for(const auto& key : keys) {
-        if(key.first == property::CLIENT_IS_PRIORITY_SPEAKER) {
+        if(*key.first == property::CLIENT_IS_PRIORITY_SPEAKER) {
             client->clientPermissions->set_permission(permission::b_client_is_priority_speaker, {1, 0}, cmd["client_is_priority_speaker"].as<bool>() ? permission::v2::PermissionUpdateType::set_value : permission::v2::PermissionUpdateType::delete_value, permission::v2::PermissionUpdateType::do_nothing);
         }
         client->properties()[key.first] = cmd[0][key.second].value();
@@ -1116,7 +1116,7 @@ command_result ConnectedClient::handleCommandClientInfo(Command &cmd) {
         }
 
         for (const auto &key : client->properties()->list_properties(property::FLAG_CLIENT_VIEW | property::FLAG_CLIENT_VARIABLE | property::FLAG_CLIENT_INFO, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
-            res[result_index][key.type().name] = key.value();
+            res[result_index][std::string{key.type().name}] = key.value();
         if(view_remote)
             res[result_index]["connection_client_ip"] = client->properties()[property::CONNECTION_CLIENT_IP].as<string>();
         else

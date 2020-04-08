@@ -15,6 +15,7 @@
 #include "VoiceClient.h"
 #include "protocol/AcknowledgeManager.h"
 #include <protocol/generation.h>
+#include "./PacketStatistics.h"
 
 //#define LOG_ACK_SYSTEM
 #ifdef LOG_ACK_SYSTEM
@@ -82,11 +83,14 @@ namespace ts {
                 bool wait_empty_write_and_prepare_queue(std::chrono::time_point<std::chrono::system_clock> until = std::chrono::time_point<std::chrono::system_clock>());
 
                 protocol::PacketIdManager& getPacketIdManager() { return this->packet_id_manager; }
+                AcknowledgeManager& getAcknowledgeManager() { return this->acknowledge_handler; }
                 inline auto& get_incoming_generation_estimators() { return this->incoming_generation_estimators; }
                 void reset();
 
                 void force_insert_command(const pipes::buffer_view& /* payload */);
                 void register_initiv_packet();
+
+                [[nodiscard]] inline auto& packet_statistics() { return this->packet_statistics_; }
                 //buffer::SortedBufferQueue<protocol::ClientPacket>** getReadQueue() { return this->readTypedQueue; }
             protected:
                 void handle_incoming_datagram(const pipes::buffer_view &buffer);
@@ -175,6 +179,7 @@ namespace ts {
                     return packet_index & 0x1U; /* use 0 for command and 1 for command low */
                 }
 
+                server::client::PacketStatistics packet_statistics_{};
         };
     }
 }

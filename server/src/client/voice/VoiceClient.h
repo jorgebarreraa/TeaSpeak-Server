@@ -63,7 +63,11 @@ namespace ts {
 
                 connection::VoiceClientConnection* getConnection(){ return connection; }
                 std::shared_ptr<VoiceServer> getVoiceServer(){ return voice_server; }
-                std::chrono::milliseconds calculatePing(){ return ping; }
+
+                [[nodiscard]] inline std::chrono::milliseconds current_ping(){ return ping; }
+                [[nodiscard]] float current_ping_deviation();
+
+                [[nodiscard]] float current_packet_loss() const;
             private:
                 connection::VoiceClientConnection* connection;
 

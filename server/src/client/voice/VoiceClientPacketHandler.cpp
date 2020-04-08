@@ -81,7 +81,12 @@ void VoiceClient::handlePacketVoice(const protocol::ClientPacketParser& packet) 
 }
 
 void VoiceClient::handlePacketAck(const protocol::ClientPacketParser& packet) {
+    if(packet.payload_length() < 2) return;
+    uint16_t target_id{be2le16(packet.payload().data_ptr<char>())};
+
+    this->connection->packet_statistics().received_acknowledge((protocol::PacketType) packet.type(), target_id | (packet.estimated_generation() << 16U));
+
     string error{};
-    if(!this->connection->acknowledge_handler.process_acknowledge(packet.type(), packet.payload(), error))
+    if(!this->connection->acknowledge_handler.process_acknowledge(packet.type(), target_id, error))
         debugMessage(this->getServerId(), "{} Failed to handle acknowledge: {}", CLIENT_STR_LOG_PREFIX, error);
 }

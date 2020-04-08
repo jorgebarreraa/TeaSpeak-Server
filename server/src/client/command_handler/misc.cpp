@@ -366,7 +366,7 @@ command_result ConnectedClient::handleCommandPermissionList(Command &cmd) {
 
 #define M(ptype)                \
 do {                \
-    for(const auto& prop : property::impl::list<ptype>()) { \
+    for(const auto& prop : property::list<ptype>()) { \
         if((prop->flags & property::FLAG_INTERNAL) > 0) continue; \
         response[index]["name"] = prop->name; \
         response[index]["flags"] = prop->flags; \

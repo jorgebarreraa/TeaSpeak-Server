@@ -129,7 +129,6 @@ int main(int argc, char** argv) {
         terminal::install();
         if(!terminal::active()){ cerr << "could not setup terminal!" << endl; return -1; }
     }
-    assert(ts::property::impl::validateUnique());
 
     if(arguments.cmdOptionExists("--help") || arguments.cmdOptionExists("-h")) {
         #define HELP_FMT "  {} {} | {}"

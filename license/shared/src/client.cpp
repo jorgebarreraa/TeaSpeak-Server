@@ -43,14 +43,14 @@ LicenseServerClient::LicenseServerClient(const sockaddr_in &address, int pversio
 }
 
 LicenseServerClient::~LicenseServerClient() {
-    this->close_connection();
+    {
+        std::unique_lock slock{this->connection_lock};
+        this->connection_state = ConnectionState::UNCONNECTED;
+    }
+    this->cleanup_network_resources(); /* force cleanup ignoring the previous state */
 
     if(this->buffers.read)
         Buffer::free(this->buffers.read);
-
-    const auto is_event_loop = this->network.event_dispatch.get_id() == std::this_thread::get_id();
-    if(is_event_loop) this->network.event_dispatch.detach();
-    else this->network.event_dispatch.join();
 }
 
 bool LicenseServerClient::start_connection(std::string &error) {

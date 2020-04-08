@@ -45,8 +45,15 @@ namespace ts {
                         return std::forward<F>(f)(*handle);
                     }
 
+                    /*
                     template <typename T>
                     ts::PropertyWrapper operator[](T type) {
+                        return (*handle)[type];
+                    }
+                    */
+
+                    template <typename T>
+                    ts::PropertyWrapper operator[](const T& type) {
                         return (*handle)[type];
                     }
                 };

@@ -78,7 +78,6 @@ void VoiceClientConnection::handle_incoming_datagram(const pipes::buffer_view& b
     }
     #endif
 #endif
-
     ClientPacketParser packet_parser{buffer};
     if(!packet_parser.valid()) {
         logTrace(this->client->getServerId(), "{} Received invalid packet. Dropping.", CLIENT_STR_LOG_PREFIX_(this->client));
@@ -86,6 +85,15 @@ void VoiceClientConnection::handle_incoming_datagram(const pipes::buffer_view& b
     }
     assert(packet_parser.type() >= 0 && packet_parser.type() < this->incoming_generation_estimators.size());
     packet_parser.set_estimated_generation(this->incoming_generation_estimators[packet_parser.type()].visit_packet(packet_parser.packet_id()));
+
+
+#ifndef CONNECTION_NO_STATISTICS
+    if(this->client) {
+        auto stats = this->client->connectionStatistics;
+        stats->logIncomingPacket(stats::ConnectionStatistics::category::from_type(packet_parser.type()), buffer.length() + 96); /* 96 for the UDP packet overhead */
+    }
+    this->packet_statistics().received_packet((protocol::PacketType) packet_parser.type(), packet_parser.full_packet_id());
+#endif
 
     auto is_command = packet_parser.type() == protocol::COMMAND || packet_parser.type() == protocol::COMMAND_LOW;
     /* pretest if the packet is worth the effort of decoding it */
@@ -167,11 +175,6 @@ void VoiceClientConnection::handle_incoming_datagram(const pipes::buffer_view& b
         logTrace(this->client->getServerId(), "{} Voice client {}/{} tried to send a unencrypted command packet. Dropping packet.", CLIENT_STR_LOG_PREFIX_(this->client), client->getDisplayName(), this->client->getLoggingPeerIp());
         return;
     }
-
-#ifndef CONNECTION_NO_STATISTICS
-    if(this->client && this->client->getServer())
-        this->client->connectionStatistics->logIncomingPacket(stats::ConnectionStatistics::category::from_type(packet_parser.type()), buffer.length());
-#endif
 
 #ifdef LOG_INCOMPING_PACKET_FRAGMENTS
     debugMessage(lstream << CLIENT_LOG_PREFIX << "Recived packet. PacketId: " << packet->packetId() << " PacketType: " << packet->type().name() << " Flags: " << packet->flags() << " - " << packet->data() << endl);
@@ -485,7 +488,11 @@ bool VoiceClientConnection::prepare_packet_for_write(vector<pipes::buffer> &resu
     for(const auto& fragment : fragments) {
         if(!fragment->memory_state.id_branded)
             fragment->applyPacketId(this->packet_id_manager);
+
+        if(fragment->type().type() == protocol::PacketType::COMMAND_LOW || fragment->type().type() == protocol::PacketType::COMMAND)
+            this->packet_statistics().send_command(fragment->type().type(), fragment->packetId() | fragment->generationId() << 16U);
     }
+
     work_lock.unlock(); /* the rest could be unordered */
 
 
@@ -517,8 +524,10 @@ bool VoiceClientConnection::prepare_packet_for_write(vector<pipes::buffer> &resu
         }
 
 #ifndef CONNECTION_NO_STATISTICS
-        if(statistics)
-            statistics->logOutgoingPacket(*fragment);
+        if(statistics) {
+            auto category = stats::ConnectionStatistics::category::from_type(fragment->type());
+            statistics->logOutgoingPacket(category, fragment->length() + 96); /* 96 for the UDP packet overhead */
+        }
 #endif
         this->acknowledge_handler.process_packet(*fragment);
         result.push_back(fragment->buffer());
@@ -584,7 +593,7 @@ int VoiceClientConnection::pop_write_buffer(pipes::buffer& target) {
     if(this->client->state == DISCONNECTED)
         return 2;
 
-    lock_guard write_queue_lock(this->write_queue_lock);
+    lock_guard wqlock{this->write_queue_lock};
     size_t size = this->write_queue.size();
     if(size == 0)
         return 2;

@@ -57,8 +57,8 @@ namespace ts {
 
         struct StartupPropertyEntry {
             property::PropertyType type = property::PropertyType::PROP_TYPE_UNKNOWN;
-            uint64_t id = 0;
-            std::shared_ptr<property::PropertyDescription> info = property::PropertyDescription::unknown;
+            uint64_t id{0};
+            const property::PropertyDescription* info{&property::undefined_property_description};
             std::string value;
         };
 
@@ -70,7 +70,7 @@ namespace ts {
         };
 
         struct FastPropertyEntry {
-            std::shared_ptr<property::PropertyDescription> type;
+            const property::PropertyDescription* type;
             std::string value;
         };
 

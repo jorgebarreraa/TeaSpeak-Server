@@ -108,6 +108,8 @@ void VoiceClient::tick(const std::chrono::system_clock::time_point &time) {
                 } else
                     this->sendPingRequest();
             }
+
+            this->connection->packet_statistics().tick();
         } else if(this->state == ConnectionState::INIT_LOW || this->state == ConnectionState::INIT_HIGH) {
             if(this->last_packet_handshake.time_since_epoch().count() != 0) {
                 if(time - this->last_packet_handshake > seconds(5)) {
@@ -309,4 +311,12 @@ void VoiceClient::send_voice_whisper_packet(const pipes::buffer_view &voice_buff
 
     memcpy(packet->data().data_ptr<void>(), voice_buffer.data_ptr<void>(), voice_buffer.length());
     this->connection->sendPacket(packet, false, false);
+}
+
+float VoiceClient::current_ping_deviation() {
+    return this->connection->getAcknowledgeManager().current_rttvar();
+}
+
+float VoiceClient::current_packet_loss() const {
+    return this->connection->packet_statistics().current_packet_loss();
 }

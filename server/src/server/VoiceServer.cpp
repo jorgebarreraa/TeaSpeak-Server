@@ -148,7 +148,7 @@ void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &no
         lock_guard lock(this->connectionLock);
         connections = this->activeConnections;
     }
-    deque<pipes::buffer> buffers;
+    deque<std::shared_ptr<connection::AcknowledgeManager::Entry>> buffers;
     string error;
     for(const auto& client : connections) {
         auto connection = client->getConnection();
@@ -165,9 +165,13 @@ void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &no
         } else if(!buffers.empty()) {
             {
                 lock_guard client_write_lock(connection->write_queue_lock);
-                connection->write_queue.insert(connection->write_queue.end(), buffers.begin(), buffers.end());
+                for(auto& buf : buffers)
+                    connection->write_queue.push_back(buf->buffer);
             }
-            //logTrace(client->getServerId(), "{} Resending {} packets.", CLIENT_STR_LOG_PREFIX_(client), buffers.size());
+            for(auto& entry : buffers)
+                connection->packet_statistics().send_command((protocol::PacketType) entry->packet_type, entry->packet_id | entry->generation_id << 16U);
+            if(buffers.size() > 0)
+                logTrace(client->getServerId(), "{} Resending {} packets.", CLIENT_STR_LOG_PREFIX_(client), buffers.size());
             buffers.clear();
             connection->triggerWrite();
         }

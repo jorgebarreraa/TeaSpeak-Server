@@ -737,14 +737,14 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
         if (prop == "cpid") continue;
         if (prop == "cid") continue;
 
-        const auto &property = property::info<property::ChannelProperties>(prop);
-        if(*property == property::CHANNEL_UNDEFINED) {
+        const auto &property = property::find<property::ChannelProperties>(prop);
+        if(property == property::CHANNEL_UNDEFINED) {
             logError(this->getServerId(), "Client " + this->getDisplayName() + " tried to change a not existing channel property " + prop);
             continue;
         }
 
-        if(!property->validate_input(cmd[prop].as<string>())) {
-            logError(this->getServerId(), "Client " + this->getDisplayName() + " tried to change a property to an invalid value. (Value: '" + cmd[prop].as<string>() + "', Property: '" + property->name + "')");
+        if(!property.validate_input(cmd[prop].as<string>())) {
+            logError(this->getServerId(), "Client " + this->getDisplayName() + " tried to change a property to an invalid value. (Value: '" + cmd[prop].as<string>() + "', Property: '" + std::string{property.name} + "')");
             continue;
         }
         created_channel->properties()[property] = cmd[prop].as<std::string>();
@@ -847,7 +847,7 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
         return command_result{error::ok};
     }
 
-    std::deque<std::shared_ptr<property::PropertyDescription>> keys;
+    std::deque<const property::PropertyDescription*> keys;
     bool require_write_lock = false;
     bool update_max_clients = false;
     bool update_max_family_clients = false;
@@ -866,23 +866,23 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
         if(key == "return_code")
             continue;
 
-        const auto &property = property::info<property::ChannelProperties>(key);
-        if(*property == property::CHANNEL_UNDEFINED) {
+        const auto &property = property::find<property::ChannelProperties>(key);
+        if(property == property::CHANNEL_UNDEFINED) {
             logError(this->getServerId(), R"({} Tried to edit a not existing channel property "{}" to "{}")", CLIENT_STR_LOG_PREFIX, key, cmd[key].string());
             continue;
         }
 
-        if((property->flags & property::FLAG_USER_EDITABLE) == 0) {
+        if((property.flags & property::FLAG_USER_EDITABLE) == 0) {
             logError(this->getServerId(), "{} Tried to change a channel property which is not changeable. (Key: {}, Value: \"{}\")", CLIENT_STR_LOG_PREFIX, key, cmd[key].string());
             continue;
         }
 
-        if(!property->validate_input(cmd[key].as<string>())) {
+        if(!property.validate_input(cmd[key].as<string>())) {
             logError(this->getServerId(), "{} Tried to change a channel property to an invalid value. (Key: {}, Value: \"{}\")", CLIENT_STR_LOG_PREFIX, key, cmd[key].string());
             continue;
         }
 
-        if(channel->properties()[*property].as<string>()  == cmd[key].as<string>())
+        if(channel->properties()[property].as<string>()  == cmd[key].as<string>())
             continue; /* we dont need to update stuff which is the same */
 
         if(key == "channel_icon_id") {
@@ -972,7 +972,7 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
             );
             continue;
         }
-        keys.push_back(property);
+        keys.push_back(&property);
     }
 
     unique_lock server_channel_w_lock(this->server ? this->server->channel_tree_lock : serverInstance->getChannelTreeLock(), defer_lock);
@@ -992,11 +992,11 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
                 return command_result{error::parameter_missing};
             else
                 cmd["channel_password"] = ""; /* no password set */
-            keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_PASSWORD));
+            keys.push_back(&property::describe(property::CHANNEL_PASSWORD));
         }
         if(!cmd[0].has("channel_flag_password")) {
             cmd["channel_flag_password"] = !cmd["channel_password"].string().empty();
-            keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_FLAG_PASSWORD));
+            keys.push_back(&property::describe(property::CHANNEL_FLAG_PASSWORD));
         }
 
         if(cmd["channel_flag_password"].as<bool>()) {
@@ -1019,20 +1019,20 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
         if((cmd[0].has("channel_flag_password") && cmd["channel_flag_password"].as<bool>()) || channel->properties()[property::CHANNEL_FLAG_PASSWORD]) {
             cmd["channel_flag_password"] = false;
             cmd["channel_password"] = "";
-            keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_FLAG_PASSWORD));
+            keys.push_back(&property::describe(property::CHANNEL_FLAG_PASSWORD));
         }
 
         if(cmd[0].has("channel_flag_default")) {
             cmd["channel_maxclients"] = -1;
             cmd["channel_flag_maxclients_unlimited"] = true;
-            keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_MAXCLIENTS));
-            keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED));
+            keys.push_back(&property::describe(property::CHANNEL_MAXCLIENTS));
+            keys.push_back(&property::describe(property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED));
             update_max_clients = true;
 
             cmd["channel_maxfamilyclients"] = -1;
             cmd["channel_flag_maxfamilyclients_inherited"] = true;
-            keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_MAXFAMILYCLIENTS));
-            keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED));
+            keys.push_back(&property::describe(property::CHANNEL_MAXFAMILYCLIENTS));
+            keys.push_back(&property::describe(property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED));
             update_max_family_clients = true;
         }
     }
@@ -1043,15 +1043,15 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
             if(channel->properties()[property::CHANNEL_MAXCLIENTS].as<int>() != -1) {
                 cmd["channel_maxclients"] = -1;
                 cmd["channel_flag_maxclients_unlimited"] = true;
-                keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_MAXCLIENTS));
-                keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED));
+                keys.push_back(&property::describe(property::CHANNEL_MAXCLIENTS));
+                keys.push_back(&property::describe(property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED));
                 update_max_clients = true;
             }
             if(channel->properties()[property::CHANNEL_MAXFAMILYCLIENTS].as<int>() != -1) {
                 cmd["channel_maxfamilyclients"] = -1;
                 cmd["channel_flag_maxfamilyclients_inherited"] = true;
-                keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_MAXFAMILYCLIENTS));
-                keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED));
+                keys.push_back(&property::describe(property::CHANNEL_MAXFAMILYCLIENTS));
+                keys.push_back(&property::describe(property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED));
                 update_max_family_clients = true;
             }
         }
@@ -1074,12 +1074,12 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
                 cmd["channel_maxclients"] = -1;
             else
                 return command_result{error::parameter_missing, "channel_maxclients"}; /* max clients must be specified */
-            keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_MAXCLIENTS));
+            keys.push_back(&property::describe(property::CHANNEL_MAXCLIENTS));
         }
 
         if(!cmd[0].has("channel_flag_maxclients_unlimited")) {
             cmd["channel_flag_maxclients_unlimited"] = cmd["channel_maxclients"].as<int>() < 0;
-            keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED));
+            keys.push_back(&property::describe(property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED));
         }
 
         if(cmd["channel_flag_maxclients_unlimited"].as<bool>() && cmd["channel_maxclients"].as<int>() != -1)
@@ -1097,17 +1097,17 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
                     cmd["channel_flag_maxfamilyclients_inherited"] = false;
                 else
                     cmd["channel_flag_maxfamilyclients_inherited"] = true;
-                keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED));
+                keys.push_back(&property::describe(property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED));
             } else if(cmd[0].has("channel_flag_maxfamilyclients_inherited")) {
                 if(cmd["channel_flag_maxfamilyclients_inherited"].as<bool>())
                     cmd["channel_flag_maxfamilyclients_unlimited"] = false;
                 else
                     cmd["channel_flag_maxfamilyclients_unlimited"] = true;
-                keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED));
+                keys.push_back(&property::describe(property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED));
             } else /* not really possible */
                 return command_result{error::parameter_missing, "channel_maxfamilyclients"}; /* family max clients must be  */
             cmd["channel_maxfamilyclients"] = -1;
-            keys.push_back(property::info<property::ChannelProperties>(property::CHANNEL_MAXFAMILYCLIENTS));
+            keys.push_back(&property::describe(property::CHANNEL_MAXFAMILYCLIENTS));
         }
         //keep this order because this command: "channeledit cid=<x> channel_maxfamilyclients=-1" should set max family clients mode to inherited
         if(!cmd[0].has("channel_flag_maxfamilyclients_inherited")) {
@@ -1148,10 +1148,10 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
     auto self_ref = this->ref();
     shared_ptr<BasicChannel> old_default_channel;
     deque<shared_ptr<BasicChannel>> child_channel_updated;
-    for(const std::shared_ptr<property::PropertyDescription>& key : keys) {
+    for(const property::PropertyDescription* key : keys) {
         if(*key == property::CHANNEL_ORDER) {
             /* TODO: May move that up because if it fails may some other props have already be applied */
-            if (!channel_tree->change_order(channel, cmd[key->name]))
+            if (!channel_tree->change_order(channel, cmd[std::string{key->name}]))
                 return command_result{error::channel_invalid_order, "Can't change order id"};
 
             if(this->server) {
@@ -1194,7 +1194,7 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
                 continue;
             }
 
-            if(!cmd[key->name].as<bool>()) {
+            if(!cmd[std::string{key->name}].as<bool>()) {
                 old_default_channel = nullptr;
                 continue;
             }
@@ -1253,13 +1253,13 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
             if(conversation_manager) {
                 auto conversation = conversation_manager->get(channel->channelId());
                 if(conversation)
-                    conversation->set_history_length(cmd[key->name]);
+                    conversation->set_history_length(cmd[std::string{key->name}]);
             }
         } else if(*key == property::CHANNEL_NEEDED_TALK_POWER) {
             channel->permissions()->set_permission(permission::i_client_needed_talk_power, {cmd[key->name].as<int>(), 0}, permission::v2::set_value, permission::v2::do_nothing);
         }
 
-        channel->properties()[key] = cmd[key->name].string();
+        channel->properties()[*key] = cmd[std::string{key->name}].string();
     }
     if(this->server) {
         vector<property::ChannelProperties> key_vector;
