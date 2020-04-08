@@ -229,7 +229,7 @@ void LicenseService::handle_dns_lookup_result(bool success, const std::variant<s
     this->request_state_ = request_state::connecting;
 
     assert(!this->current_client);
-    this->current_client = std::make_unique<::license::client::LicenseServerClient>(std::get<sockaddr_in>(result), 3);
+    this->current_client = std::make_shared<::license::client::LicenseServerClient>(std::get<sockaddr_in>(result), 3);
     this->current_client->callback_connected = [&]{ this->handle_client_connected(); };
     this->current_client->callback_disconnected = [&](bool expected, const std::string& error) {
         this->handle_client_disconnected(error);

@@ -75,7 +75,7 @@ namespace ts::server::license {
 
             std::recursive_timed_mutex request_lock{};
             request_state request_state_{request_state::empty};
-            std::unique_ptr<::license::client::LicenseServerClient> current_client{nullptr};
+            std::shared_ptr<::license::client::LicenseServerClient> current_client{nullptr};
             std::shared_ptr<InstanceLicenseInfo> license_request_data{nullptr};
 
             std::condition_variable sync_request_cv;
