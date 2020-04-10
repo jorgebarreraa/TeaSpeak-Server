@@ -70,6 +70,7 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
 
     this->connection->reset();
     this->connection->register_initiv_packet();
+    this->connection->packet_statistics().reset_offsets();
     this->crypto.protocol_encrypted = false;
 
     bool use_teaspeak = command.hasParm("teaspeak");

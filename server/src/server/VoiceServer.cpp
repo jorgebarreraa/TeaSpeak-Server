@@ -170,11 +170,11 @@ void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &no
             }
             for(auto& entry : buffers)
                 connection->packet_statistics().send_command((protocol::PacketType) entry->packet_type, entry->packet_id | entry->generation_id << 16U);
-            if(buffers.size() > 0)
-                logTrace(client->getServerId(), "{} Resending {} packets.", CLIENT_STR_LOG_PREFIX_(client), buffers.size());
-            buffers.clear();
+            //if(buffers.size() > 0)
+            //    logTrace(client->getServerId(), "{} Resending {} packets.", CLIENT_STR_LOG_PREFIX_(client), buffers.size());
             connection->triggerWrite();
         }
+        buffers.clear();
     }
 }
 

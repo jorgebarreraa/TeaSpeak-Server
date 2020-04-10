@@ -48,6 +48,8 @@ namespace ts::server::client {
 
             void received_packet(protocol::PacketType /* type */, uint32_t /* packet id */);
             void tick();
+            void reset();
+            void reset_offsets();
         private:
             std::chrono::system_clock::time_point last_short{};
 

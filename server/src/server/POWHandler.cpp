@@ -1,10 +1,8 @@
 #include "POWHandler.h"
 #include "src/InstanceHandler.h"
-#include "src/VirtualServerManager.h"
 #include "src/client/voice/VoiceClient.h"
 #include <misc/endianness.h>
 #include <log/LogUtils.h>
-#include <src/client/voice/VoiceClient.h>
 
 using namespace std;
 using namespace std::chrono;
@@ -21,7 +19,7 @@ void POWHandler::execute_tick() {
 
     lock_guard lock(this->pending_clients_lock);
     this->pending_clients.erase(remove_if(this->pending_clients.begin(), this->pending_clients.end(), [&, now](const shared_ptr<Client>& client) {
-        if(now - client->last_packet > seconds(5)) {
+        if(now - client->last_packet > std::chrono::seconds{5}) {
             #ifdef POW_ERROR
             if(client->state != LowHandshakeState::COMPLETED) { /* handshake succeeded */
                 debugMessage(this->get_server_id(), "[POW] Dropping connection from {} (Timeout)", net::to_string(client->address));
@@ -155,12 +153,6 @@ inline void generate_random(uint8_t *destination, size_t length) {
         *(destination++) = (uint8_t) rand();
 }
 
-inline void write_reversed(uint8_t* destination, uint8_t* source, size_t length) {
-    destination += length;
-    while(length-- > 0)
-        *(--destination) = *(source++);
-}
-
 void POWHandler::handle_cookie_get(const std::shared_ptr<ts::server::POWHandler::Client> &client, const pipes::buffer_view &buffer) {
     if(buffer.length() != 21) {
         #ifdef POW_ERROR
@@ -172,7 +164,7 @@ void POWHandler::handle_cookie_get(const std::shared_ptr<ts::server::POWHandler:
     /* initialize data */
     if(client->server_control_data[0] == 0) {
         generate_random(client->server_control_data, 16);
-        client->server_control_data[0] |= 1;
+        client->server_control_data[0] |= 1U;
     }
 
     /* parse values */
@@ -183,7 +175,7 @@ void POWHandler::handle_cookie_get(const std::shared_ptr<ts::server::POWHandler:
         uint8_t response_buffer[21];
         response_buffer[0] = LowHandshakeState::COOKIE_SET;
         memcpy(&response_buffer[1], client->server_control_data, 16);
-        write_reversed(&response_buffer[17], client->client_control_data, 4);
+        *(uint32_t*) &response_buffer[17] = htonl(*(uint32_t*) &client->client_control_data);
 
         this->send_data(client, pipes::buffer_view{response_buffer, 21});
     }
@@ -211,7 +203,7 @@ void POWHandler::handle_puzzle_get(const std::shared_ptr<ts::server::POWHandler:
     }
 
     if(!client->rsa_challenge)
-        client->rsa_challenge = serverInstance->getVoiceServerManager()->rsaPuzzles()->nextPuzzle();
+        client->rsa_challenge = serverInstance->getVoiceServerManager()->rsaPuzzles()->next_puzzle();
 
     /* send response */
     {
@@ -262,6 +254,7 @@ void POWHandler::handle_puzzle_solve(const std::shared_ptr<ts::server::POWHandle
             #ifdef POW_ERROR
             debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle solution! Resetting client", net::to_string(client->address));
             #endif
+            client->rsa_challenge.reset(); /* get another RSA challenge */
             this->reset_client(client);
             return;
         }

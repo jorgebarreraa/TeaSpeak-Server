@@ -1,44 +1,39 @@
 #pragma once
 
-#include <ThreadPool/Mutex.h>
 #include <tommath.h>
 #include <memory>
-#include <deque>
+#include <vector>
+#include <misc/spin_lock.h>
+#include <random>
 
-namespace ts {
-    namespace server {
-        class ConnectedClient;
-    }
+namespace ts::server::udp {
+    struct Puzzle {
+        mp_int x;
+        mp_int n;
+        int level;
 
-    namespace protocol {
-        struct Puzzle {
-            mp_int x;
-            mp_int n;
-            int level;
+        mp_int result;
 
-            mp_int result;
+        uint8_t data_x[64];
+        uint8_t data_n[64];
+        uint8_t data_result[64];
+    };
 
-            uint8_t data_x[64];
-            uint8_t data_n[64];
-            uint8_t data_result[64];
-        };
-        class PuzzleManager {
-            public:
-                PuzzleManager();
-                ~PuzzleManager();
+    class PuzzleManager {
+        public:
+            PuzzleManager();
+            ~PuzzleManager();
 
-                bool precomputePuzzles(size_t limit);
+            [[nodiscard]] bool precompute_puzzles(size_t amount);
 
-                size_t precomputedPuzzleCount();
+            [[nodiscard]] size_t precomputed_puzzle_count();
 
-                std::shared_ptr<Puzzle> nextPuzzle();
-            private:
-                void generatePuzzle();
+            [[nodiscard]] std::shared_ptr<Puzzle> next_puzzle();
+        private:
+            void generate_puzzle(std::mt19937&);
 
-                threads::Mutex indexLock;
-                size_t cacheIndex = 0;
-
-                std::deque<std::shared_ptr<Puzzle>> cached;
-        };
-    }
+            size_t cache_index{0};
+            spin_lock cache_lock{};
+            std::vector<std::shared_ptr<Puzzle>> cached_puzzles{};
+    };
 }

@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <pipes/buffer.h>
 #include <misc/spin_lock.h>
+#include <ThreadPool/Mutex.h>
 
 namespace ts {
     namespace server {

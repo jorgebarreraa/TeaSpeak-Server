@@ -8,6 +8,7 @@
 #include "VoiceServer.h"
 #include "src/VirtualServer.h"
 
+
 namespace ts::server {
         class POWHandler {
             public:
@@ -32,13 +33,13 @@ namespace ts::server {
                     std::chrono::system_clock::time_point last_packet;
                     LowHandshakeState state = LowHandshakeState::COOKIE_GET;
 
-                    uint8_t client_control_data[4] = {0,0,0,0};
-                    uint8_t server_control_data[16] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+                    uint8_t client_control_data[4]{0};
+                    uint8_t server_control_data[16]{0};
                     uint8_t server_data[100];
 
                     uint32_t client_version;
 
-                    std::shared_ptr<protocol::Puzzle> rsa_challenge;
+                    std::shared_ptr<udp::Puzzle> rsa_challenge;
                 };
 
                 explicit POWHandler(VoiceServer* /* server */);
