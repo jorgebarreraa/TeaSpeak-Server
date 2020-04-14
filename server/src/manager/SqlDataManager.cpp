@@ -44,7 +44,7 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
-#define CURRENT_DATABASE_VERSION 11
+#define CURRENT_DATABASE_VERSION 12
 #define CURRENT_PERMISSION_VERSION 3
 
 #define CLIENT_UID_LENGTH "64"
@@ -144,7 +144,7 @@ bool SqlDataManager::initialize(std::string& error) {
     //Advanced locked test
     {
         bool property_exists = false;
-        sql::command(this->sql(), "SELECT * FORM `general` WHERE `key` = :key", variable{":key", "lock_test"}).query([](bool& flag, int, string*, string*) { flag = true; }, property_exists);
+        sql::command(this->sql(), "SELECT * FORM `general` WHERE `key` = :key", variable{":key", "lock_test"}).query([&](int, string*, string*) { property_exists = true; });
         sql::result res;
         if(!property_exists) {
             res = sql::command(this->sql(), "INSERT INTO `general` (`key`, `value`) VALUES (:key, :value);", variable{":key", "lock_test"}, variable{":value", "UPDATE ME!"}).execute();
@@ -411,6 +411,65 @@ ROLLBACK;
                 CREATE_INDEX("conversations", "server_id");
                 CREATE_INDEX2R("conversation_blocks", "server_id", "conversation_id");
                 db_version(11);
+
+            case 11:
+                /* update the group table */
+                {
+                    result = sql::command(this->sql(), "CREATE TABLE `groups_v2` (`serverId` INT NOT NULL, `groupId` INTEGER AUTO_INCREMENT NOT NULL PRIMARY KEY, `target` INT, `type` INT, `displayName` VARCHAR(128));").execute();
+                    if(!result) {
+                        error = "failed to create new groups table (" + result.fmtStr() + ")";
+                        return false;
+                    }
+                    result = sql::command(this->sql(), "INSERT INTO `groups_v2`(`serverId`, `groupId`, `target`, `type`, `displayName`) SELECT `serverId`, `groupId`, `target`, `type`, `displayName` FROM `groups`;").execute();
+                    if(!result) {
+                        sql::command(this->sql(), "DROP TABLE `groups_v2`;").execute();
+                        error = "failed to insert data into the new groups table (" + result.fmtStr() + ")";
+                        return false;
+                    }
+                    result = sql::command(this->sql(), "DROP TABLE `groups`;").execute();
+                    if(!result) {
+                        error = "failed to delete old groups table (" + result.fmtStr() + ")";
+                        return false;
+                    }
+                    result = sql::command(this->sql(), "ALTER TABLE `groups_v2` RENAME TO groups;").execute();
+                    if(!result) {
+                        error = "failed to rename new groups table to the old groups table (" + result.fmtStr() + ")";
+                        return false;
+                    }
+
+                    CREATE_INDEX2R("groups", "serverId", "groupId");
+                    CREATE_INDEX("groups", "serverId");
+                    result = sql::command(this->sql(), "ALTER TABLE `groups` ADD COLUMN `original_id` INTEGER DEFAULT 0;").execute();
+                    if(!result) {
+                        error = "Failed to alter groups table";
+                        return false;
+                    }
+                }
+                /* update the client table */
+                {
+                    result = sql::command(this->sql(), "CREATE TABLE `clients_v2` (`serverId` INT NOT NULL, `cldbid` INTEGER, `original_client_id` INTEGER DEFAULT 0, `clientUid` VARCHAR(64) NOT NULL, `firstConnect` BIGINT DEFAULT 0, `lastConnect` BIGINT DEFAULT 0, `connections` INT DEFAULT 0, `lastName` VARCHAR(128) DEFAULT '', UNIQUE(`serverId`, `clientUid`));").execute();
+                    if(!result) {
+                        error = "failed to create new clients table (" + result.fmtStr() + ")";
+                        return false;
+                    }
+                    result = sql::command(this->sql(), "INSERT INTO `clients_v2` (`serverId`, `cldbid`, `clientUid`, `firstConnect`, `lastConnect`, `connections`, `lastName`) SELECT `serverId`, `cldbid`, `clientUid`, `firstConnect`, `lastConnect`, `connections`, `lastName` FROM `clients`;").execute();
+                    if(!result) {
+                        sql::command(this->sql(), "DROP TABLE `groups_v2`;").execute();
+                        error = "failed to insert data into the new clients table (" + result.fmtStr() + ")";
+                        return false;
+                    }
+                    result = sql::command(this->sql(), "DROP TABLE `clients`;").execute();
+                    if(!result) {
+                        error = "failed to delete old clients table (" + result.fmtStr() + ")";
+                        return false;
+                    }
+                    result = sql::command(this->sql(), "ALTER TABLE `clients_v2` RENAME TO clients;").execute();
+                    if(!result) {
+                        error = "failed to rename new clients table to the old clients table (" + result.fmtStr() + ")";
+                        return false;
+                    }
+                }
+                db_version(12);
             default:
                 break;
         }

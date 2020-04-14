@@ -8,6 +8,8 @@
 #include "./client.h"
 #include "./groups.h"
 #include "../VirtualServerManager.h"
+#include "../InstanceHandler.h"
+#include <sql/insert.h>
 #include <log/LogUtils.h>
 
 using namespace ts;
@@ -297,6 +299,74 @@ bool VirtualServerManager::deploy_raw_snapshot(std::string &error, ts::ServerId 
 
     /* lets start inserting data to the database */
     {
+        /* cleanup all old data */
+        this->delete_server_in_db(server_id);
+
+        /* register clients */
+        {
+            //`original_client_id` INTEGER DEFAULT 0
+            //CREATE TABLE `clients_v2` (`serverId` INT NOT NULL, `cldbid` INTEGER, `clientUid` VARCHAR(64) NOT NULL, `firstConnect` BIGINT DEFAULT 0, `lastConnect` BIGINT DEFAULT 0, `connections` INT DEFAULT 0, `lastName` VARCHAR(128) DEFAULT '', UNIQUE(`serverId`, `clientUid`));
+
+            sql::InsertQuery insert_general_query{"clients",
+                     sql::Column<ServerId>("serverId"),
+                     sql::Column<ClientDbId>("original_client_id"),
+                     sql::Column<std::string>("clientUid"),
+                     sql::Column<int64_t>("firstConnect"),
+                     sql::Column<int64_t>("lastConnect"),
+
+                     sql::Column<uint64_t>("connections"),
+                     sql::Column<std::string>("lastName")
+            };
+
+            sql::InsertQuery insert_server_query{"clients",
+                     sql::Column<ServerId>("serverId"),
+                     sql::Column<ClientDbId>("original_client_id"),
+                     sql::Column<std::string>("clientUid"),
+                     sql::Column<int64_t>("firstConnect"),
+                     sql::Column<int64_t>("lastConnect"),
+                     sql::Column<uint64_t>("connections"),
+                     sql::Column<std::string>("lastName")
+            };
+
+            for(const auto& client : parsed_clients) {
+                /*
+                insert_general_query.add_entry(
+                        server_id,
+                        client.parsed_data.database_id,
+                        client.parsed_data.unique_id,
+                        std::chrono::floor<std::chrono::seconds>(client.parsed_data.timestamp_created.time_since_epoch()).count(),
+                        std::chrono::floor<std::chrono::seconds>(client.parsed_data.timestamp_last_connected.time_since_epoch()).count(),
+                        client.parsed_data.client_total_connections,
+                        client.parsed_data.nickname
+                );
+                */
+                insert_general_query.add_entry(
+                        server_id,
+                        client.parsed_data.database_id,
+                        client.parsed_data.unique_id,
+                        std::chrono::floor<std::chrono::seconds>(client.parsed_data.timestamp_created.time_since_epoch()).count()
+                );
+            }
+
+            auto result = insert_general_query.execute(this->handle->getSql(), true);
+            for(const auto& fail : result.failed_entries)
+                logWarning(server_id, "Failed to insert client {} into the database: {}", parsed_clients[std::get<0>(fail)], std::get<1>(fail).fmtStr());
+
+            sql::command{this->handle->getSql(), "SELECT `original_client_id`,`cldbid` FROM `clients` WHERE `serverId` = :sid;"}
+                    .value(":serverId", server_id)
+                    .query([&](int length, std::string* values, std::string* names) {
+                        ClientDbId original_id{0}, new_id{0};
+                        try {
+                            original_id = std::stoull(values[0]);
+                            new_id = std::stoull(values[1]);
+                        } catch (std::exception& ex) {
+                            logWarning(server_id, "Failed to parse client database entry mapping for group id {} (New ID: {})", values[1], values[0]);
+                            return;
+                        }
+                        server_group_id_mapping[original_id] = new_id;
+                    });
+        }
+
         /* channels */
         {
             /* Assign each channel a new id */
@@ -338,18 +408,77 @@ bool VirtualServerManager::deploy_raw_snapshot(std::string &error, ts::ServerId 
 
         /* server groups */
         {
-            /* TODO: Insert to the database & load result */
+            sql::model insert_model{this->handle->getSql(), "INSERT INTO `groups` (`serverId`, `target`, `type`, `displayName`, `original_id`) VALUES (:serverId, :target, :type, :name, :id)"};
+            insert_model.value(":serverId", server_id).value(":target", GroupTarget::GROUPTARGET_SERVER).value(":type", GroupType::GROUP_TYPE_NORMAL);
 
+            for(auto& group : parsed_server_groups) {
+                auto result = insert_model.command().value(":name", group.parsed_data.name).value(":id", group.parsed_data.group_id).execute();
+                if(!result)
+                    logWarning(server_id, "Failed to insert server group \"{}\" into the database", group.parsed_data.name);
+            }
+
+            sql::command{this->handle->getSql(), "SELECT `original_id`,`groupId` FROM `groups` WHERE `serverId` = :sid AND `target` = :target AND `type` = :type"}
+                    .value(":serverId", server_id).value(":target", GroupTarget::GROUPTARGET_SERVER).value(":type", GroupType::GROUP_TYPE_NORMAL)
+                    .query([&](int length, std::string* values, std::string* names) {
+                        GroupId original_id{0}, new_id{0};
+                        try {
+                            original_id = std::stoull(values[0]);
+                            new_id = std::stoull(values[1]);
+                        } catch (std::exception& ex) {
+                            logWarning(server_id, "Failed to parse server group mapping for group id {} (New ID: {})", values[1], values[0]);
+                            return;
+                        }
+                        server_group_id_mapping[original_id] = new_id;
+                    });
         }
 
         /* channel groups */
         {
-            /* TODO: Insert to the database & load the result into the mapping */
+            sql::model insert_model{this->handle->getSql(), "INSERT INTO `groups` (`serverId`, `target`, `type`, `displayName`, `original_id`) VALUES (:serverId, :target, :type, :name, :id)"};
+            insert_model.value(":serverId", server_id).value(":target", GroupTarget::GROUPTARGET_CHANNEL).value(":type", GroupType::GROUP_TYPE_NORMAL);
+
+            for(auto& group : parsed_server_groups) {
+                auto result = insert_model.command().value(":name", group.parsed_data.name).value(":id", group.parsed_data.group_id).execute();
+                if(!result)
+                    logWarning(server_id, "Failed to insert channel group \"{}\" into the database", group.parsed_data.name);
+            }
+
+            sql::command{this->handle->getSql(), "SELECT `original_id`,`groupId` FROM `groups` WHERE `serverId` = :sid AND `target` = :target AND `type` = :type"}
+                    .value(":serverId", server_id).value(":target", GroupTarget::GROUPTARGET_CHANNEL).value(":type", GroupType::GROUP_TYPE_NORMAL)
+                    .query([&](int length, std::string* values, std::string* names) {
+                        GroupId original_id{0}, new_id{0};
+                        try {
+                            original_id = std::stoull(values[0]);
+                            new_id = std::stoull(values[1]);
+                        } catch (std::exception& ex) {
+                            logWarning(server_id, "Failed to parse channel group mapping for group id {} (New ID: {})", values[1], values[0]);
+                            return;
+                        }
+                        channel_group_id_mapping[original_id] = new_id;
+                    });
         }
 
+#define INSERT_PERMISSION_COMMAND "INSERT INTO `permissions` (`serverId`, `type`, `id`, `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate`) VALUES (:serverId, :type, :id, :chId, :permId, :value, :grant, :flag_skip, :flag_negate)"
         /* client permissions */
         {
+            sql::InsertQuery insert_query{"permissions",
+                                          sql::Column<ServerId>("serverId"),
+                                          sql::Column<permission::PermissionSqlType>("type"),
+                                          sql::Column<uint64_t>("id"),
+                                          sql::Column<ChannelId>("channelId"),
+                                          sql::Column<std::string>("permId"),
 
+                                          sql::Column<permission::PermissionValue>("value"),
+                                          sql::Column<permission::PermissionValue>("grant"),
+                                          sql::Column<bool>("flag_skip"),
+                                          sql::Column<bool>("flag_negate"),
+            };
+
+            for(auto& permission : client_permissions) {
+
+            }
+
+            auto result = insert_query.execute(this->handle->getSql(), true);
         }
 
         /* register clients in the database */
