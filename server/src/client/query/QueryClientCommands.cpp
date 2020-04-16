@@ -101,12 +101,15 @@ command_result QueryClient::handleCommand(Command& cmd) {
         case string_hash("bindinglist"):
             return this->handleCommandBindingList(cmd);
         case string_hash("serversnapshotdeploy"): {
-            //return this->handleCommandServerSnapshotDeploy(cmd);
+#if 1
+            return this->handleCommandServerSnapshotDeploy(cmd);
+#else
             auto cmd_str = cmd.build();
             ts::command_parser parser{cmd_str};
             if(!parser.parse(true)) return command_result{error::vs_critical};
 
             return this->handleCommandServerSnapshotDeployNew(parser);
+#endif
         }
         case string_hash("serversnapshotcreate"):
             return this->handleCommandServerSnapshotCreate(cmd);
@@ -587,9 +590,9 @@ command_result QueryClient::handleCommandServerCreate(Command& cmd) {
             time_wait = duration_cast<milliseconds>(end - start);
         }
 
-        uint16_t freePort = serverInstance->getVoiceServerManager()->next_available_port();
-
         std::string host = cmd[0].has("virtualserver_host") ? cmd["virtualserver_host"].as<string>() : config::binding::DefaultVoiceHost;
+        uint16_t freePort = serverInstance->getVoiceServerManager()->next_available_port(host);
+
         uint16_t port = cmd[0].has("virtualserver_port") ? cmd["virtualserver_port"].as<uint16_t>() : freePort;
         {
             auto _start = system_clock::now();
@@ -844,7 +847,7 @@ command_result QueryClient::handleCommandServerSnapshotDeploy(Command& cmd) {
 
     unique_lock server_create_lock(serverInstance->getVoiceServerManager()->server_create_lock);
     if(port == 0)
-        port = serverInstance->getVoiceServerManager()->next_available_port();
+        port = serverInstance->getVoiceServerManager()->next_available_port(host);
     auto result = serverInstance->getVoiceServerManager()->createServerFromSnapshot(this->server, host, port, cmd, error);
     server_create_lock.unlock();
     auto end = system_clock::now();

@@ -445,6 +445,7 @@ ROLLBACK;
                         return false;
                     }
                 }
+
                 /* update the client table */
                 {
                     result = sql::command(this->sql(), "CREATE TABLE `clients_v2` (`serverId` INT NOT NULL, `cldbid` INTEGER, `original_client_id` INTEGER DEFAULT 0, `clientUid` VARCHAR(64) NOT NULL, `firstConnect` BIGINT DEFAULT 0, `lastConnect` BIGINT DEFAULT 0, `connections` INT DEFAULT 0, `lastName` VARCHAR(128) DEFAULT '', UNIQUE(`serverId`, `clientUid`));").execute();
@@ -468,6 +469,10 @@ ROLLBACK;
                         error = "failed to rename new clients table to the old clients table (" + result.fmtStr() + ")";
                         return false;
                     }
+
+                    CREATE_INDEX("clients", "serverId");
+                    CREATE_INDEX2R("clients", "serverId", "clientUid");
+                    CREATE_INDEX2R("clients", "serverId", "cldbid");
                 }
                 db_version(12);
             default:

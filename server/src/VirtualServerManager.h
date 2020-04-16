@@ -38,7 +38,7 @@ namespace ts::server {
 
             std::shared_ptr<VirtualServer> findServerById(ServerId);
             std::shared_ptr<VirtualServer> findServerByPort(uint16_t);
-            uint16_t next_available_port();
+            uint16_t next_available_port(const std::string& /* host string */);
             ServerId next_available_server_id(bool& /* success */);
 
             std::deque<std::shared_ptr<VirtualServer>> serverInstances(){
