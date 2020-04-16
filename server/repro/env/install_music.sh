@@ -1,1 +1,0 @@
-../../../git-teaspeak/default_files/install_music.sh
