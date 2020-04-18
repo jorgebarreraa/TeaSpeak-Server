@@ -21,7 +21,7 @@ cp -rf ../../../git-teaspeak/default_files/{certs,commanddocs,geoloc,resources,*
   exit 1
 }
 
-cp -rf ../../../music/providers .
+cp -rf ../../../music/bin/providers .
 [[ $? -ne 0 ]] && {
   echo "Failed to copy providers"
   exit 1
