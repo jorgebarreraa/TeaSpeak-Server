@@ -1485,7 +1485,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
         }
         {
             CREATE_BINDING("webrtc.stun.port", 0);
-            BIND_INTEGRAL(config::web::stun_port, 19302, 1, 65565);
+            BIND_INTEGRAL(config::web::stun_port, 19302, 1, 0xFFFF);
             ADD_DESCRIPTION("Port of the stun server");
             ADD_NOTE_RELOADABLE();
         }
