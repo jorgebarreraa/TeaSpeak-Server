@@ -80,17 +80,18 @@ VoiceBridge::VoiceBridge(const shared_ptr<WebClient>& owner) : _owner(owner) {
             port = "19302"; /* fix for the invalid config value until 1.3.14beta1 :) */
 
         try {
-            config->nice_config->ice_servers.push_back({host,(uint16_t) stoi(port)});
+            config->nice_config->stun_server = {host,(uint16_t) stoi(port)};
         } catch(std::exception& ex) {}
     }
-    config->nice_config->ice_servers.push_back({"stun.l.google.com", 19302});
+    if(config::web::ice_servers.empty())
+        config->nice_config->stun_server = {"stun.l.google.com", 19302};
 
     config->nice_config->allow_ice_udp = true;
     config->nice_config->allow_ice_tcp = false;
     config->nice_config->use_upnp = config::web::enable_upnp;
 
     gioloop::initialize();
-    config->nice_config->main_loop = gioloop::loop();
+    config->event_loop = gioloop::loop();
     /*
     config->nice_config->main_loop = std::shared_ptr<GMainLoop>(g_main_loop_new(nullptr, false), g_main_loop_unref);
     std::thread(g_main_loop_run, config->nice_config->main_loop.get()).detach();
@@ -126,7 +127,7 @@ bool VoiceBridge::initialize(std::string &error) {
                 callback(candidate);
         } else {
             if(auto callback{this->callback_ice_candidate_finished}; callback)
-                callback();
+                callback(candidate.sdpMid, candidate.sdpMLineIndex);
         }
     };
 

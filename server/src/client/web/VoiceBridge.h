@@ -13,7 +13,7 @@ namespace ts {
             public:
                 typedef std::function<void(const pipes::buffer_view&, bool, bool)> cb_voice_data;
                 typedef std::function<void(const rtc::IceCandidate&)> cb_ice_candidate;
-                typedef std::function<void()> cb_ice_candidate_finish;
+                typedef std::function<void(const std::string& /* sdpMid */, int /* sdpMLineIndex */)> cb_ice_candidate_finish;
                 typedef std::function<void()> cb_initialized;
                 typedef std::function<void()> cb_failed;
 

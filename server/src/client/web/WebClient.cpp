@@ -505,10 +505,13 @@ void WebClient::handleMessage(const std::string &message) {
 
                     this->sendJson(jsonCandidate);
                 };
-                this->voice_bridge->callback_ice_candidate_finished = [&]{
+                this->voice_bridge->callback_ice_candidate_finished = [&](const std::string& sdpMid, int sdpMLineIndex){
                     Json::Value jsonCandidate;
                     jsonCandidate["type"] = "WebRTC";
                     jsonCandidate["request"] = "ice_finish";
+                    jsonCandidate["msg"]["candidate"] = "";
+                    jsonCandidate["msg"]["sdpMid"] = sdpMid;
+                    jsonCandidate["msg"]["sdpMLineIndex"] = sdpMLineIndex;
 
                     this->sendJson(jsonCandidate);
                 };
