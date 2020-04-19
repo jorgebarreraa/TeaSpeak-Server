@@ -127,6 +127,8 @@ bool config::web::stun_enabled;
 std::string config::web::stun_host;
 uint16_t config::web::stun_port;
 bool config::web::enable_upnp;
+bool config::web::udp_enabled;
+bool config::web::tcp_enabled;
 
 size_t config::log::vs_size;
 std::string config::log::path;
@@ -1487,6 +1489,18 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             CREATE_BINDING("webrtc.stun.port", 0);
             BIND_INTEGRAL(config::web::stun_port, 19302, 1, 0xFFFF);
             ADD_DESCRIPTION("Port of the stun server");
+            ADD_NOTE_RELOADABLE();
+        }
+        {
+            CREATE_BINDING("webrtc.udp", 0);
+            BIND_INTEGRAL(config::web::udp_enabled, true, false, true);
+            ADD_DESCRIPTION("Enable UDP for theweb client");
+            ADD_NOTE_RELOADABLE();
+        }
+        {
+            CREATE_BINDING("webrtc.tcp", 0);
+            BIND_INTEGRAL(config::web::tcp_enabled, true, false, true);
+            ADD_DESCRIPTION("Enable TCP for theweb client");
             ADD_NOTE_RELOADABLE();
         }
     }

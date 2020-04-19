@@ -72,8 +72,8 @@ VoiceBridge::VoiceBridge(const shared_ptr<WebClient>& owner) : _owner(owner) {
     if(config::web::stun_enabled)
         config->nice_config->stun_server = { config::web::stun_host, config::web::stun_port };
 
-    config->nice_config->allow_ice_udp = true;
-    config->nice_config->allow_ice_tcp = false;
+    config->nice_config->allow_ice_udp = config::web::udp_enabled;
+    config->nice_config->allow_ice_tcp = config::web::tcp_enabled;
     config->nice_config->use_upnp = config::web::enable_upnp;
 
     gioloop::initialize();

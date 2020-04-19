@@ -214,6 +214,9 @@ namespace ts::config {
         extern bool stun_enabled;
         extern std::string stun_host;
         extern uint16_t stun_port;
+
+        extern bool tcp_enabled;
+        extern bool udp_enabled;
     }
 
     namespace threads {
