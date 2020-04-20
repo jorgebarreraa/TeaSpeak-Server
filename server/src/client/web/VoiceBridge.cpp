@@ -88,7 +88,7 @@ VoiceBridge::VoiceBridge(const shared_ptr<WebClient>& owner) : _owner(owner) {
     config->logger->callback_argument = this;
     //config->sctp.local_port = 5202; //Fire Fox don't support a different port :D
 
-    this->connection = make_unique<rtc::PeerConnection>(config);
+    this->connection = make_unique<rtc::PeerConnection>(config) ;
 }
 
 VoiceBridge::~VoiceBridge() {

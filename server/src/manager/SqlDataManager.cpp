@@ -44,7 +44,7 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
-#define CURRENT_DATABASE_VERSION 12
+#define CURRENT_DATABASE_VERSION 11
 #define CURRENT_PERMISSION_VERSION 3
 
 #define CLIENT_UID_LENGTH "64"
@@ -412,6 +412,7 @@ ROLLBACK;
                 CREATE_INDEX2R("conversation_blocks", "server_id", "conversation_id");
                 db_version(11);
 
+#if 0 /* not yet needed */
             case 11:
                 /* update the group table */
                 {
@@ -475,6 +476,7 @@ ROLLBACK;
                     CREATE_INDEX2R("clients", "serverId", "cldbid");
                 }
                 db_version(12);
+#endif
             default:
                 break;
         }
