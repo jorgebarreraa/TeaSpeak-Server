@@ -819,12 +819,12 @@ command_result ConnectedClient::handleCommandServerGroupAddPerm(Command &cmd) {
         //permvalue='1' permnegated='0' permskip='0'
 
         auto val = cmd[index]["permvalue"].as<permission::PermissionValue>();
-        if(permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
+        if(!ignore_granted_values && permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(1, this->calculate_permission(permType, 0, true))) {
+        if(!permission::v2::permission_granted(1, this->calculate_permission(permType, 0, true))) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }
@@ -895,7 +895,7 @@ command_result ConnectedClient::handleCommandServerGroupDelPerm(Command &cmd) {
     for (int index = 0; index < cmd.bulkCount(); index++) {
         PARSE_PERMISSION(cmd);
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(0, this->calculate_permission(permType, 0, true))) {
+        if(!permission::v2::permission_granted(0, this->calculate_permission(permType, 0, true))) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }

@@ -420,12 +420,12 @@ command_result ConnectedClient::handleCommandChannelGroupAddPerm(Command &cmd) {
         PARSE_PERMISSION(cmd);
 
         auto val = cmd[index]["permvalue"].as<permission::PermissionValue>();
-        if(permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
+        if(!ignore_granted_values && permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(1, this->calculate_permission(permType, 0, true))) {
+        if(!permission::v2::permission_granted(1, this->calculate_permission(permType, 0, true))) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }
@@ -475,8 +475,6 @@ command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
     if (!channelGroup || channelGroup->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "invalid channel group id"};
     ACTION_REQUIRES_GROUP_PERMISSION(channelGroup, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
 
-    auto ignore_granted_values = permission::v2::permission_granted(1, this->calculate_permission(permission::b_permission_modify_power_ignore, 0));
-
     bool updateList = false;
     bool conOnError = cmd[0].has("continueonerror");
 
@@ -484,7 +482,7 @@ command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
     for (int index = 0; index < cmd.bulkCount(); index++) {
         PARSE_PERMISSION(cmd)
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(0, this->calculate_permission(permType, 0, true))) {
+        if(!permission::v2::permission_granted(0, this->calculate_permission(permType, 0, true))) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }
@@ -1494,12 +1492,12 @@ command_result ConnectedClient::handleCommandChannelAddPerm(Command &cmd) {
         PARSE_PERMISSION(cmd);
 
         auto val = cmd[index]["permvalue"].as<permission::PermissionValue>();
-        if(permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
+        if(!ignore_granted_values && permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(1, this->calculate_permission(permType, channel_id, true))) {
+        if(!permission::v2::permission_granted(1, this->calculate_permission(permType, channel_id, true))) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }
@@ -1595,7 +1593,7 @@ command_result ConnectedClient::handleCommandChannelDelPerm(Command &cmd) {
     for (int index = 0; index < cmd.bulkCount(); index++) {
         PARSE_PERMISSION(cmd);
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(0, this->calculate_permission(permType, channel_id, true))) {
+        if(!permission::v2::permission_granted(0, this->calculate_permission(permType, channel_id, true))) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }
@@ -1730,14 +1728,12 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
         ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, required_permissions, channel_id);
     }
 
-    auto ignore_granted_values = permission::v2::permission_granted(1, this->calculate_permission(permission::b_permission_modify_power_ignore, channel_id));
-
     bool conOnError = cmd[0].has("continueonerror"), update_view = false;
     auto cll = this->server->findClientsByCldbId(cldbid);
     for (int index = 0; index < cmd.bulkCount(); index++) {
         PARSE_PERMISSION(cmd);
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(0, this->calculate_permission(permType, channel_id, true))) {
+        if(!permission::v2::permission_granted(0, this->calculate_permission(permType, channel_id, true))) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }
@@ -1813,12 +1809,12 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
         PARSE_PERMISSION(cmd);
 
         auto val = cmd[index]["permvalue"].as<permission::PermissionValue>();
-        if(permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
+        if(!ignore_granted_values && permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(1, this->calculate_permission(permType, channel_id, true))) {
+        if(!permission::v2::permission_granted(1, this->calculate_permission(permType, channel_id, true))) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }

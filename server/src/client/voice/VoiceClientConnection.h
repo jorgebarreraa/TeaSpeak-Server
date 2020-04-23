@@ -105,7 +105,7 @@ namespace ts {
                 CompressionHandler compress_handler;
                 AcknowledgeManager acknowledge_handler;
 
-                std::atomic_bool should_reassembled_reschedule; /* this get checked as soon the command handle lock has been released so trylock will succeed */
+                std::atomic_bool should_reassembled_reschedule{}; /* this get checked as soon the command handle lock has been released so trylock will succeed */
 
                 //Handle stuff
                 void execute_handle_command_packets(const std::chrono::system_clock::time_point& /* scheduled */);
@@ -113,8 +113,8 @@ namespace ts {
 
 
                 /* ---------- Write declarations ---------- */
-                spin_lock write_queue_lock; /* queue access isn't for long in general */
-                std::deque<pipes::buffer> write_queue;
+                spin_lock write_queue_lock{}; /* queue access isn't for long in general */
+                std::deque<pipes::buffer> write_queue{};
 
                 struct WritePreprocessCategory {
                     enum value {

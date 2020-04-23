@@ -107,6 +107,8 @@ namespace ts::config {
             extern bool teaweb;
             extern std::string extra_welcome_message_teaweb;
             extern WelcomeMessageType extra_welcome_message_type_teaweb;
+
+            extern bool ignore_max_clone_permissions;
         }
 
         extern ssize_t max_virtual_server;
