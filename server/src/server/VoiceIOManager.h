@@ -5,7 +5,7 @@
 #include <ThreadPool/Thread.h>
 #include <condition_variable>
 #include <pipes/buffer.h>
-#include <misc/spin_lock.h>
+#include <misc/spin_mutex.h>
 #include <ThreadPool/Mutex.h>
 
 namespace ts {
@@ -80,7 +80,7 @@ namespace ts {
             ::event* event_read = nullptr;
             ::event* event_write = nullptr;
 
-            spin_lock write_queue_lock;
+            spin_mutex write_queue_lock;
             datagram_packet_t dg_write_queue_head = nullptr;
             datagram_packet_t dg_write_queue_tail = nullptr;
 

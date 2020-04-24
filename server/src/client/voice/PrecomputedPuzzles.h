@@ -3,7 +3,7 @@
 #include <tommath.h>
 #include <memory>
 #include <vector>
-#include <misc/spin_lock.h>
+#include <misc/spin_mutex.h>
 #include <random>
 
 namespace ts::server::udp {
@@ -33,7 +33,7 @@ namespace ts::server::udp {
             void generate_puzzle(std::mt19937&);
 
             size_t cache_index{0};
-            spin_lock cache_lock{};
+            spin_mutex cache_lock{};
             std::vector<std::shared_ptr<Puzzle>> cached_puzzles{};
     };
 }

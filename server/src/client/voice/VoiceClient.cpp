@@ -47,21 +47,8 @@ VoiceClient::~VoiceClient() {
     memtrack::freed<VoiceClient>(this);
 }
 
-void VoiceClient::sendCommand0(const std::string_view& cmd, bool low, bool direct, std::unique_ptr<threads::Future<bool>> listener) {
-    if(cmd.empty()) {
-        logCritical(this->getServerId(), "{} Attempted to send an empty command!", CLIENT_STR_LOG_PREFIX);
-        return;
-    }
-
-    auto packet = make_shared<protocol::ServerPacket>(
-            low ? protocol::PacketTypeInfo::CommandLow : protocol::PacketTypeInfo::Command,
-            pipes::buffer_view{(void*) cmd.data(), cmd.length()}
-    );
-    if(low) {
-        packet->enable_flag(protocol::PacketFlag::NewProtocol);
-    }
-    packet->setListener(std::move(listener));
-    this->connection->sendPacket(packet, false, direct);
+void VoiceClient::sendCommand0(const std::string_view& cmd, bool low, std::unique_ptr<threads::Future<bool>> listener) {
+    this->connection->send_command(cmd, low, std::move(listener));
 
 #ifdef PKT_LOG_CMD
     logTrace(this->getServerId(), "{}[Command][Server -> Client] Sending command {}. Command low: {}. Full command: {}", CLIENT_STR_LOG_PREFIX, cmd.substr(0, cmd.find(' ')), low, cmd);
@@ -71,10 +58,8 @@ void VoiceClient::sendAcknowledge(uint16_t packetId, bool low) {
     char buffer[2];
     le2be16(packetId, buffer);
 
-    auto packet = make_shared<protocol::ServerPacket>(low ? protocol::PacketTypeInfo::AckLow : protocol::PacketTypeInfo::Ack, pipes::buffer_view{buffer, 2});
-    packet->enable_flag(PacketFlag::Unencrypted);
-    if(!low) packet->enable_flag(protocol::PacketFlag::NewProtocol);
-    this->connection->sendPacket(packet);
+    auto pflags = PacketFlag::Unencrypted | PacketFlag::NewProtocol;
+    this->connection->send_packet(low ? protocol::PacketType::ACK_LOW : protocol::PacketType::ACK, (PacketFlag::PacketFlag) pflags, buffer, 2);
 #ifdef PKT_LOG_ACK
     logTrace(this->getServerId(), "{}[Acknowledge][Server -> Client] Sending acknowledge for {}", CLIENT_STR_LOG_PREFIX, packetId);
 #endif
@@ -186,7 +171,7 @@ bool VoiceClient::disconnect(ts::ViewReasonId reason_id, const std::string &reas
 
             self->close_connection(chrono::system_clock::time_point{}); /* we received the ack, we do not need to flush anything */
         }, system_clock::now() + seconds(5));
-        this->sendCommand0(cmd.build(), false, false, std::move(listener));
+        this->sendCommand0(cmd.build(), false, std::move(listener));
     } else {
         //TODO: Extra case for INIT_HIGH?
         this->close_connection(chrono::system_clock::now() + chrono::seconds{5});
@@ -284,33 +269,23 @@ void VoiceClient::execute_handle_packet(const std::chrono::system_clock::time_po
 }
 
 void VoiceClient::send_voice_packet(const pipes::buffer_view &voice_buffer, const SpeakingClient::VoicePacketFlags &flags) {
-    auto packet = make_shared<ServerPacket>(PacketTypeInfo::Voice, voice_buffer.length());
-    {
-        PacketFlag::PacketFlags packet_flags = PacketFlag::None;
-        packet_flags |= flags.encrypted ? 0 : PacketFlag::Unencrypted;
-        packet_flags |= flags.head ? PacketFlag::Compressed : 0;
-        packet_flags |= flags.fragmented ? PacketFlag::Fragmented : 0;
-        packet_flags |= flags.new_protocol ? PacketFlag::NewProtocol : 0;
-        packet->set_flags(packet_flags);
-    }
+    PacketFlag::PacketFlags packet_flags{PacketFlag::None};
+    packet_flags |= flags.encrypted ? 0U : PacketFlag::Unencrypted;
+    packet_flags |= flags.head ? PacketFlag::Compressed : 0U;
+    packet_flags |= flags.fragmented ? PacketFlag::Fragmented : 0U;
+    packet_flags |= flags.new_protocol ? PacketFlag::NewProtocol : 0U;
 
-    memcpy(packet->data().data_ptr<void>(), voice_buffer.data_ptr<void>(), voice_buffer.length());
-    this->connection->sendPacket(packet, false, false);
+    this->connection->send_packet(PacketType::VOICE, packet_flags, voice_buffer.data_ptr<void>(), voice_buffer.length());
 }
 
 void VoiceClient::send_voice_whisper_packet(const pipes::buffer_view &voice_buffer, const SpeakingClient::VoicePacketFlags &flags) {
-    auto packet = make_shared<ServerPacket>(PacketTypeInfo::VoiceWhisper, voice_buffer.length());
-    {
-        PacketFlag::PacketFlags packet_flags = PacketFlag::None;
-        packet_flags |= flags.encrypted ? 0 : PacketFlag::Unencrypted;
-        packet_flags |= flags.head ? PacketFlag::Compressed : 0;
-        packet_flags |= flags.fragmented ? PacketFlag::Fragmented : 0;
-        packet_flags |= flags.new_protocol ? PacketFlag::NewProtocol : 0;
-        packet->set_flags(packet_flags);
-    }
+    PacketFlag::PacketFlags packet_flags{PacketFlag::None};
+    packet_flags |= flags.encrypted ? 0U : PacketFlag::Unencrypted;
+    packet_flags |= flags.head ? PacketFlag::Compressed : 0U;
+    packet_flags |= flags.fragmented ? PacketFlag::Fragmented : 0U;
+    packet_flags |= flags.new_protocol ? PacketFlag::NewProtocol : 0U;
 
-    memcpy(packet->data().data_ptr<void>(), voice_buffer.data_ptr<void>(), voice_buffer.length());
-    this->connection->sendPacket(packet, false, false);
+    this->connection->send_packet(PacketType::VOICE_WHISPER, packet_flags, voice_buffer.data_ptr<void>(), voice_buffer.length());
 }
 
 float VoiceClient::current_ping_deviation() {

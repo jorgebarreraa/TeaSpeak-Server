@@ -148,33 +148,11 @@ void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &no
         lock_guard lock(this->connectionLock);
         connections = this->activeConnections;
     }
-    deque<std::shared_ptr<connection::AcknowledgeManager::Entry>> buffers;
     string error;
     for(const auto& client : connections) {
         auto connection = client->getConnection();
         sassert(connection); /* its not possible that a client hasn't a connection! */
-
-        if (connection->acknowledge_handler.execute_resend(now, next, buffers, error) < 0) {
-            debugMessage(client->getServerId(), "{} Failed to execute packet resend: {}", CLIENT_STR_LOG_PREFIX_(client), error);
-
-            if(client->state == ConnectionState::CONNECTED) {
-                client->disconnect(ViewReasonId::VREASON_TIMEOUT, config::messages::timeout::packet_resend_failed, nullptr, true);
-            } else {
-                client->close_connection(system_clock::now() + seconds(1));
-            }
-        } else if(!buffers.empty()) {
-            {
-                lock_guard client_write_lock(connection->write_queue_lock);
-                for(auto& buf : buffers)
-                    connection->write_queue.push_back(buf->buffer);
-            }
-            for(auto& entry : buffers)
-                connection->packet_statistics().send_command((protocol::PacketType) entry->packet_type, entry->packet_id | entry->generation_id << 16U);
-            //if(buffers.size() > 0)
-            //    logTrace(client->getServerId(), "{} Resending {} packets.", CLIENT_STR_LOG_PREFIX_(client), buffers.size());
-            connection->triggerWrite();
-        }
-        buffers.clear();
+        connection->execute_resend(now, next);
     }
 }
 
@@ -380,7 +358,7 @@ struct IOData {
     int file_descriptor = 0;
     iovec vector{};
     struct msghdr message{};
-    char message_headers[MHS];
+    char message_headers[MHS]{};
 
     IOData() {
         /* Speed is key here, we dont need to zero paddings!
@@ -404,13 +382,13 @@ struct IOData {
 };
 
 template <int MHS>
-inline ssize_t write_datagram(IOData<MHS>& io, const sockaddr_storage& address, io::pktinfo_storage* info, size_t length, void* buffer) {
+inline ssize_t write_datagram(IOData<MHS>& io, const sockaddr_storage& address, io::pktinfo_storage* info, size_t length, const void* buffer) {
     io.message.msg_flags = 0;
     io.message.msg_name = (void*) &address;
     io.message.msg_namelen = address.ss_family == AF_INET ? sizeof(sockaddr_in) : sizeof(sockaddr_in6);
 
     io.vector.iov_len = length;
-    io.vector.iov_base = buffer;
+    io.vector.iov_base = (void*) buffer;
 
     if(info) {
         auto cmsg = CMSG_FIRSTHDR(&io.message);
@@ -447,21 +425,20 @@ inline ssize_t write_datagram(IOData<MHS>& io, const sockaddr_storage& address, 
 }
 
 void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) {
+    using WBufferPopResult = connection::VoiceClientConnection::WBufferPopResult;
     auto event_handle = (io::IOEventLoopEntry*) _event_handle;
     auto voice_server = event_handle->voice_server;
 
     bool retrigger = false;
-    int buffer_state;
 
     IOData<0x100> io{};
     io.file_descriptor = fd;
 
-    TIMING_START(timings);
-    TIMING_STEP(timings, "client");
     { /* write and process clients */
         shared_ptr<VoiceClient> client;
-        pipes::buffer buffer;
-        bool more_clients, more_to_prepare = false, more_to_write = false;
+        protocol::OutgoingServerPacket* packet;
+        WBufferPopResult client_wbuffer_state;
+        bool more_clients;
 
         auto write_timeout = system_clock::now() + microseconds(2500); /* read 2.5ms long at a time or 'till nothing more is there */
         while(system_clock::now() <= write_timeout){
@@ -469,88 +446,71 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
                 auto client_queue_state = event_handle->pop_voice_write_queue(client); /* we need a new client, the old client has nothing more to do */
                 if(client_queue_state == 2)
                     break;
+
+                assert(client);
                 more_clients = (bool) client_queue_state;
             }
 
-            auto connection = client->connection;
-            auto client_ptr = &*client;
-
-            TIMING_STEP(timings, "client get");
-            more_to_prepare = connection->preprocess_write_packets();
-            TIMING_STEP(timings, "client prepare");
-
             while(system_clock::now() <= write_timeout) {
-                buffer_state = connection->pop_write_buffer(buffer);
-                more_to_write = buffer_state == 1;
-
-                TIMING_STEP(timings, "buffer pop");
-                if(buffer_state != 2) {
-                    ssize_t res = write_datagram(io, client_ptr->remote_address, &client_ptr->address_info, buffer.length(), buffer.data_ptr());
-                    TIMING_STEP(timings, "buffer write");
-                    if(res != buffer.length()){
-                        if(errno == EAGAIN) {
-                            logCritical(voice_server->server->getServerId(), "Failed to write datagram packet for client {} (EAGAIN).", client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()));
-                            return;
-                        } else if(errno == EINVAL || res == -0xFEB) {
-                            /* needs more debug */
-                            auto voice_client = dynamic_pointer_cast<VoiceClient>(client);
-                            logCritical(
-                                    voice_server->server->getServerId(),
-                                    "Failed to write datagram packet ({} @ {}) for client {} ({}) {}. Dropping packet! Extra data: [fd: {}/{}, supposed socket: {}/{} => {}, client family: {}, socket family: {}]",
-                                    buffer.length(), buffer.data_ptr<void>(),
-                                    client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()),
-                                    strerror(errno),
-                                    res,
-                                    fd,
-                                    event_handle->file_descriptor,
-                                    voice_client->socket,
-                                    event_handle->socket_id,
-                                    voice_server->io->resolve_file_descriptor(voice_client),
-                                    voice_client->isAddressV4() ? "v4" : voice_client->isAddressV6() ? "v6" : "v?",
-                                    event_handle->family == AF_INET ? "v4" : "v6"
-                            );
-                        } else {
-                            logCritical(
-                                    voice_server->server->getServerId(),
-                                    "Failed to write datagram packet for client {} (errno: {} message: {}). Dropping packet!",
-                                    client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()),
-                                    errno,
-                                    strerror(errno)
-                            );
-                        }
-                        break;
-                    }
+                packet = nullptr;
+                client_wbuffer_state = client->connection->pop_write_buffer(packet);
+                if(!packet) {
+                    assert(client_wbuffer_state == WBufferPopResult::DRAINED);
+                    break;
                 }
-                if(!more_to_write)
-                    break; /* client has no more datagram packets to write */
+
+                ssize_t res = write_datagram(io, client->remote_address, &client->address_info, packet->packet_length(), packet->packet_data());
+                if(res != packet->packet_length()) {
+                    if(errno == EAGAIN) {
+                        logCritical(voice_server->server->getServerId(), "Failed to write datagram packet for client {} (EAGAIN).", client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()));
+                        packet->unref();
+                        return;
+                    } else if(errno == EINVAL || res == -0xFEB) {
+                        /* needs more debug */
+                        auto voice_client = dynamic_pointer_cast<VoiceClient>(client);
+                        logCritical(
+                                voice_server->server->getServerId(),
+                                "Failed to write datagram packet ({} @ {}) for client {} ({}) {}. Dropping packet! Extra data: [fd: {}/{}, supposed socket: {}/{} => {}, client family: {}, socket family: {}]",
+                                packet->packet_length(), packet->packet_data(),
+                                client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()),
+                                strerror(errno),
+                                res,
+                                fd,
+                                event_handle->file_descriptor,
+                                voice_client->socket,
+                                event_handle->socket_id,
+                                voice_server->io->resolve_file_descriptor(voice_client),
+                                voice_client->isAddressV4() ? "v4" : voice_client->isAddressV6() ? "v6" : "v?",
+                                event_handle->family == AF_INET ? "v4" : "v6"
+                        );
+                    } else {
+                        logCritical(
+                                voice_server->server->getServerId(),
+                                "Failed to write datagram packet for client {} (errno: {} message: {}). Dropping packet!",
+                                client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()),
+                                errno,
+                                strerror(errno)
+                        );
+                    }
+                    packet->unref();
+                    break;
+                }
+                packet->unref();
+                if(client_wbuffer_state == WBufferPopResult::DRAINED)
+                    break;
             }
 
-            if(more_to_write) {
+            if(client_wbuffer_state == WBufferPopResult::MORE_AVAILABLE) {
                 /* we exceeded the max write time, rescheduling write */
-                more_to_prepare = false; /* we'll call this with the next write */
                 voice_server->triggerWrite(client);
-                client.reset();
-                TIMING_STEP(timings, "retrigger client");
             }
-
-            if(more_clients) {
-                /* allow other clients to write as well */
-                if(more_to_write)
-                    event_handle->push_voice_write_queue(client);
-                client.reset();
-                continue;
-            }
-
-            if(!more_to_prepare) {
-                /* we're done with this client. Nothing more to prepare */
-                client.reset();
-            }
+            client.reset();
         }
 
-        retrigger |= more_to_prepare || more_to_write;
+        retrigger |= more_clients;
 
     }
-    TIMING_STEP(timings, "client-full-end");
+
     /* write all manually specified datagram packets */
     {
         auto write_timeout = system_clock::now() + microseconds(2500); /* read 2.5ms long at a time or 'till nothing more is there */
@@ -573,12 +533,8 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
 
         retrigger |= packet != nullptr; /* memory stored at packet is not accessible anymore. But anyways pop_dg_write_queue returns 0 if there is nothing more */
     }
-    TIMING_STEP(timings, "dgram-full-end");
     if(retrigger)
         event_add(event_handle->event_write, nullptr);
-    TIMING_REPORT({
-        debugMessage(0, "Write timings: {}", TIMING_FINISH_U(timings, microseconds, "mu"));
-    });
 }
 
 void VoiceServer::send_datagram(int socket, io::datagram_packet_t packet) {

@@ -67,17 +67,15 @@ void VoiceClient::handlePacketPing(const protocol::ClientPacketParser& packet) {
 #endif
     char buffer[2];
     le2be16(packet.packet_id(), buffer);
-    auto pkt = make_shared<ServerPacket>(PacketTypeInfo::Pong, pipes::buffer_view{buffer, 2});
-    pkt->enable_flag(PacketFlag::Unencrypted);
-    this->connection->sendPacket(pkt);
+    this->connection->send_packet(PacketType::PONG, PacketFlag::Unencrypted, buffer, 2);
 }
 
 void VoiceClient::handlePacketVoice(const protocol::ClientPacketParser& packet) {
-    if (packet.type() == protocol::VOICE) {
-        SpeakingClient::handlePacketVoice(packet.payload(), (packet.flags() & PacketFlag::Compressed) > 0, (packet.flags() & PacketFlag::Fragmented) > 0);
-    } else if(packet.type() == protocol::VOICE_WHISPER) {
-        SpeakingClient::handlePacketVoiceWhisper(packet.payload(), (packet.flags() & PacketFlag::NewProtocol) > 0);
-    }
+    SpeakingClient::handlePacketVoice(packet.payload(), (packet.flags() & PacketFlag::Compressed) > 0, (packet.flags() & PacketFlag::Fragmented) > 0);
+}
+
+void VoiceClient::handlePacketVoiceWhisper(const ts::protocol::ClientPacketParser &packet) {
+    SpeakingClient::handlePacketVoiceWhisper(packet.payload(), (packet.flags() & PacketFlag::NewProtocol) > 0);
 }
 
 void VoiceClient::handlePacketAck(const protocol::ClientPacketParser& packet) {

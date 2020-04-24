@@ -2,7 +2,7 @@
 
 #include <protocol/PacketLossCalculator.h>
 #include <protocol/Packet.h>
-#include <misc/spin_lock.h>
+#include <misc/spin_mutex.h>
 
 namespace ts::server::client {
     class PacketStatistics {
@@ -53,7 +53,7 @@ namespace ts::server::client {
         private:
             std::chrono::system_clock::time_point last_short{};
 
-            spin_lock data_mutex{};
+            spin_mutex data_mutex{};
             protocol::UnorderedPacketLossCalculator calculator_voice_whisper{};
             protocol::UnorderedPacketLossCalculator calculator_voice{};
 

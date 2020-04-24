@@ -167,7 +167,8 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
             } else {
                 this->handshake.state = HandshakeState::SUCCEEDED; /* we're doing the verify via TeamSpeak */
             }
-            this->sendCommand0(initivexpand.build(), false, true); //If we setup the encryption now
+            this->sendCommand0(initivexpand.build()); //If we setup the encryption now
+            this->connection->encrypt_write_queue();
         }
 
         {

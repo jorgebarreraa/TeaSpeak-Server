@@ -275,7 +275,7 @@ command_result ConnectedClient::handleCommandClientPoke(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
     std::vector<ConnectedLockedClient<ConnectedClient>> clients{};
-    clients.resize(cmd.bulkCount());
+    clients.reserve(cmd.bulkCount());
 
     bool is_single_poke = cmd.bulkCount() == 1;
     for(size_t index{0}; index < cmd.bulkCount(); index++) {
