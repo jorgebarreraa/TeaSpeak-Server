@@ -37,7 +37,7 @@ namespace ts {
                 void updateReadFlag(LetterId, bool);
                 void deleteLetter(LetterId);
 
-                void createLetter(ClientUid sender, ClientUid reciver, std::string subject, std::string message);
+                void createLetter(const ClientUid& sender, const ClientUid& reciver, const std::string& subject, const std::string& message);
             private:
                 server::VirtualServer* server;
         };
