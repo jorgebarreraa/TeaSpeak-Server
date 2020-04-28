@@ -477,6 +477,7 @@ if(!result) { \
     execute_delete("DELETE FROM `channels` WHERE `serverId` = :sid");
     execute_delete("DELETE FROM `bannedClients` WHERE `serverId` = :sid");
     execute_delete("DELETE FROM `ban_trigger` WHERE `server_id` = :sid");
+    execute_delete("DELETE FROM `groups` WHERE `serverId` = :sid");
     execute_delete("DELETE FROM `assignedGroups` WHERE `serverId` = :sid");
     execute_delete("DELETE FROM `servers` WHERE `serverId` = :sid");
 

@@ -77,7 +77,7 @@ void QueryClient::postInitialize() {
     if(ts::config::query::sslMode == 1 && this->connectionType != ConnectionType::SSL_ENCRIPTED) {
         command_result error{error::failed_connection_initialisation,  "Please use a SSL encryption!"};
         this->notifyError(error);
-        error.release_details();
+        error.release_data();
         this->disconnect("Please us a SSL encryption for more security.\nThe server denies also all other connections!");
         return;
     }
@@ -519,7 +519,7 @@ bool QueryClient::handleMessage(const pipes::buffer_view& message) {
 
     handle_error:
     this->notifyError(error);
-    error.release_details();
+    error.release_data();
     return false;
 }
 

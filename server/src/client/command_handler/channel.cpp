@@ -1593,7 +1593,7 @@ command_result ConnectedClient::handleCommandChannelDelPerm(Command &cmd) {
     for (int index = 0; index < cmd.bulkCount(); index++) {
         PARSE_PERMISSION(cmd);
 
-        if(!permission::v2::permission_granted(0, this->calculate_permission(permType, channel_id, true))) {
+        if(!ignore_granted_values && !permission::v2::permission_granted(0, this->calculate_permission(permType, channel_id, true))) {
             if(conOnError) continue;
             return command_result{permission::i_permission_modify_power};
         }

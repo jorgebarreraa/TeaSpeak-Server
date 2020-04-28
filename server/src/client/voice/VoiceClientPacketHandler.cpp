@@ -30,16 +30,16 @@ void VoiceClient::handlePacketCommand(const pipes::buffer_view& command_string) 
 
     if(command->command() == "clientek") {
         result = this->handleCommandClientEk(*command);
-        if(result.error_code()) goto handle_error;
+        if(result.has_error()) goto handle_error;
     } else if(command->command() == "clientinitiv") {
         result = this->handleCommandClientInitIv(*command);
-        if(result.error_code()) goto handle_error;
+        if(result.has_error()) goto handle_error;
     } else this->handleCommandFull(*command, true);
 
     return;
     handle_error:
     this->notifyError(result);
-    result.release_details();
+    result.release_data();
 }
 
 void VoiceClient::handlePacketPing(const protocol::ClientPacketParser& packet) {
