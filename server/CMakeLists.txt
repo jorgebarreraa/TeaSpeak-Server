@@ -82,6 +82,7 @@ set(SERVER_SOURCE_FILES
         src/client/query/QueryClientCommands.cpp
         src/client/query/QueryClientNotify.cpp
 
+        src/file/FileServer.cpp
 
         src/manager/IpListManager.cpp
 
