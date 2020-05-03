@@ -1,4 +1,4 @@
-#include "FileServer.h"
+#include "LocalFileServer.h"
 #include "src/client/file/FileClient.h"
 #include "src/client/ConnectedClient.h"
 #include <netinet/tcp.h>
@@ -20,9 +20,9 @@ namespace fs = std::experimental::filesystem;
 
 extern InstanceHandler* serverInstance;
 
-FileServer::FileServer() {}
+LocalFileServer::LocalFileServer() {}
 
-FileServer::~FileServer() {
+LocalFileServer::~LocalFileServer() {
     stop();
 }
 
@@ -32,7 +32,7 @@ inline fs::path buildPath(std::string rootPath, std::shared_ptr<file::FileEntry>
     return fs::u8path(rootPath + strPath);
 }
 
-std::shared_ptr<file::Directory> FileServer::createDirectory(std::string name, std::shared_ptr<file::Directory> parent) {
+std::shared_ptr<file::Directory> LocalFileServer::createDirectory(std::string name, std::shared_ptr<file::Directory> parent) {
     auto path = buildPath(this->rootPath, parent);
     path += name;
     std::error_code code{};
@@ -44,17 +44,17 @@ std::shared_ptr<file::Directory> FileServer::createDirectory(std::string name, s
     return static_pointer_cast<file::Directory>(this->findFile(path.string()));
 }
 
-bool FileServer::fileExists(std::shared_ptr<file::Directory> dir) {
+bool LocalFileServer::fileExists(std::shared_ptr<file::Directory> dir) {
     std::error_code code{};
     return fs::exists(buildPath(this->rootPath, dir), code);
 }
 
-bool FileServer::fileExists(std::shared_ptr<file::File> file) {
+bool LocalFileServer::fileExists(std::shared_ptr<file::File> file) {
     std::error_code code{};
     return fs::exists(buildPath(this->rootPath, file), code);
 }
 
-std::shared_ptr<file::FileEntry> FileServer::findFile(std::string path, std::shared_ptr<file::Directory> parent) {
+std::shared_ptr<file::FileEntry> LocalFileServer::findFile(std::string path, std::shared_ptr<file::Directory> parent) {
     if(path.find(this->rootPath) != 0) {
         string strPath = (parent ? parent->path + "/" + parent->name : this->rootPath) + "/";
         if(strPath.find(this->rootPath) != 0 && rootPath != strPath)
@@ -85,7 +85,7 @@ std::shared_ptr<file::FileEntry> FileServer::findFile(std::string path, std::sha
     return entry;
 }
 
-std::vector<std::shared_ptr<file::FileEntry>> FileServer::listFiles(std::shared_ptr<file::Directory> dir) {
+std::vector<std::shared_ptr<file::FileEntry>> LocalFileServer::listFiles(std::shared_ptr<file::Directory> dir) {
     if(!dir) return {};
     auto directory = buildPath(this->rootPath, dir);
 
@@ -129,7 +129,7 @@ std::vector<std::shared_ptr<file::FileEntry>> FileServer::listFiles(std::shared_
     return result;
 }
 
-bool FileServer::deleteFile(std::shared_ptr<file::FileEntry> file) {
+bool LocalFileServer::deleteFile(std::shared_ptr<file::FileEntry> file) {
     std::error_code code{};
     return fs::remove_all(fs::u8path(file->path + "/" + file->name), code) > 0 && !code;
 }
@@ -142,7 +142,7 @@ inline std::string randomString(uint length = 15, std::string charIndex = "abcde
     return rs;
 }
 
-std::shared_ptr<file::FileTransfereKey> FileServer::generateDownloadTransferKey(std::string &errorMessage, std::string targetFile, size_t offset, const shared_ptr<ConnectedClient>& client) {
+std::shared_ptr<file::FileTransfereKey> LocalFileServer::generateDownloadTransferKey(std::string &errorMessage, std::string targetFile, size_t offset, const shared_ptr<ConnectedClient>& client) {
     auto file = this->findFile(targetFile, nullptr);
     if(!file){
         errorMessage = "file does not exists";
@@ -188,7 +188,7 @@ std::shared_ptr<file::FileTransfereKey> FileServer::generateDownloadTransferKey(
     return result;
 }
 
-std::shared_ptr<file::FileTransfereKey> FileServer::generateUploadTransferKey(std::string &errorMessage, std::string targetFile, size_t size, size_t offset, const shared_ptr<ConnectedClient>& client) {
+std::shared_ptr<file::FileTransfereKey> LocalFileServer::generateUploadTransferKey(std::string &errorMessage, std::string targetFile, size_t size, size_t offset, const shared_ptr<ConnectedClient>& client) {
     shared_ptr<file::FileTransfereKey> result = make_shared<file::FileTransfereKey>();
     result->owner = client;
     result->server = client->getServerId();
@@ -221,7 +221,7 @@ std::shared_ptr<file::FileTransfereKey> FileServer::generateUploadTransferKey(st
     return result;
 }
 
-std::shared_ptr<file::Directory> FileServer::resolveDirectory(const shared_ptr<VirtualServer> &server, std::shared_ptr<BasicChannel> channel, std::string subPath) {
+std::shared_ptr<file::Directory> LocalFileServer::resolveDirectory(const shared_ptr<VirtualServer> &server, std::shared_ptr<BasicChannel> channel, std::string subPath) {
     fs::path path = fs::u8path("server_" + to_string(server ? server->getServerId() : 0) + "/channel_" + to_string(channel->channelId()));
     if(!findFile(path))
         this->createDirectory(path.string(), nullptr);
@@ -232,7 +232,7 @@ std::shared_ptr<file::Directory> FileServer::resolveDirectory(const shared_ptr<V
     return static_pointer_cast<file::Directory>(ffile);
 }
 
-std::shared_ptr<file::Directory> FileServer::iconDirectory(const shared_ptr<VirtualServer> &server) {
+std::shared_ptr<file::Directory> LocalFileServer::iconDirectory(const shared_ptr<VirtualServer> &server) {
     fs::path root = fs::u8path(this->rootPath);
     fs::path path = fs::u8path("server_" + to_string(server ? server->getServerId() : 0) + "/icons");
     std::error_code code{};
@@ -243,13 +243,13 @@ std::shared_ptr<file::Directory> FileServer::iconDirectory(const shared_ptr<Virt
     return static_pointer_cast<file::Directory>(findFile(path.string()));
 }
 
-bool FileServer::iconExists(const shared_ptr<VirtualServer> &server, IconId icon) {
+bool LocalFileServer::iconExists(const shared_ptr<VirtualServer> &server, IconId icon) {
     if(icon == 0) return false;
     if(icon < 1000) return true;
     return this->findFile("icon_" + to_string(icon), this->iconDirectory(server)) != nullptr;
 }
 
-std::shared_ptr<file::Directory> FileServer::avatarDirectory(const shared_ptr<VirtualServer> &server) {
+std::shared_ptr<file::Directory> LocalFileServer::avatarDirectory(const shared_ptr<VirtualServer> &server) {
     fs::path path = fs::u8path("server_" + to_string(server ? server->getServerId() : 0) + "/avatars");
     if(!findFile(path))
         this->createDirectory(path.string(), nullptr);
@@ -257,7 +257,7 @@ std::shared_ptr<file::Directory> FileServer::avatarDirectory(const shared_ptr<Vi
 }
 
 #define TS3_ICON_HASH "icon_1001"
-void FileServer::setupServer(const shared_ptr<VirtualServer> &server) {
+void LocalFileServer::setupServer(const shared_ptr<VirtualServer> &server) {
     auto dir = iconDirectory(server);
     if(!dir) {
         logError(LOG_FT,"Failed to find icon directory for server {}", server ? server->getServerId() : 0);
@@ -273,11 +273,11 @@ void FileServer::setupServer(const shared_ptr<VirtualServer> &server) {
     }
 }
 
-std::string FileServer::server_file_base(const std::shared_ptr<ts::server::VirtualServer> &server) {
+std::string LocalFileServer::server_file_base(const std::shared_ptr<ts::server::VirtualServer> &server) {
     return rootPath + "/server_" + to_string(server->getServerId());
 }
 
-void FileServer::deleteServer(const shared_ptr<VirtualServer> &server) {
+void LocalFileServer::deleteServer(const shared_ptr<VirtualServer> &server) {
     fs::path path = fs::u8path(rootPath + "/server_" + to_string(server ? server->getServerId() : 0));
     std::error_code code{};
     if(fs::exists(path, code) && !code) {
@@ -289,7 +289,7 @@ void FileServer::deleteServer(const shared_ptr<VirtualServer> &server) {
 }
 
 //The actual server!
-bool FileServer::start(const std::deque<std::shared_ptr<FileServer::Binding>>& bindings, std::string& error) {
+bool LocalFileServer::start(const std::deque<std::shared_ptr<LocalFileServer::Binding>>& bindings, std::string& error) {
     if(this->running()) {
         error = "server already running";
         return false;
@@ -355,7 +355,7 @@ bool FileServer::start(const std::deque<std::shared_ptr<FileServer::Binding>>& b
                 continue;
             }
 
-            binding->event_accept = event_new(this->ioLoop, binding->file_descriptor, EV_READ | EV_PERSIST, [](int a, short b, void* c){ ((FileServer *) c)->on_client_accept(a, b, c); }, this);
+            binding->event_accept = event_new(this->ioLoop, binding->file_descriptor, EV_READ | EV_PERSIST, [](int a, short b, void* c){ ((LocalFileServer *) c)->on_client_accept(a, b, c); }, this);
             event_add(binding->event_accept, nullptr);
             this->bindings.push_back(binding);
         }
@@ -368,14 +368,14 @@ bool FileServer::start(const std::deque<std::shared_ptr<FileServer::Binding>>& b
     }
 
     for(int index = 0; index < 2; index++){
-        auto th = new threads::Thread(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, &FileServer::clientTickingExecutor, this);
+        auto th = new threads::Thread(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, &LocalFileServer::clientTickingExecutor, this);
         th->name("Ticking FT #" + to_string(index)).execute();
         this->tickingThreads.push_back(th);
     }
     return true;
 }
 
-void FileServer::stop() {
+void LocalFileServer::stop() {
     if(!this->running()) return;
     active = false;
     {
@@ -449,7 +449,7 @@ if(close(file_descriptor) < 0) { \
     debugMessage(LOG_FT, "[{}] Failed to close socket ({} | {}).", logging_address(remote_address), errno, strerror(errno)); \
 }
 
-void FileServer::on_client_accept(int _server_file_descriptor, short ev, void *arg) {
+void LocalFileServer::on_client_accept(int _server_file_descriptor, short ev, void *arg) {
     sockaddr_storage remote_address{};
     memset(&remote_address, 0, sizeof(remote_address));
     socklen_t address_length = sizeof(remote_address);
@@ -559,7 +559,7 @@ void FileServer::on_client_accept(int _server_file_descriptor, short ev, void *a
     logMessage(LOG_FT, "[{}] Remote peer connected. Initializing session.", logging_address(remote_address));
 }
 
-void FileServer::clientTickingExecutor() {
+void LocalFileServer::clientTickingExecutor() {
     while(this->running()){
         shared_ptr<FileClient> client;
         {
@@ -575,7 +575,7 @@ void FileServer::clientTickingExecutor() {
     }
 }
 
-std::deque<std::shared_ptr<FileClient>> FileServer::running_file_transfers(const std::shared_ptr<ts::server::ConnectedClient> &client) {
+std::deque<std::shared_ptr<FileClient>> LocalFileServer::running_file_transfers(const std::shared_ptr<ts::server::ConnectedClient> &client) {
     std::deque<std::shared_ptr<FileClient>> result;
 
     {
@@ -588,7 +588,7 @@ std::deque<std::shared_ptr<FileClient>> FileServer::running_file_transfers(const
     return result;
 }
 
-std::deque<std::shared_ptr<file::FileTransfereKey>> FileServer::pending_file_transfers(const std::shared_ptr<ts::server::ConnectedClient> &client) {
+std::deque<std::shared_ptr<file::FileTransfereKey>> LocalFileServer::pending_file_transfers(const std::shared_ptr<ts::server::ConnectedClient> &client) {
     std::deque<std::shared_ptr<file::FileTransfereKey>> result;
     for(const auto& key : this->pending_keys())
         if(!client || key->owner.lock() == client)
@@ -596,7 +596,7 @@ std::deque<std::shared_ptr<file::FileTransfereKey>> FileServer::pending_file_tra
     return result;
 }
 
-void FileServer::tickFileClient(std::shared_ptr<FileClient> cl) {
+void LocalFileServer::tickFileClient(std::shared_ptr<FileClient> cl) {
     lock_guard<mutex> lock(this->tickingLock);
     this->tickQueue.push_back(cl);
     this->tickingCon.notify_one();
@@ -613,7 +613,7 @@ struct TransfareGroup {
     ssize_t max_bandwidth = -1;
 };
 
-void FileServer::instanceTick() {
+void LocalFileServer::instanceTick() {
     {
         //tickQueue
         auto client = this->connected_clients();

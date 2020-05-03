@@ -65,7 +65,7 @@ set(SERVER_SOURCE_FILES
 
         src/client/ConnectedClientNotifyHandler.cpp
         src/VirtualServerManager.cpp
-        src/server/file/FileServer.cpp
+        src/server/file/LocalFileServer.cpp
         src/channel/ServerChannel.cpp
         src/channel/ClientChannelView.cpp
         src/client/file/FileClient.cpp
@@ -81,8 +81,6 @@ set(SERVER_SOURCE_FILES
         src/client/query/QueryClient.cpp
         src/client/query/QueryClientCommands.cpp
         src/client/query/QueryClientNotify.cpp
-
-        src/file/FileServer.cpp
 
         src/manager/IpListManager.cpp
 

@@ -252,8 +252,11 @@ void POWHandler::handle_puzzle_solve(const std::shared_ptr<ts::server::POWHandle
         /* should we validate x,n and level as well? */
         if(memcmp(client->rsa_challenge->data_result, &buffer[4 + 1 + 2 * 64 + 04 + 100], 64) != 0) {
             #ifdef POW_ERROR
-            debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle solution! Resetting client", net::to_string(client->address));
+            debugMessage(this->get_server_id(), "[POW][{}][Puzzle] Received an invalid puzzle solution! Resetting client & puzzle", net::to_string(client->address));
             #endif
+            constexpr static uint8_t empty_result[64]{0};
+            if(memcmp(empty_result, &buffer[4 + 1 + 2 * 64 + 04 + 100], 64) == 0)
+                client->rsa_challenge->fail_count++;
             client->rsa_challenge.reset(); /* get another RSA challenge */
             this->reset_client(client);
             return;

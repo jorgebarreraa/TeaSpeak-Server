@@ -76,7 +76,7 @@ namespace ts {
         class FileClient;
 
         //FIXME Valid path
-        class FileServer {
+        class LocalFileServer {
                 friend class FileClient;
             public:
                 struct Binding {
@@ -87,8 +87,8 @@ namespace ts {
                     inline std::string as_string() { return net::to_string(address, true); }
                 };
 
-                FileServer();
-                ~FileServer();
+                LocalFileServer();
+                ~LocalFileServer();
 
                 bool start(const std::deque<std::shared_ptr<Binding>>& /* bindings */, std::string& /* error */);
                 void stop();

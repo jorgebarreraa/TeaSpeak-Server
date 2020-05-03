@@ -42,9 +42,10 @@ namespace ts {
                 std::deque<pipes::buffer> write_buffer{};
                 int file_descriptor{0};
 
-                struct event* event_read = nullptr;
-                struct event* event_write = nullptr;
-                struct event* event_timeout = nullptr;
+                std::mutex event_mutex{};
+                struct event* event_read{nullptr};
+                struct event* event_write{nullptr};
+                struct event* event_timeout{nullptr};
 
                 void unregister_events(bool /* blocking */);
                 void reset_timeout(bool /* reschedule */);

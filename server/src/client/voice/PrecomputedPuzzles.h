@@ -8,15 +8,17 @@
 
 namespace ts::server::udp {
     struct Puzzle {
-        mp_int x;
-        mp_int n;
-        int level;
+        mp_int x{};
+        mp_int n{};
+        int level{0};
 
-        mp_int result;
+        mp_int result{};
 
-        uint8_t data_x[64];
-        uint8_t data_n[64];
-        uint8_t data_result[64];
+        uint8_t data_x[64]{0};
+        uint8_t data_n[64]{0};
+        uint8_t data_result[64]{0};
+
+        size_t fail_count{0};
     };
 
     class PuzzleManager {

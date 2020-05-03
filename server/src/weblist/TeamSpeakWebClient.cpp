@@ -28,7 +28,12 @@ void TSWebClient::_handle_message_read(int file_descriptor, short, void *ptr_cli
     const auto read = recv(file_descriptor, buffer.data_ptr(), buffer.length(), MSG_NOSIGNAL | MSG_DONTWAIT);
     if(read <= 0) {
         logError(client->server->getServerId(), "[WebList] Failed to read weblist response. ({} | {} => {})", read, errno, strerror(errno));
-        event_del_noblock(client->event_read);
+
+        {
+            std::lock_guard elock{client->event_mutex};
+            if(client->event_read)
+                event_del_noblock(client->event_read);
+        }
         client->trigger_fail_later("failed to read!", true);
         return;
     }
@@ -46,8 +51,11 @@ void TSWebClient::_handle_message_write(int file_descriptor, short, void *ptr_cl
         buffer = std::move(client->write_buffer[0]);
         client->write_buffer.pop_front();
 
-        if(!client->write_buffer.empty() && client->event_write)
-            event_add(client->event_write, nullptr);
+        if(!client->write_buffer.empty()) {
+            std::lock_guard elock{client->event_mutex};
+            if(client->event_write)
+                event_add(client->event_write, nullptr);
+        }
     }
 
     const auto write = sendto(file_descriptor, buffer.data_ptr(), buffer.length(), 0, (const sockaddr *) &client->remote_address, sizeof(sockaddr_in));
@@ -60,8 +68,11 @@ void TSWebClient::_handle_message_write(int file_descriptor, short, void *ptr_cl
 
 void TSWebClient::_handle_timeout(int, short, void *ptr_client) {
     const auto client = (TSWebClient*) ptr_client;
-    if(client->event_timeout)
-        event_del_noblock(client->event_timeout);
+    {
+        std::lock_guard elock{client->event_mutex};
+        if(client->event_timeout)
+            event_del_noblock(client->event_timeout);
+    }
     client->trigger_fail_later("timeout", true);
 }
 
@@ -76,12 +87,15 @@ void TSWebClient::unregister_events(bool blocking) {
         }
     };
 
-    if(this->event_timeout)
-        unregister(this->event_timeout);
-    if(this->event_read)
-        unregister(this->event_read);
-    if(this->event_write)
-        unregister(this->event_write);
+    std::unique_lock elock{this->event_mutex};
+    auto tevent = std::exchange(this->event_timeout, nullptr);
+    auto revent = std::exchange(this->event_read, nullptr);
+    auto wevent = std::exchange(this->event_write, nullptr);
+    elock.unlock();
+
+    if(tevent) unregister(tevent);
+    if(revent) unregister(revent);
+    if(wevent) unregister(wevent);
 
     if(this->file_descriptor > 0) {
         close(this->file_descriptor);
@@ -90,6 +104,7 @@ void TSWebClient::unregister_events(bool blocking) {
 }
 
 void TSWebClient::reset_timeout(bool reschedule) {
+    std::lock_guard elock{this->event_mutex};
     if(this->event_timeout) {
         event_del(this->event_timeout);
         if(reschedule) {
