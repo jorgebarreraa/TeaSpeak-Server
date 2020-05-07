@@ -8,6 +8,8 @@
 #include <deque>
 #include <functional>
 
+#define TRANSFER_KEY_LENGTH (32)
+
 namespace ts::server::file {
     enum struct ExecuteStatus {
         UNKNOWN,
@@ -68,6 +70,10 @@ namespace ts::server::file {
                 this->response_.template emplace<error_index, Args...>(std::forward<Args>(args)...);
                 this->status = ExecuteStatus::ERROR;
                 this->notify_cv.notify_all();
+            }
+
+            [[nodiscard]] inline bool succeeded() const {
+                return this->status == ExecuteStatus::SUCCESS;
             }
 
             ExecuteResponse(std::mutex& notify_mutex, std::condition_variable& notify_cv)
@@ -185,7 +191,7 @@ namespace ts::server::file {
             ClientId client_id{0};
             ChannelId channel_id{0};
 
-            std::string transfer_key{};
+            char transfer_key[TRANSFER_KEY_LENGTH]{};
             std::chrono::system_clock::time_point initialized_timestamp{};
             enum Direction {
                 DIRECTION_UNKNOWN,
@@ -193,8 +199,11 @@ namespace ts::server::file {
                 DIRECTION_DOWNLOAD
             } direction{DIRECTION_UNKNOWN};
 
-            std::string transfer_hosts{}; /* comma separated list */
-            uint16_t transfer_port{0};
+            struct Address {
+                std::string hostname{};
+                uint16_t port{0};
+            };
+            std::vector<Address> server_addresses{};
 
             enum TargetType {
                 TARGET_TYPE_UNKNOWN,
@@ -205,19 +214,24 @@ namespace ts::server::file {
             std::string target_file_path{};
 
             int64_t max_bandwidth{-1};
-            size_t expected_file_size{0};
+            size_t expected_file_size{0}; /* incl. the offset! */
             size_t file_offset{0};
+            bool override_exiting{false};
         };
 
         struct TransferStatistics {
-            uint64_t bytes_send{0};
-            uint64_t bytes_received{0};
+            uint64_t network_bytes_send{0};
+            uint64_t network_bytes_received{0};
 
-            uint64_t delta_bytes_send{0};
-            uint64_t delta_bytes_received{0};
+            uint64_t delta_network_bytes_send{0};
+            uint64_t delta_network_bytes_received{0};
 
-            size_t current_offset{0};
-            size_t total_size{0};
+            uint64_t file_bytes_transferred{0};
+            uint64_t delta_file_bytes_transferred{0};
+
+            size_t file_start_offset{0};
+            size_t file_current_offset{0};
+            size_t file_total_size{0};
         };
 
         struct TransferInitError {
@@ -239,10 +253,17 @@ namespace ts::server::file {
         struct TransferError {
             enum Type {
                 UNKNOWN,
+
+                TRANSFER_TIMEOUT,
+
                 DISK_IO_ERROR,
+                DISK_TIMEOUT,
+                DISK_INITIALIZE_ERROR,
+
                 NETWORK_IO_ERROR,
 
-                UNEXPECTED_CLIENT_EOF
+                UNEXPECTED_CLIENT_DISCONNECT,
+                UNEXPECTED_DISK_EOF
             } error_type{UNKNOWN};
             std::string error_message{};
         };
@@ -262,20 +283,20 @@ namespace ts::server::file {
                 virtual std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>> initialize_icon_transfer(Transfer::Direction /* direction */, ServerId /* server */, const TransferInfo& /* info */) = 0;
                 virtual std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>> initialize_avatar_transfer(Transfer::Direction /* direction */, ServerId /* server */, const TransferInfo& /* info */) = 0;
 
-                virtual std::shared_ptr<ExecuteResponse<TransferActionError>> stop_transfer(transfer_id) = 0;
+                virtual std::shared_ptr<ExecuteResponse<TransferActionError>> stop_transfer(transfer_id /* id */, bool /* flush */) = 0;
 
-                std::function<void(const std::shared_ptr<Transfer>&)> callback_transfer_timeout{}; /* client has not connected to that transfer */
+                std::function<void(const std::shared_ptr<Transfer>&)> callback_transfer_registered{}; /* transfer has been registered */
                 std::function<void(const std::shared_ptr<Transfer>&)> callback_transfer_started{}; /* transfer has been started */
                 std::function<void(const std::shared_ptr<Transfer>&)> callback_transfer_finished{}; /* transfer has been finished */
-                std::function<void(const std::shared_ptr<Transfer>&, const TransferError&)> callback_transfer_aborted{}; /* an error happened while transfering the data  */
+                std::function<void(const std::shared_ptr<Transfer>&, const TransferError&)> callback_transfer_aborted{}; /* an error happened while transferring the data  */
                 std::function<void(const std::shared_ptr<Transfer>&, const TransferStatistics&)> callback_transfer_statistics{};
-            private:
         };
     }
 
     class AbstractFileServer {
         public:
             [[nodiscard]] virtual filesystem::AbstractProvider& file_system() = 0;
+            [[nodiscard]] virtual transfer::AbstractProvider& file_transfer() = 0;
         private:
     };
 

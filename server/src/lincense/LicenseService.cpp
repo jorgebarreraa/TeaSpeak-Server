@@ -539,7 +539,7 @@ void LicenseService::execute_tick() {
     auto now = std::chrono::system_clock::now();
     if(this->request_state_ != request_state::empty) {
         if(this->timings.last_request + std::chrono::minutes{5} < now) {
-            this->handle_check_fail(strobf("Scheduling next check at {}").string());
+            this->handle_check_fail(strobf("check timeout").string());
         } else {
             return;
         }

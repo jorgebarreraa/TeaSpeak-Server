@@ -5,7 +5,7 @@
 #define FS_INCLUDED
 
 #include <log/LogUtils.h>
-#include "./LocalFileServer.h"
+#include "LocalFileProvider.h"
 #include "clnpath.h"
 
 using namespace ts::server::file;
@@ -21,7 +21,7 @@ bool LocalFileSystem::initialize(std::string &error_message, const std::string &
 
     if(!fs::exists(root_path, error)) {
         if(error)
-            logWarning(0, "Failed to check root path existence. Assuming it does not exist. ({}/{})", error.value(), error.message());
+            logWarning(LOG_FT, "Failed to check root path existence. Assuming it does not exist. ({}/{})", error.value(), error.message());
         if(!fs::create_directories(root_path, error) || error) {
             error_message = "Failed to create root file system at " + root_path_string + ": " + std::to_string(error.value()) + "/" + error.message();
             return false;
@@ -29,7 +29,7 @@ bool LocalFileSystem::initialize(std::string &error_message, const std::string &
     }
 
     auto croot = clnpath(fs::absolute(root_path).string());
-    logMessage(0, "Started file system root at {}", croot);
+    logMessage(LOG_FT, "Started file system root at {}", croot);
     this->root_path_ = croot;
     return true;
 }
@@ -56,6 +56,7 @@ bool LocalFileSystem::exceeds_base_path(const fs::path &base, const fs::path &ta
 bool LocalFileSystem::is_any_file_locked(const fs::path &base, const std::string &path, std::string &locked_file) {
     auto c_path = clnpath(fs::absolute(base / fs::u8path(path)).string());
 
+    std::lock_guard lock{this->locked_files_mutex};
     for(const auto& lfile : this->locked_files_) {
         if(lfile.starts_with(c_path)) {
             locked_file = lfile.substr(base.string().length());
@@ -64,6 +65,46 @@ bool LocalFileSystem::is_any_file_locked(const fs::path &base, const std::string
     }
 
     return false;
+}
+
+std::string LocalFileSystem::target_file_path(FileCategory type, ts::ServerId sid, ts::ChannelId cid, const std::string &path) {
+    fs::path target_path{};
+    switch (type) {
+        case FileCategory::CHANNEL:
+            target_path = this->server_channel_path(sid, cid) / path;
+            break;
+        case FileCategory::ICON:
+            target_path = this->server_path(sid) / "icons" / path;
+            break;
+        case FileCategory::AVATAR:
+            target_path = this->server_path(sid) / "avatars" / path;
+            break;
+    }
+
+    return clnpath(fs::absolute(target_path).string());
+}
+
+std::string LocalFileSystem::absolute_avatar_path(ServerId sid, const std::string &path) {
+    return this->target_file_path(FileCategory::AVATAR, sid, 0, path);
+}
+
+std::string LocalFileSystem::absolute_icon_path(ServerId sid, const std::string &path) {
+    return this->target_file_path(FileCategory::ICON, sid, 0, path);
+}
+
+std::string LocalFileSystem::absolute_channel_path(ServerId sid, ChannelId cid, const std::string &path) {
+    return this->target_file_path(FileCategory::CHANNEL, sid, cid, path);
+}
+
+void LocalFileSystem::lock_file(const std::string &c_path) {
+    std::lock_guard lock{this->locked_files_mutex};
+    this->locked_files_.push_back(c_path);
+}
+
+void LocalFileSystem::unlock_file(const std::string &c_path) {
+    std::lock_guard lock{this->locked_files_mutex};
+
+    this->locked_files_.erase(std::remove_if(this->locked_files_.begin(), this->locked_files_.end(), [&](const auto& p) { return p == c_path; }), this->locked_files_.end());
 }
 
 std::shared_ptr<ExecuteResponse<ServerCommandError>> LocalFileSystem::initialize_server(ServerId id) {
@@ -122,7 +163,7 @@ std::shared_ptr<directory_query_response_t> LocalFileSystem::query_directory(con
             response->emplace_fail(DirectoryQueryErrorType::PATH_DOES_NOT_EXISTS, "");
         return response;
     } else if(error) {
-        logWarning(0, "Failed to check for file at {}: {}. Assuming it does not exists.", target_path.string(), error.value(), error.message());
+        logWarning(LOG_FT, "Failed to check for file at {}: {}. Assuming it does not exists.", target_path.string(), error.value(), error.message());
         response->emplace_fail(DirectoryQueryErrorType::PATH_DOES_NOT_EXISTS, "");
         return response;
     }
@@ -131,7 +172,7 @@ std::shared_ptr<directory_query_response_t> LocalFileSystem::query_directory(con
         response->emplace_fail(DirectoryQueryErrorType::PATH_IS_A_FILE, "");
         return response;
     } else if(error) {
-        logWarning(0, "Failed to check for directory at {}: {}. Assuming its not a directory.", target_path.string(), error.value(), error.message());
+        logWarning(LOG_FT, "Failed to check for directory at {}: {}. Assuming its not a directory.", target_path.string(), error.value(), error.message());
         response->emplace_fail(DirectoryQueryErrorType::PATH_IS_A_FILE, "");
         return response;
     }
@@ -140,7 +181,7 @@ std::shared_ptr<directory_query_response_t> LocalFileSystem::query_directory(con
     for(auto& entry : fs::directory_iterator(target_path, error)) {
         auto status = entry.status(error);
         if(error) {
-            logWarning(0, "Failed to query file status for {} ({}/{}). Skipping entry for directory query.", entry.path().string(), error.value(), error.message());
+            logWarning(LOG_FT, "Failed to query file status for {} ({}/{}). Skipping entry for directory query.", entry.path().string(), error.value(), error.message());
             continue;
         }
 
@@ -151,7 +192,7 @@ std::shared_ptr<directory_query_response_t> LocalFileSystem::query_directory(con
 
             dentry.modified_at = fs::last_write_time(entry.path(), error);
             if(error)
-                logWarning(0, "Failed to query last write time for directory {} ({}/{})", entry.path().string(), error.value(), error.message());
+                logWarning(LOG_FT, "Failed to query last write time for directory {} ({}/{})", entry.path().string(), error.value(), error.message());
             dentry.size = 0;
         } else if(status.type() == fs::file_type::regular) {
             auto& dentry = entries.emplace_back();
@@ -160,12 +201,12 @@ std::shared_ptr<directory_query_response_t> LocalFileSystem::query_directory(con
 
             dentry.modified_at = fs::last_write_time(entry.path(), error);
             if(error)
-                logWarning(0, "Failed to query last write time for file {} ({}/{}).", entry.path().string(), error.value(), error.message());
+                logWarning(LOG_FT, "Failed to query last write time for file {} ({}/{}).", entry.path().string(), error.value(), error.message());
             dentry.size = fs::file_size(entry.path(), error);
             if(error)
-                logWarning(0, "Failed to query size for file {} ({}/{}).", entry.path().string(), error.value(), error.message());
+                logWarning(LOG_FT, "Failed to query size for file {} ({}/{}).", entry.path().string(), error.value(), error.message());
         } else {
-            logWarning(0, "Directory query listed an unknown file type for file {} ({}).", entry.path().string(), (int) status.type());
+            logWarning(LOG_FT, "Directory query listed an unknown file type for file {} ({}).", entry.path().string(), (int) status.type());
         }
     }
     if(error && entries.empty()) {
@@ -203,7 +244,7 @@ std::shared_ptr<ExecuteResponse<DirectoryModifyError>> LocalFileSystem::create_c
         response->emplace_fail(DirectoryModifyErrorType::PATH_ALREADY_EXISTS, "");
         return response;
     } else if(error) {
-        logWarning(0, "Failed to check for file at {}: {}. Assuming it does not exists.", target_path.string(), error.value(), error.message());
+        logWarning(LOG_FT, "Failed to check for file at {}: {}. Assuming it does not exists.", target_path.string(), error.value(), error.message());
     }
 
     if(!fs::create_directories(target_path, error) || error) {
@@ -237,7 +278,7 @@ std::shared_ptr<ExecuteResponse<FileModifyError>> LocalFileSystem::rename_channe
         response->emplace_fail(FileModifyErrorType::PATH_DOES_NOT_EXISTS, "");
         return response;
     } else if(error) {
-        logWarning(0, "Failed to check for file at {}: {}. Assuming it does not exists.", current_path.string(), error.value(), error.message());
+        logWarning(LOG_FT, "Failed to check for file at {}: {}. Assuming it does not exists.", current_path.string(), error.value(), error.message());
         response->emplace_fail(FileModifyErrorType::PATH_DOES_NOT_EXISTS, "");
         return response;
     }
@@ -246,7 +287,7 @@ std::shared_ptr<ExecuteResponse<FileModifyError>> LocalFileSystem::rename_channe
         response->emplace_fail(FileModifyErrorType::TARGET_PATH_ALREADY_EXISTS, "");
         return response;
     } else if(error) {
-        logWarning(0, "Failed to check for file at {}: {}. Assuming it does exists.", current_path.string(), error.value(), error.message());
+        logWarning(LOG_FT, "Failed to check for file at {}: {}. Assuming it does exists.", current_path.string(), error.value(), error.message());
         response->emplace_fail(FileModifyErrorType::TARGET_PATH_ALREADY_EXISTS, "");
         return response;
     }
@@ -277,7 +318,7 @@ std::shared_ptr<ExecuteResponse<FileModifyError>> LocalFileSystem::delete_file(c
         response->emplace_fail(FileModifyErrorType::TARGET_PATH_ALREADY_EXISTS, "");
         return response;
     } else if(error) {
-        logWarning(0, "Failed to check for file at {}: {}. Assuming it does exists.", target_path.string(), error.value(), error.message());
+        logWarning(LOG_FT, "Failed to check for file at {}: {}. Assuming it does exists.", target_path.string(), error.value(), error.message());
         response->emplace_fail(FileModifyErrorType::TARGET_PATH_ALREADY_EXISTS, "");
         return response;
     }

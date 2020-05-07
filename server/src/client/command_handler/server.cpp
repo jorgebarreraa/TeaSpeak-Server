@@ -4,9 +4,6 @@
 
 #include <memory>
 
-#include <spdlog/sinks/rotating_file_sink.h>
-
-#include <iostream>
 #include <bitset>
 #include <algorithm>
 #include <openssl/sha.h>
@@ -16,7 +13,6 @@
 #include "src/server/file/LocalFileServer.h"
 #include "../../server/VoiceServer.h"
 #include "../voice/VoiceClient.h"
-#include "PermissionManager.h"
 #include "../../InstanceHandler.h"
 #include "../../server/QueryServer.h"
 #include "../file/FileClient.h"
@@ -25,25 +21,17 @@
 #include "../../weblist/WebListManager.h"
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
-#include <experimental/filesystem>
-#include <cstdint>
-#include <StringVariable.h>
 
 #include "helpers.h"
+#include "./bulk_parsers.h"
 
-#include <Properties.h>
 #include <log/LogUtils.h>
-#include <misc/sassert.h>
 #include <misc/base64.h>
-#include <misc/hex.h>
 #include <misc/digest.h>
 #include <misc/rnd.h>
-#include <misc/timer.h>
-#include <misc/strobf.h>
 #include <misc/scope_guard.h>
 #include <bbcode/bbcodes.h>
 
-namespace fs = std::experimental::filesystem;
 using namespace std::chrono;
 using namespace std;
 using namespace ts;
@@ -805,73 +793,43 @@ command_result ConnectedClient::handleCommandServerGroupAddPerm(Command &cmd) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
     }
 
+    command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    if(!pparser.validate(this->ref(), 0))
+        return pparser.build_command_result();
 
-    auto max_value = this->calculate_permission(permission::i_permission_modify_power, 0, false);
-    if(!max_value.has_value) return command_result{permission::i_permission_modify_power};
-
-    auto ignore_granted_values = permission::v2::permission_granted(1, this->calculate_permission(permission::b_permission_modify_power_ignore, 0));
-
-    bool conOnError = cmd[0].has("continueonerror");
-    bool checkTp = false;
-    bool sgroupUpdate = false;
-
+    bool update_talk_power{false}, update_server_group_list{false};
     auto permissions = serverGroup->permissions();
-    for (int index = 0; index < cmd.bulkCount(); index++) {
-        PARSE_PERMISSION(cmd);
-        //permvalue='1' permnegated='0' permskip='0'
-
-        auto val = cmd[index]["permvalue"].as<permission::PermissionValue>();
-        if(!ignore_granted_values && permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if(!permission::v2::permission_granted(1, this->calculate_permission(permType, 0, true))) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if (grant) {
-            permissions->set_permission(permType, {0, cmd[index]["permvalue"]}, permission::v2::PermissionUpdateType::do_nothing, permission::v2::PermissionUpdateType::set_value);
-        } else {
-            permissions->set_permission(
-                    permType,
-                    {cmd[index]["permvalue"], 0},
-                    permission::v2::PermissionUpdateType::set_value,
-                    permission::v2::PermissionUpdateType::do_nothing,
-
-                    cmd[index]["permskip"].as<bool>() ? 1 : 0,
-                    cmd[index]["permnegated"].as<bool>() ? 1 : 0
-            );
-            sgroupUpdate |= permission_is_group_property(permType);
-            checkTp |= permission_is_client_property(permType);
-        }
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
+        ppermission.apply_to(serverGroup->permissions(), permission::v2::PermissionUpdateType::set_value);
+        update_server_group_list |= ppermission.is_group_property();
+        update_talk_power |= ppermission.is_client_view_property();
     }
 
-    if(sgroupUpdate)
+    if(update_server_group_list)
         serverGroup->apply_properties_from_permissions();
 
     //TODO may update for every server?
     if(this->server) {
         auto lock = this->_this.lock();
         auto server = this->server;
-        threads::Thread([checkTp, sgroupUpdate, serverGroup, lock, server]() {
-            if(sgroupUpdate)
+        threads::Thread([update_talk_power, update_server_group_list, serverGroup, lock, server]() {
+            if(update_server_group_list)
                 server->forEachClient([](shared_ptr<ConnectedClient> cl) {
                     cl->notifyServerGroupList();
                 });
-            server->forEachClient([serverGroup, checkTp](shared_ptr<ConnectedClient> cl) {
+            server->forEachClient([serverGroup, update_talk_power](shared_ptr<ConnectedClient> cl) {
                 if (cl->serverGroupAssigned(serverGroup)) {
                     if(cl->update_cached_permissions()) /* update cached calculated permissions */
                         cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
-                    if (checkTp)
+                    if (update_talk_power)
                         cl->updateChannelClientProperties(true, true);
                     cl->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
                 }
             });
         }).detach();
     }
-    return command_result{error::ok};
+
+    return pparser.build_command_result();
 }
 
 command_result ConnectedClient::handleCommandServerGroupDelPerm(Command &cmd) {
@@ -890,49 +848,34 @@ command_result ConnectedClient::handleCommandServerGroupDelPerm(Command &cmd) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
     }
 
-    auto ignore_granted_values = permission::v2::permission_granted(1, this->calculate_permission(permission::b_permission_modify_power_ignore, 0));
-    bool conOnError = cmd[0].has("continueonerror");
-    bool checkTp = false;
-    auto sgroupUpdate = false;
-    for (int index = 0; index < cmd.bulkCount(); index++) {
-        PARSE_PERMISSION(cmd);
+    command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    if(!pparser.validate(this->ref(), 0))
+        return pparser.build_command_result();
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(0, this->calculate_permission(permType, 0, true))) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if (grant) {
-            serverGroup->permissions()->set_permission(permType, permission::v2::empty_permission_values, permission::v2::PermissionUpdateType::do_nothing, permission::v2::PermissionUpdateType::delete_value);
-        } else {
-            serverGroup->permissions()->set_permission(
-                    permType,
-                    permission::v2::empty_permission_values,
-                    permission::v2::PermissionUpdateType::delete_value,
-                    permission::v2::PermissionUpdateType::do_nothing
-            );
-            sgroupUpdate |= permission_is_group_property(permType);
-            checkTp |= permission_is_client_property(permType);
-        }
+    bool update_talk_power{false}, update_server_group_list{false};
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
+        ppermission.apply_to(serverGroup->permissions(), permission::v2::PermissionUpdateType::delete_value);
+        update_server_group_list |= ppermission.is_group_property();
+        update_talk_power |= ppermission.is_client_view_property();
     }
 
-    if(sgroupUpdate)
+    if(update_server_group_list)
         serverGroup->apply_properties_from_permissions();
 
     if(this->server) {
         auto lock = this->_this.lock();
         auto server = this->server;
-        threads::Thread([checkTp, sgroupUpdate, serverGroup, lock, server]() {
-            if(sgroupUpdate)
+        threads::Thread([update_talk_power, update_server_group_list, serverGroup, lock, server]() {
+            if(update_server_group_list)
                 server->forEachClient([](shared_ptr<ConnectedClient> cl) {
                     cl->notifyServerGroupList();
                 });
-            server->forEachClient([serverGroup, checkTp](shared_ptr<ConnectedClient> cl) {
+            server->forEachClient([serverGroup, update_talk_power](shared_ptr<ConnectedClient> cl) {
                 if (cl->serverGroupAssigned(serverGroup)) {
 
                     if(cl->update_cached_permissions()) /* update cached calculated permissions */
                         cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
-                    if (checkTp)
+                    if (update_talk_power)
                         cl->updateChannelClientProperties(true, true);
                     cl->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
                 }
@@ -940,7 +883,7 @@ command_result ConnectedClient::handleCommandServerGroupDelPerm(Command &cmd) {
         }).detach();
     }
 
-    return command_result{error::ok};
+    return pparser.build_command_result();
 }
 
 command_result ConnectedClient::handleCommandServerGroupAutoAddPerm(ts::Command& cmd) {
@@ -970,67 +913,37 @@ command_result ConnectedClient::handleCommandServerGroupAutoAddPerm(ts::Command&
     if(groups.empty())
         return command_result{error::ok};
 
-    auto max_value = this->calculate_permission(permission::i_permission_modify_power, 0, false);
-    if(!max_value.has_value) return command_result{permission::i_permission_modify_power};
+    command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    if(!pparser.validate(this->ref(), 0))
+        return pparser.build_command_result();
 
-    auto ignore_granted_values = permission::v2::permission_granted(1, this->calculate_permission(permission::b_permission_modify_power_ignore, 0));
+    bool update_clients{false}, update_server_group_list{false};
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
+        for(const auto& serverGroup : groups)
+            ppermission.apply_to(serverGroup->permissions(), permission::v2::PermissionUpdateType::set_value);
 
-    bool conOnError = cmd[0].has("continueonerror");
-    bool checkTp = false;
-    bool sgroupUpdate = false;
-
-    for (int index = 0; index < cmd.bulkCount(); index++) {
-        PARSE_PERMISSION(cmd);
-        //permvalue='1' permnegated='0' permskip='0'end
-
-        auto val = cmd[index]["permvalue"].as<permission::PermissionValue>();
-        if(permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if(!ignore_granted_values && !permission::v2::permission_granted(1, this->calculate_permission(permType, 0, true))) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        for(const auto& serverGroup : groups) {
-            if (grant) {
-                serverGroup->permissions()->set_permission(permType, {0, cmd[index]["permvalue"]}, permission::v2::PermissionUpdateType::do_nothing, permission::v2::PermissionUpdateType::set_value);
-            } else {
-                serverGroup->permissions()->set_permission(
-                        permType,
-                        {cmd[index]["permvalue"], 0},
-                        permission::v2::PermissionUpdateType::set_value,
-                        permission::v2::PermissionUpdateType::do_nothing,
-
-                        cmd[index]["permskip"].as<bool>() ? 1 : 0,
-                        cmd[index]["permnegated"].as<bool>() ? 1 : 0
-                );
-            }
-        }
-        sgroupUpdate |= permission_is_group_property(permType);
-        checkTp |= permission_is_client_property(permType);
+        update_server_group_list |= ppermission.is_group_property();
+        update_clients |= ppermission.is_client_view_property();
     }
 
-    if(sgroupUpdate)
+    if(update_server_group_list)
         for(auto& group : groups)
             group->apply_properties_from_permissions();
 
     auto lock = this->_this.lock();
     if(ref_server) {
-        threads::Thread([checkTp, sgroupUpdate, groups, lock, ref_server]() {
-            if(sgroupUpdate)
+        threads::Thread([update_clients, update_server_group_list, groups, lock, ref_server]() {
+            if(update_server_group_list)
                 ref_server->forEachClient([](shared_ptr<ConnectedClient> cl) {
                     cl->notifyServerGroupList();
                 });
-            ref_server->forEachClient([groups, checkTp](shared_ptr<ConnectedClient> cl) {
+            ref_server->forEachClient([groups, update_clients](shared_ptr<ConnectedClient> cl) {
                 for(const auto& serverGroup : groups) {
                     if (cl->serverGroupAssigned(serverGroup)) {
                         if(cl->update_cached_permissions()) {/* update cached calculated permissions */
                             cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                         }
-                        if (checkTp) {
+                        if (update_clients) {
                             cl->updateChannelClientProperties(true, true);
                         }
                         cl->join_state_id++; /* join permission may changed, all channels need to be recalculate if needed */
@@ -1040,7 +953,8 @@ command_result ConnectedClient::handleCommandServerGroupAutoAddPerm(ts::Command&
             });
         }).detach();
     }
-    return command_result{error::ok};
+
+    return pparser.build_command_result();
 }
 
 command_result ConnectedClient::handleCommandServerGroupAutoDelPerm(ts::Command& cmd) {
@@ -1069,54 +983,37 @@ command_result ConnectedClient::handleCommandServerGroupAutoDelPerm(ts::Command&
 
     if(groups.empty()) return command_result{error::ok};
 
-    auto ignore_granted_values = permission::v2::permission_granted(1, this->calculate_permission(permission::b_permission_modify_power_ignore, 0));
+    command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    if(!pparser.validate(this->ref(), 0))
+        return pparser.build_command_result();
 
-    bool conOnError = cmd[0].has("continueonerror");
-    bool checkTp = false;
-    auto sgroupUpdate = false;
-    for (int index = 0; index < cmd.bulkCount(); index++) {
-        PARSE_PERMISSION(cmd);
+    bool update_clients{false}, update_server_group_list{false};
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
+        for(const auto& serverGroup : groups)
+            ppermission.apply_to(serverGroup->permissions(), permission::v2::PermissionUpdateType::delete_value);
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(0, this->calculate_permission(permType, 0, true))) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        for(const auto& serverGroup : groups) {
-            if (grant) {
-                serverGroup->permissions()->set_permission(permType, permission::v2::empty_permission_values, permission::v2::PermissionUpdateType::do_nothing, permission::v2::PermissionUpdateType::delete_value);
-            } else {
-                serverGroup->permissions()->set_permission(
-                        permType,
-                        permission::v2::empty_permission_values,
-                        permission::v2::PermissionUpdateType::delete_value,
-                        permission::v2::PermissionUpdateType::do_nothing
-                );
-                sgroupUpdate |= permission_is_group_property(permType);
-            }
-        }
-        checkTp |= permission_is_client_property(permType);
+        update_server_group_list |= ppermission.is_group_property();
+        update_clients |= ppermission.is_client_view_property();
     }
 
-
-    if(sgroupUpdate) {
+    if(update_server_group_list) {
         for(auto& group : groups)
             group->apply_properties_from_permissions();
     }
 
     if(ref_server) {
         auto lock = this->_this.lock();
-        threads::Thread([checkTp, sgroupUpdate, groups, lock, ref_server]() {
-            if(sgroupUpdate)
+        threads::Thread([update_clients, update_server_group_list, groups, lock, ref_server]() {
+            if(update_server_group_list)
                 ref_server->forEachClient([](shared_ptr<ConnectedClient> cl) {
                     cl->notifyServerGroupList();
                 });
-            ref_server->forEachClient([groups, checkTp](shared_ptr<ConnectedClient> cl) {
+            ref_server->forEachClient([groups, update_clients](shared_ptr<ConnectedClient> cl) {
                 for(const auto& serverGroup : groups) {
                     if (cl->serverGroupAssigned(serverGroup)) {
                         if(cl->update_cached_permissions()) /* update cached calculated permissions */
                             cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
-                        if (checkTp)
+                        if (update_clients)
                             cl->updateChannelClientProperties(true, true);
                         cl->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
                         break;
@@ -1126,7 +1023,7 @@ command_result ConnectedClient::handleCommandServerGroupAutoDelPerm(ts::Command&
         }).detach();
     }
 
-    return command_result{error::ok};
+    return pparser.build_command_result();
 }
 
 command_result ConnectedClient::handleCommandServerGroupsByClientId(Command &cmd) {

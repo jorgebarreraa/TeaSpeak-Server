@@ -21,18 +21,18 @@ void VoiceClient::handlePacketCommand(const pipes::buffer_view& command_string) 
     try {
         command = make_unique<Command>(Command::parse(command_string, true, !ts::config::server::strict_ut8_mode));
     } catch(std::invalid_argument& ex) {
-        result = command_result{error::parameter_convert, std::string{ex.what()}};
+        result.reset(command_result{error::parameter_convert, std::string{ex.what()}});
         goto handle_error;
     } catch(std::exception& ex) {
-        result = command_result{error::parameter_convert, std::string{ex.what()}};
+        result.reset(command_result{error::parameter_convert, std::string{ex.what()}});
         goto handle_error;
     }
 
     if(command->command() == "clientek") {
-        result = this->handleCommandClientEk(*command);
+        result.reset(this->handleCommandClientEk(*command));
         if(result.has_error()) goto handle_error;
     } else if(command->command() == "clientinitiv") {
-        result = this->handleCommandClientInitIv(*command);
+        result.reset(this->handleCommandClientInitIv(*command));
         if(result.has_error()) goto handle_error;
     } else this->handleCommandFull(*command, true);
 

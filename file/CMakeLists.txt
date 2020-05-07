@@ -5,13 +5,22 @@ project(TeaSpeak-Files)
 #set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_library(TeaSpeak-FileServer STATIC
-        local_server/LocalFileServer.cpp
+        local_server/LocalFileProvider.cpp
         local_server/LocalFileSystem.cpp
+        local_server/LocalFileTransfer.cpp
+        local_server/LocalFileTransferClientWorker.cpp
+        local_server/LocalFileTransferDisk.cpp
+        local_server/LocalFileTransferNetwork.cpp
         local_server/clnpath.cpp
 )
 
 target_link_libraries(TeaSpeak-FileServer PUBLIC TeaSpeak ${StringVariable_LIBRARIES_STATIC} stdc++fs
-        libevent::core libevent::pthreads)
+        libevent::core libevent::pthreads
+        DataPipes::core::static
+        openssl::ssl::shared
+        openssl::crypto::shared
+)
+
 target_include_directories(TeaSpeak-FileServer PUBLIC include/)
 
 add_executable(TeaSpeak-FileServerTest test/main.cpp)
@@ -20,6 +29,7 @@ target_link_libraries(TeaSpeak-FileServerTest PUBLIC TeaSpeak-FileServer
         CXXTerminal::static  #Static
         stdc++fs
 )
+target_compile_options(TeaSpeak-FileServerTest PUBLIC -static-libgcc -static-libstdc++)
 
 add_executable(FileServer-CLNText local_server/clnpath.cpp)
 target_compile_definitions(FileServer-CLNText PUBLIC -DCLN_EXEC)

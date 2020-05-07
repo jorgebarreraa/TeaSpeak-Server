@@ -47,7 +47,7 @@ std::vector<std::shared_ptr<LetterHeader>> LetterManager::avariableLetters(Clien
                     if(strcmp(columns[index], "sender") == 0)
                         letter->sender = values[index];
                     else if(strcmp(columns[index], "created") == 0)
-                        letter->created = system_clock::now() + milliseconds(stoull(values[index]));
+                        letter->created = std::chrono::system_clock::time_point{} + seconds{stoull(values[index])};
                     else if(strcmp(columns[index], "letterId") == 0)
                         letter->id = static_cast<LetterId>(stoull(values[index]));
                     else if(strcmp(columns[index], "subject") == 0)

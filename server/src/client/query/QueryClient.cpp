@@ -501,18 +501,18 @@ bool QueryClient::handleMessage(const pipes::buffer_view& message) {
         cmd = make_unique<Command>(Command::parse(pipes::buffer_view{(void*) command.data(), command.length()}, true, !ts::config::server::strict_ut8_mode));
     } catch(std::invalid_argument& ex) {
         logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (invalid argument): {}", this->getLoggingPeerIp(), this->getPeerPort(), command);
-        error = command_result{error::parameter_convert};
+        error.reset(command_result{error::parameter_convert});
         goto handle_error;
     } catch(std::exception& ex) {
         logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (exception: {}): {}", this->getLoggingPeerIp(), this->getPeerPort(), ex.what(), command);
-        error = command_result{error::vs_critical, std::string{ex.what()}};
+        error.reset(command_result{error::vs_critical, std::string{ex.what()}});
         goto handle_error;
     }
 
     try {
         this->handleCommandFull(*cmd);
     } catch(std::exception& ex) {
-        error = command_result{error::vs_critical, std::string{ex.what()}};
+        error.reset(command_result{error::vs_critical, std::string{ex.what()}});
         goto handle_error;
     }
     return true;

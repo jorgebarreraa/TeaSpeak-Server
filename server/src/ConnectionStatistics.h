@@ -142,7 +142,7 @@ namespace ts {
 
                 void tick();
 
-                [[nodiscard]] inline const BandwidthEntry<uint32_t>& total_stats() const { return this->total_statistics; }
+                [[nodiscard]] inline const BandwidthEntry<uint64_t>& total_stats() const { return this->total_statistics; }
                 [[nodiscard]] inline BandwidthEntry<uint32_t> second_stats() const { return this->statistics_second; }
                 [[nodiscard]] BandwidthEntry<uint32_t> minute_stats() const;
 
@@ -151,7 +151,7 @@ namespace ts {
             private:
                 std::shared_ptr<ConnectionStatistics> handle;
 
-                BandwidthEntry<uint32_t> total_statistics{};
+                BandwidthEntry<uint64_t> total_statistics{};
 
                 BandwidthEntry<std::atomic<uint64_t>> statistics_second_current{};
                 BandwidthEntry<uint32_t> statistics_second{}; /* will be updated every second by the stats from the "current_second" */

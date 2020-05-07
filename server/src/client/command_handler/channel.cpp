@@ -20,6 +20,7 @@
 #include <cstdint>
 
 #include "helpers.h"
+#include "./bulk_parsers.h"
 
 #include <Properties.h>
 #include <log/LogUtils.h>
@@ -407,45 +408,15 @@ command_result ConnectedClient::handleCommandChannelGroupAddPerm(Command &cmd) {
     if (!channelGroup || channelGroup->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "invalid channel group id"};
     ACTION_REQUIRES_GROUP_PERMISSION(channelGroup, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
 
-    auto max_value = this->calculate_permission(permission::i_permission_modify_power, 0, false);
-    if(!max_value.has_value) return command_result{permission::i_permission_modify_power};
+    command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    if(!pparser.validate(this->ref(), 0))
+        return pparser.build_command_result();
 
-    auto ignore_granted_values = permission::v2::permission_granted(1, this->calculate_permission(permission::b_permission_modify_power_ignore, 0));
-
-    auto conOnError = cmd[0].has("continueonerror");
-    bool updateList = false;
-
-    auto permission_manager = channelGroup->permissions();
-    for (int index = 0; index < cmd.bulkCount(); index++) {
-        PARSE_PERMISSION(cmd);
-
-        auto val = cmd[index]["permvalue"].as<permission::PermissionValue>();
-        if(!ignore_granted_values && permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if(!permission::v2::permission_granted(1, this->calculate_permission(permType, 0, true))) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if (grant) {
-            permission_manager->set_permission(permType, {0, cmd[index]["permvalue"]}, permission::v2::PermissionUpdateType::do_nothing, permission::v2::PermissionUpdateType::set_value);
-        } else {
-            permission_manager->set_permission(
-                    permType,
-                    {cmd[index]["permvalue"], 0},
-                    permission::v2::PermissionUpdateType::set_value,
-                    permission::v2::PermissionUpdateType::do_nothing,
-
-                    cmd[index]["permskip"].as<bool>() ? 1 : 0,
-                    cmd[index]["permnegated"].as<bool>() ? 1 : 0
-            );
-            updateList |= permission_is_group_property(permType);
-        }
+    bool updateList{false};
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
+        ppermission.apply_to(channelGroup->permissions(), permission::v2::PermissionUpdateType::set_value);
+        updateList |= ppermission.is_group_property();
     }
-
 
     if(updateList)
         channelGroup->apply_properties_from_permissions();
@@ -465,7 +436,8 @@ command_result ConnectedClient::handleCommandChannelGroupAddPerm(Command &cmd) {
             }
         });
     }
-    return command_result{error::ok};
+
+    return pparser.build_command_result();
 }
 
 command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
@@ -475,29 +447,14 @@ command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
     if (!channelGroup || channelGroup->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "invalid channel group id"};
     ACTION_REQUIRES_GROUP_PERMISSION(channelGroup, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
 
-    bool updateList = false;
-    bool conOnError = cmd[0].has("continueonerror");
+    command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    if(!pparser.validate(this->ref(), 0))
+        return pparser.build_command_result();
 
-    auto permission_manager = channelGroup->permissions();
-    for (int index = 0; index < cmd.bulkCount(); index++) {
-        PARSE_PERMISSION(cmd)
-
-        if(!permission::v2::permission_granted(0, this->calculate_permission(permType, 0, true))) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if (grant) {
-            permission_manager->set_permission(permType, permission::v2::empty_permission_values, permission::v2::PermissionUpdateType::do_nothing, permission::v2::PermissionUpdateType::delete_value);
-        } else {
-            permission_manager->set_permission(
-                    permType,
-                    permission::v2::empty_permission_values,
-                    permission::v2::PermissionUpdateType::delete_value,
-                    permission::v2::PermissionUpdateType::do_nothing
-            );
-            updateList |= permission_is_group_property(permType);
-        }
+    bool updateList{false};
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
+        ppermission.apply_to(channelGroup->permissions(), permission::v2::PermissionUpdateType::delete_value);
+        updateList |= ppermission.is_group_property();
     }
 
     if(updateList)
@@ -518,7 +475,8 @@ command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
             }
         });
     }
-    return command_result{error::ok};
+
+    return pparser.build_command_result();
 }
 
 //TODO: Test if parent or previous is deleted!
@@ -1479,101 +1437,33 @@ command_result ConnectedClient::handleCommandChannelAddPerm(Command &cmd) {
 
     ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_channel_needed_permission_modify_power, permission::i_channel_permission_modify_power, true);
 
-    auto max_value = this->calculate_permission(permission::i_permission_modify_power, channel_id, false);
-    if(!max_value.has_value) return command_result{permission::i_permission_modify_power};
-
-    auto ignore_granted_values = permission::v2::permission_granted(1, this->calculate_permission(permission::b_permission_modify_power_ignore, channel_id));
-    auto updateClients = false, update_view = false, update_channel_properties = false;
-
-    bool conOnError = cmd[0].has("continueonerror");
+    command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    if(!pparser.validate(this->ref(), channel->channelId()))
+        return pparser.build_command_result();
 
     auto permission_manager = channel->permissions();
-    for (int index = 0; index < cmd.bulkCount(); index++) {
-        PARSE_PERMISSION(cmd);
+    auto updateClients = false, update_join_permissions = false, update_channel_properties = false;
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
+        ppermission.apply_to(permission_manager, permission::v2::PermissionUpdateType::set_value);
 
-        auto val = cmd[index]["permvalue"].as<permission::PermissionValue>();
-        if(!ignore_granted_values && permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if(!permission::v2::permission_granted(1, this->calculate_permission(permType, channel_id, true))) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-
-        if (grant) {
-            permission_manager->set_permission(permType, {0, cmd[index]["permvalue"]}, permission::v2::PermissionUpdateType::do_nothing, permission::v2::PermissionUpdateType::set_value);
-        } else {
-            permission_manager->set_permission(
-                    permType,
-                    {cmd[index]["permvalue"], 0},
-                    permission::v2::PermissionUpdateType::set_value,
-                    permission::v2::PermissionUpdateType::do_nothing,
-
-                    cmd[index]["permskip"].as<bool>() ? 1 : 0,
-                    cmd[index]["permnegated"].as<bool>() ? 1 : 0
-            );
-            updateClients |= permission_is_client_property(permType);
-            update_view |= permType == permission::i_channel_needed_view_power;
-            update_channel_properties |= channel->permission_require_property_update(permType);
-
-            if (permType == permission::i_icon_id) {
-                if(this->server) {
-                    auto self_ref = this->ref();
-                    this->server->forEachClient([&](std::shared_ptr<ConnectedClient> cl) {
-                        shared_lock client_channel_lock(cl->channel_lock);
-                        cl->notifyChannelEdited(channel, {property::CHANNEL_ICON_ID}, self_ref, false);
-                    });
-                }
-                continue;
-            }
-        }
+        updateClients |= ppermission.is_client_view_property();
+        update_join_permissions = ppermission.permission_type() == permission::i_channel_needed_join_power;
+        update_channel_properties |= channel->permission_require_property_update(ppermission.permission_type());
     }
 
-    /* broadcast the updated channel properties */
-    if(update_channel_properties) {
-        auto updates = channel->update_properties_from_permissions();
-        if(!updates.empty() && this->server){
-            auto self_ref = this->ref();
-            this->server->forEachClient([&](std::shared_ptr<ConnectedClient> cl) {
-                shared_lock client_channel_lock(cl->channel_lock);
-                cl->notifyChannelEdited(channel, updates, self_ref, false);
-            });
-        }
-    }
+    if(update_channel_properties && this->server)
+        this->server->update_channel_from_permissions(channel, this->ref());
 
-    if(updateClients && this->server)
-        for(const auto& client : this->server->getClientsByChannel(channel)) {
-            /* let them lock the server channel tree as well (read lock so does not matter) */
-            client->updateChannelClientProperties(true, true);
-            client->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
-        }
-
-    if(update_view && this->server) {
-        auto l_source = this->server->channelTree->findLinkedChannel(channel->channelId());
-        this->server->forEachClient([&](const shared_ptr<ConnectedClient>& cl) {
-            /* server tree read lock still active */
-            auto l_target = !cl->currentChannel ? nullptr : cl->server->channelTree->findLinkedChannel(cl->currentChannel->channelId());
-            sassert(l_source);
-            if(cl->currentChannel) sassert(l_target);
-
-            {
-                unique_lock client_channel_lock(cl->channel_lock);
-
-                deque<ChannelId> deleted;
-                for(const auto& update_entry : cl->channels->update_channel(l_source, l_target)) {
-                    if(update_entry.first)
-                        cl->notifyChannelShow(update_entry.second->channel(), update_entry.second->previous_channel);
-                    else deleted.push_back(update_entry.second->channelId());
-                }
-                if(!deleted.empty())
-                    cl->notifyChannelHide(deleted, false);
-            }
+    if((updateClients || update_join_permissions) && this->server) {
+        this->server->forEachClient([&](std::shared_ptr<ConnectedClient> cl) {
+            if(updateClients && cl->currentChannel == channel)
+                cl->updateChannelClientProperties(true, true);
+            if(update_join_permissions)
+                cl->join_state_id++;
         });
     }
-    return command_result{error::ok};;
+
+    return pparser.build_command_result();
 }
 
 command_result ConnectedClient::handleCommandChannelDelPerm(Command &cmd) {
@@ -1585,71 +1475,33 @@ command_result ConnectedClient::handleCommandChannelDelPerm(Command &cmd) {
 
     ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_channel_needed_permission_modify_power, permission::i_channel_permission_modify_power, true);
 
-    auto ignore_granted_values = permission::v2::permission_granted(1, this->calculate_permission(permission::b_permission_modify_power_ignore, channel_id));
-    bool conOnError = cmd[0].has("continueonerror");
-    auto updateClients = false, update_view = false, update_channel_properties = false;
+    command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    if(!pparser.validate(this->ref(), channel->channelId()))
+        return pparser.build_command_result();
 
     auto permission_manager = channel->permissions();
-    for (int index = 0; index < cmd.bulkCount(); index++) {
-        PARSE_PERMISSION(cmd);
+    auto updateClients = false, update_join_permissions = false, update_channel_properties = false;
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
+        ppermission.apply_to(permission_manager, permission::v2::PermissionUpdateType::delete_value);
 
-        if(!ignore_granted_values && !permission::v2::permission_granted(0, this->calculate_permission(permType, channel_id, true))) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if (grant) {
-            permission_manager->set_permission(permType, permission::v2::empty_permission_values, permission::v2::PermissionUpdateType::do_nothing, permission::v2::PermissionUpdateType::delete_value);
-        } else {
-            permission_manager->set_permission(permType, permission::v2::empty_permission_values, permission::v2::PermissionUpdateType::delete_value, permission::v2::PermissionUpdateType::do_nothing);
-            updateClients |= permission_is_client_property(permType);
-            update_view |= permType == permission::i_channel_needed_view_power;
-            update_channel_properties |= channel->permission_require_property_update(permType);
-        }
+        updateClients |= ppermission.is_client_view_property();
+        update_join_permissions = ppermission.permission_type() == permission::i_channel_needed_join_power;
+        update_channel_properties |= channel->permission_require_property_update(ppermission.permission_type());
     }
 
-    /* broadcast the updated channel properties */
-    if(update_channel_properties) {
-        auto updates = channel->update_properties_from_permissions();
-        if(!updates.empty() && this->server){
-            auto self_ref = this->ref();
-            this->server->forEachClient([&](std::shared_ptr<ConnectedClient> cl) {
-                shared_lock client_channel_lock(cl->channel_lock);
-                cl->notifyChannelEdited(channel, updates, self_ref, false);
-            });
-        }
-    }
+    if(update_channel_properties && this->server)
+        this->server->update_channel_from_permissions(channel, this->ref());
 
-    if(updateClients && this->server)
+    if((updateClients || update_join_permissions) && this->server) {
         this->server->forEachClient([&](std::shared_ptr<ConnectedClient> cl) {
-            if(cl->currentChannel == channel) {
+            if(updateClients && cl->currentChannel == channel)
                 cl->updateChannelClientProperties(true, true);
-                cl->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
-            }
-        });
-    if(update_view && this->server) {
-        this->server->forEachClient([&](std::shared_ptr<ConnectedClient> cl) {
-            /* server tree read lock still active */
-            auto l_source = cl->server->channelTree->findLinkedChannel(channel->channelId());
-            auto l_target = !cl->currentChannel ? nullptr : cl->server->channelTree->findLinkedChannel(cl->currentChannel->channelId());
-            sassert(l_source);
-            if(cl->currentChannel) sassert(l_target);
-
-            {
-                unique_lock client_channel_lock(cl->channel_lock);
-
-                deque<ChannelId> deleted;
-                for(const auto& update_entry : cl->channels->update_channel(l_source, l_target)) {
-                    if(update_entry.first)
-                        cl->notifyChannelShow(update_entry.second->channel(), update_entry.second->previous_channel);
-                    else deleted.push_back(update_entry.second->channelId());
-                }
-                if(!deleted.empty())
-                    cl->notifyChannelHide(deleted, false);
-            }
+            if(update_join_permissions)
+                cl->join_state_id++;
         });
     }
-    return command_result{error::ok};
+
+    return pparser.build_command_result();
 }
 
 command_result ConnectedClient::handleCommandChannelClientPermList(Command &cmd) {
@@ -1728,27 +1580,21 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
         ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, required_permissions, channel_id);
     }
 
-    bool conOnError = cmd[0].has("continueonerror"), update_view = false;
-    auto cll = this->server->findClientsByCldbId(cldbid);
-    for (int index = 0; index < cmd.bulkCount(); index++) {
-        PARSE_PERMISSION(cmd);
+    command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    if(!pparser.validate(this->ref(), channel->channelId()))
+        return pparser.build_command_result();
 
-        if(!permission::v2::permission_granted(0, this->calculate_permission(permType, channel_id, true))) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if (grant) {
-            mgr->set_channel_permission(permType, channel->channelId(), permission::v2::empty_permission_values, permission::v2::do_nothing, permission::v2::delete_value);
-        } else {
-            mgr->set_channel_permission(permType, channel->channelId(), permission::v2::empty_permission_values, permission::v2::delete_value, permission::v2::do_nothing);
-            update_view = permType == permission::b_channel_ignore_view_power || permType == permission::i_channel_view_power;
-        }
+    bool update_view{false};
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
+        ppermission.apply_to_channel(mgr, permission::v2::PermissionUpdateType::delete_value, channel->channelId());
+        update_view |= ppermission.is_client_view_property();
     }
 
     serverInstance->databaseHelper()->saveClientPermissions(this->server, cldbid, mgr);
-    if (!cll.empty()) {
-        for (const auto &elm : cll) {
+
+    auto onlineClients = this->server->findClientsByCldbId(cldbid);
+    if (!onlineClients.empty()) {
+        for (const auto &elm : onlineClients) {
             if(elm->update_cached_permissions()) /* update cached calculated permissions */
                 elm->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
 
@@ -1774,7 +1620,7 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
         }
     }
 
-    return command_result{error::ok};
+    return pparser.build_command_result();
 }
 
 command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) {
@@ -1791,45 +1637,25 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
     if(!channel) return command_result{error::vs_critical};
 
     auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->server, cldbid);
-    {
-        auto required_permissions = this->server->calculate_permission(permission::i_client_needed_permission_modify_power, cmd["cldbid"], ClientType::CLIENT_TEAMSPEAK, channel_id);
-        ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, required_permissions, channel_id);
-    }
+    auto required_permissions = this->server->calculate_permission(permission::i_client_needed_permission_modify_power, cmd["cldbid"], ClientType::CLIENT_TEAMSPEAK, channel_id);
+    ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, required_permissions, channel_id);
 
-    auto max_value = this->calculate_permission(permission::i_permission_modify_power, channel_id, false);
-    if(!max_value.has_value) return command_result{permission::i_permission_modify_power};
+    command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    if(!pparser.validate(this->ref(), channel->channelId()))
+        return pparser.build_command_result();
 
-    auto ignore_granted_values = permission::v2::permission_granted(1, this->calculate_permission(permission::b_permission_modify_power_ignore, channel_id));
-    auto update_view = false;
-
-    bool conOnError = cmd[0].has("continueonerror");
-    auto onlineClientInstances = this->server->findClientsByCldbId(cldbid);
-
-    for (int index = 0; index < cmd.bulkCount(); index++) {
-        PARSE_PERMISSION(cmd);
-
-        auto val = cmd[index]["permvalue"].as<permission::PermissionValue>();
-        if(!ignore_granted_values && permission_require_granted_value(permType) && !permission::v2::permission_granted(val, max_value)) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if(!permission::v2::permission_granted(1, this->calculate_permission(permType, channel_id, true))) {
-            if(conOnError) continue;
-            return command_result{permission::i_permission_modify_power};
-        }
-
-        if (grant) {
-            mgr->set_channel_permission(permType, channel->channelId(), {0, cmd[index]["permvalue"]}, permission::v2::do_nothing, permission::v2::set_value);
-        } else {
-            mgr->set_channel_permission(permType, channel->channelId(), {cmd[index]["permvalue"], 0}, permission::v2::set_value, permission::v2::do_nothing,  cmd[index]["permskip"] ? 1 : 0, cmd[index]["permnegated"] ? 1 : 0);
-            update_view = permType == permission::b_channel_ignore_view_power || permType == permission::i_channel_view_power;
-        }
+    bool update_view{false};
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
+        ppermission.apply_to_channel(mgr, permission::v2::PermissionUpdateType::set_value, channel->channelId());
+        update_view |= ppermission.is_client_view_property();
     }
 
     serverInstance->databaseHelper()->saveClientPermissions(this->server, cldbid, mgr);
-    if (!onlineClientInstances.empty())
-        for (const auto &elm : onlineClientInstances) {
+
+
+    auto onlineClients = this->server->findClientsByCldbId(cldbid);
+    if (!onlineClients.empty())
+        for (const auto &elm : onlineClients) {
             if (elm->update_cached_permissions()) /* update cached calculated permissions */
                 elm->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
 
@@ -1853,7 +1679,7 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
             elm->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
         }
 
-    return command_result{error::ok};
+    return pparser.build_command_result();
 }
 
 
