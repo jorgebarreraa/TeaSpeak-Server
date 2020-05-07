@@ -15,6 +15,7 @@ namespace google::protobuf {
 
 namespace ts::server::license {
     struct InstanceLicenseInfo {
+        bool is_old_license{false};
         std::shared_ptr<::license::License> license{nullptr};
         std::string web_certificate_revision{};
 

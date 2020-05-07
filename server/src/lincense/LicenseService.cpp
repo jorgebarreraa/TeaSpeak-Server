@@ -320,7 +320,7 @@ void LicenseService::send_license_validate_request() {
 void LicenseService::handle_message_license_info(const void *buffer, size_t buffer_length) {
     std::lock_guard rlock{this->request_lock};
     if(this->request_state_ != request_state::license_validate) {
-        this->handle_check_fail(strobf("finvalid request state for license response packet").string());
+        this->handle_check_fail(strobf("invalid request state for license response packet").string());
         return;
     }
 
