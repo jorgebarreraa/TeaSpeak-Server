@@ -122,6 +122,7 @@ bool VirtualServer::initialize(bool test_properties) {
 
     channelTree = new ServerChannelTree(self.lock(), this->sql);
     channelTree->loadChannelsFromDatabase();
+    channelTree->deleteSemiPermanentChannels();
 
     this->groups = new GroupManager(self.lock(), this->sql, serverInstance->getGroupManager());
     if(!this->groups->loadGroupFormDatabase()){ //TODO exception etc

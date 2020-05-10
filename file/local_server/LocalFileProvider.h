@@ -164,6 +164,12 @@ namespace ts::server::file {
                 if(this->bytes_send < this->max_bytes) return this->max_bytes - this->bytes_send;
                 return 0;
             }
+
+            [[nodiscard]] inline std::chrono::milliseconds expected_writing_time(size_t bytes) const {
+                if(this->max_bytes <= 0) return std::chrono::milliseconds{0};
+
+                return std::chrono::seconds{bytes / (this->max_bytes * (1000 / kThrottleTimespanMs))};
+            }
         };
 
         /* all variables are locked via the state_mutex */
@@ -185,13 +191,17 @@ namespace ts::server::file {
                 PROTOCOL_TS_V1
             };
 
+            enum HTTPUploadState {
+                HTTP_AWAITING_HEADER,
+                HTTP_STATE_AWAITING_BOUNDARY,
+                HTTP_STATE_UPLOADING,
+                HTTP_STATE_DOWNLOADING
+            };
+
             struct {
                 bool file_locked{false};
                 std::string absolute_path{};
 
-#if 0
-                struct event* io_process{nullptr}; /* either a read event or write event */
-#endif
                 int file_descriptor{0};
 
                 bool currently_processing{false};
@@ -231,6 +241,9 @@ namespace ts::server::file {
                 NetworkThrottle throttle;
 
                 pipes::SSL pipe_ssl{};
+                bool pipe_ssl_init{false};
+                std::unique_ptr<Buffer, decltype(free_buffer)*> http_header_buffer{nullptr, free_buffer};
+                HTTPUploadState http_state{HTTPUploadState::HTTP_AWAITING_HEADER};
 
                 /* Only read the transfer key length at the beginning. We than have the actual limit which will be set via throttle */
                 size_t max_read_buffer_size{TRANSFER_KEY_LENGTH};
@@ -272,6 +285,7 @@ namespace ts::server::file {
             void add_network_read_event(bool /* ignore bandwidth limits */);
 
             bool send_file_bytes(const void* /* buffer */, size_t /* length */);
+            bool enqueue_buffer_bytes(const void* /* buffer */, size_t /* length */);
 
             [[nodiscard]] inline std::string log_prefix() const { return "[" + net::to_string(this->networking.address) + "]"; }
         };
@@ -347,7 +361,29 @@ namespace ts::server::file {
         enum struct TransferKeyApplyResult {
             SUCCESS,
             FILE_ERROR,
-            UNKNOWN_KEY
+            UNKNOWN_KEY,
+
+            INTERNAL_ERROR
+        };
+
+        enum struct TransferUploadRawResult {
+            MORE_DATA_TO_RECEIVE,
+            FINISH,
+
+            /* UNKNOWN ERROR */
+        };
+
+        enum struct TransferUploadHTTPResult {
+            MORE_DATA_TO_RECEIVE,
+            FINISH,
+
+            BOUNDARY_MISSING,
+            BOUNDARY_TOKEN_INVALID,
+            BOUNDARY_INVALID,
+
+            MISSING_CONTENT_TYPE,
+            INVALID_CONTENT_TYPE
+            /* UNKNOWN ERROR */
         };
 
         struct NetworkBinding : std::enable_shared_from_this<NetworkBinding> {
@@ -365,8 +401,16 @@ namespace ts::server::file {
                 explicit LocalFileTransfer(filesystem::LocalFileSystem&);
                 ~LocalFileTransfer();
 
-                [[nodiscard]] bool start(const std::deque<std::shared_ptr<NetworkBinding>>& /* bindings */);
+                [[nodiscard]] bool start(const std::deque<std::shared_ptr<NetworkBinding>>& /* bindings */, const std::shared_ptr<pipes::SSL::Options>& /* ssl options */);
                 void stop();
+
+                [[nodiscard]] inline const auto& ssl_options() const {
+                    return this->ssl_options_;
+                }
+
+                inline void set_ssl_options(const std::shared_ptr<pipes::SSL::Options>& options) {
+                    this->ssl_options_ = options;
+                }
 
                 std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>>
                 initialize_channel_transfer(Transfer::Direction direction, ServerId id, ChannelId channelId,
@@ -390,7 +434,6 @@ namespace ts::server::file {
                 filesystem::LocalFileSystem& file_system_;
 
                 std::atomic<transfer_id> current_transfer_id{0};
-
                 std::mt19937 transfer_random_token_generator{std::random_device{}()};
 
                 std::mutex result_notify_mutex{};
@@ -399,6 +442,8 @@ namespace ts::server::file {
                 std::mutex transfers_mutex{};
                 std::deque<std::shared_ptr<FileClient>> transfers_{};
                 std::deque<std::shared_ptr<Transfer>> pending_transfers{};
+
+                std::shared_ptr<pipes::SSL::Options> ssl_options_{};
 
                 enum ServerState {
                     STOPPED,
@@ -457,10 +502,17 @@ namespace ts::server::file {
                 [[nodiscard]] FileInitializeResult initialize_file_io(const std::shared_ptr<FileClient>& /* client */);
                 void finalize_file_io(const std::shared_ptr<FileClient>& /* client */, std::unique_lock<std::shared_mutex>& /* state lock */);
 
+                [[nodiscard]] bool initialize_client_ssl(const std::shared_ptr<FileClient>& /* client */);
+                void finalize_client_ssl(const std::shared_ptr<FileClient>& /* client */);
+
                 void enqueue_disk_io(const std::shared_ptr<FileClient>& /* client */);
                 void execute_disk_io(const std::shared_ptr<FileClient>& /* client */);
 
                 void report_transfer_statistics(const std::shared_ptr<FileClient>& /* client */);
+                [[nodiscard]] TransferUploadRawResult handle_transfer_upload_raw(const std::shared_ptr<FileClient>& /* client */, const char * /* buffer */, size_t /* length */);
+                [[nodiscard]] TransferUploadHTTPResult handle_transfer_upload_http(const std::shared_ptr<FileClient>& /* client */, const char * /* buffer */, size_t /* length */);
+
+                void send_http_response(const std::shared_ptr<FileClient>& /* client */, http::HttpResponse& /* response */);
 
                 static void callback_transfer_network_write(int, short, void*);
                 static void callback_transfer_network_read(int, short, void*);
@@ -472,7 +524,8 @@ namespace ts::server::file {
                 static void dispatch_loop_disk_io(void*);
 
                 size_t handle_transfer_read(const std::shared_ptr<FileClient>& /* client */, const char* /* buffer */, size_t /* bytes */);
-                [[nodiscard]] TransferKeyApplyResult handle_transfer_key_provided(const std::shared_ptr<FileClient>& /* client */);
+                size_t handle_transfer_read_raw(const std::shared_ptr<FileClient>& /* client */, const char* /* buffer */, size_t /* bytes */);
+                [[nodiscard]] TransferKeyApplyResult handle_transfer_key_provided(const std::shared_ptr<FileClient>& /* client */, std::string& /* error */);
         };
     }
 
@@ -481,7 +534,7 @@ namespace ts::server::file {
             LocalFileProvider();
             virtual ~LocalFileProvider();
 
-            [[nodiscard]] bool initialize(std::string& /* error */);
+            [[nodiscard]] bool initialize(std::string& /* error */, const std::shared_ptr<pipes::SSL::Options>& /* ssl options */);
             void finalize();
 
             filesystem::AbstractProvider &file_system() override;

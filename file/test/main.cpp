@@ -160,12 +160,12 @@ int main() {
     };
 
     {
-        auto response = ft.initialize_channel_transfer(file::transfer::Transfer::DIRECTION_DOWNLOAD, 0, 2, {
+        auto response = ft.initialize_channel_transfer(file::transfer::Transfer::DIRECTION_UPLOAD, 0, 2, {
                 "test2.txt",
                 false,
                 4,
                 120,
-                16
+                32
         });
         response->wait();
         print_ft_response("Download test.txt", response);

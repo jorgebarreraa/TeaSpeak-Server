@@ -408,6 +408,8 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
             client->add_network_read_event(false);
         }
     } else if(client->transfer->direction == Transfer::DIRECTION_DOWNLOAD) {
+        if(client->state == FileClient::STATE_DISCONNECTING) return;
+
         while(true) {
             constexpr auto buffer_capacity{4096};
             char buffer[buffer_capacity];
