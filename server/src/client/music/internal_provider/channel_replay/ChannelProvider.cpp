@@ -1,7 +1,6 @@
 #include "ChannelProvider.h"
 #include "../../MusicClient.h"
 #include "../../../../InstanceHandler.h"
-#include "src/server/file/LocalFileServer.h"
 #include "../../../../../../music/providers/ffmpeg/FFMpegProvider.h"
 
 
@@ -22,6 +21,7 @@ threads::Future<std::shared_ptr<::music::MusicPlayer>> ChannelProvider::createPl
     auto server = ((VirtualServer*) ptr_server)->ref();
     threads::Future<std::shared_ptr<::music::MusicPlayer>> future;
 
+#if 0
     if(server) {
         std::thread([future, server, url, ptr_server]{
             auto f_server = serverInstance->getFileServer();
@@ -116,7 +116,9 @@ threads::Future<std::shared_ptr<::music::MusicPlayer>> ChannelProvider::createPl
     } else {
         future.executionFailed("invalid bot");
     }
-
+#else
+    future.executionFailed("channel file playback is currently not supported");
+#endif
 
     return future;
 }
@@ -165,6 +167,7 @@ threads::Future<shared_ptr<UrlInfo>> ChannelProvider::query_info(const std::stri
     auto server = ((VirtualServer*) ptr_server)->ref();
     threads::Future<shared_ptr<UrlInfo>> future;
 
+#if 0
     if(server) {
         std::thread([future, server, url, ptr_server]{
             auto f_server = serverInstance->getFileServer();
@@ -264,6 +267,9 @@ threads::Future<shared_ptr<UrlInfo>> ChannelProvider::query_info(const std::stri
         future.executionFailed("invalid bot");
     }
 
+#else
+    future.executionFailed("channel file playback is currently not supported");
+#endif
 
     return future;
 }

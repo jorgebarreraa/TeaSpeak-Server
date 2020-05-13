@@ -4,7 +4,6 @@
 #include <misc/hex.h>
 #include "DataClient.h"
 #include "ConnectedClient.h"
-#include "src/server/file/LocalFileServer.h"
 #include "src/InstanceHandler.h"
 #include "misc/base64.h"
 
@@ -115,6 +114,7 @@ bool DataClient::loadDataForCurrentServer() { //TODO for query
     this->clientPermissions = serverInstance->databaseHelper()->loadClientPermissionManager(ref_server, this->getClientDatabaseId());
 
     //Setup / fix stuff
+#if 0
     if(!this->properties()[property::CLIENT_FLAG_AVATAR].as<string>().empty()){
         if(
                 !ref_server ||
@@ -123,6 +123,7 @@ bool DataClient::loadDataForCurrentServer() { //TODO for query
                 this->properties()[property::CLIENT_FLAG_AVATAR] = "";
         }
     }
+#endif
 
     if(ref_server)
         this->properties()[property::CLIENT_UNREAD_MESSAGES] = ref_server->letters->unread_letter_count(this->getUid());

@@ -12,6 +12,7 @@ add_library(TeaSpeak-FileServer STATIC
         local_server/LocalFileTransferDisk.cpp
         local_server/LocalFileTransferNetwork.cpp
         local_server/clnpath.cpp
+        local_server/NetTools.cpp
 )
 
 target_link_libraries(TeaSpeak-FileServer PUBLIC TeaSpeak ${StringVariable_LIBRARIES_STATIC} stdc++fs
@@ -22,6 +23,7 @@ target_link_libraries(TeaSpeak-FileServer PUBLIC TeaSpeak ${StringVariable_LIBRA
 )
 
 target_include_directories(TeaSpeak-FileServer PUBLIC include/)
+target_compile_options(TeaSpeak-FileServer PUBLIC "-Wswitch-enum")
 
 add_executable(TeaSpeak-FileServerTest test/main.cpp)
 target_link_libraries(TeaSpeak-FileServerTest PUBLIC TeaSpeak-FileServer

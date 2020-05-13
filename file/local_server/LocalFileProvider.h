@@ -9,7 +9,9 @@
 #include <pipes/ws.h>
 #include <pipes/ssl.h>
 #include <misc/net.h>
+#include <misc/spin_mutex.h>
 #include <random>
+#include "./NetTools.h"
 
 #define TRANSFER_MAX_CACHED_BYTES (1024 * 1024 * 1) // Buffer up to 1mb
 
@@ -39,54 +41,66 @@ namespace ts::server::file {
 
                 [[nodiscard]] inline const auto &root_path() const { return this->root_path_; }
 
-                [[nodiscard]] std::string absolute_avatar_path(ServerId, const std::string&);
-                [[nodiscard]] std::string absolute_icon_path(ServerId, const std::string&);
-                [[nodiscard]] std::string absolute_channel_path(ServerId, ChannelId, const std::string&);
+                [[nodiscard]] std::string absolute_avatar_path(const std::shared_ptr<VirtualFileServer> &, const std::string&);
+                [[nodiscard]] std::string absolute_icon_path(const std::shared_ptr<VirtualFileServer> &, const std::string&);
+                [[nodiscard]] std::string absolute_channel_path(const std::shared_ptr<VirtualFileServer> &, ChannelId, const std::string&);
 
-                std::shared_ptr<ExecuteResponse<ServerCommandError>> initialize_server(ServerId /* server */) override;
-                std::shared_ptr<ExecuteResponse<ServerCommandError>> delete_server(ServerId /* server */) override;
+                std::shared_ptr<ExecuteResponse<ServerCommandError>> initialize_server(const std::shared_ptr<VirtualFileServer> & /* server */) override;
+                std::shared_ptr<ExecuteResponse<ServerCommandError>> delete_server(const std::shared_ptr<VirtualFileServer> & /* server */) override;
+
+                std::shared_ptr<ExecuteResponse<FileInfoError, FileInfoResponse>>
+                query_channel_info(const std::shared_ptr<VirtualFileServer> & /* server */,  ChannelId /* channel */, const std::vector<std::string>& /* names */) override;
 
                 std::shared_ptr<directory_query_response_t>
-                query_channel_directory(ServerId id, ChannelId channelId, const std::string &string) override;
+                query_channel_directory(const std::shared_ptr<VirtualFileServer> & id, ChannelId channelId, const std::string &string) override;
 
                 std::shared_ptr<ExecuteResponse<DirectoryModifyError>>
-                create_channel_directory(ServerId id, ChannelId channelId, const std::string &string) override;
+                create_channel_directory(const std::shared_ptr<VirtualFileServer> & id, ChannelId channelId, const std::string &string) override;
+
+                std::shared_ptr<ExecuteResponse<FileDeleteError, FileDeleteResponse>>
+                delete_channel_files(const std::shared_ptr<VirtualFileServer> & id, ChannelId channelId, const std::vector<std::string> &string) override;
 
                 std::shared_ptr<ExecuteResponse<FileModifyError>>
-                delete_channel_file(ServerId id, ChannelId channelId, const std::string &string) override;
+                rename_channel_file(const std::shared_ptr<VirtualFileServer> & id, ChannelId channelId, const std::string &, ChannelId, const std::string &) override;
 
-                std::shared_ptr<ExecuteResponse<FileModifyError>>
-                rename_channel_file(ServerId id, ChannelId channelId, const std::string &, const std::string &) override;
+                std::shared_ptr<ExecuteResponse<FileInfoError, FileInfoResponse>>
+                query_icon_info(const std::shared_ptr<VirtualFileServer> & /* server */, const std::vector<std::string>& /* names */) override;
 
-                std::shared_ptr<directory_query_response_t> query_icon_directory(ServerId id) override;
+                std::shared_ptr<directory_query_response_t> query_icon_directory(const std::shared_ptr<VirtualFileServer> & id) override;
 
-                std::shared_ptr<ExecuteResponse<FileModifyError>>
-                delete_icon(ServerId id, const std::string &string) override;
+                std::shared_ptr<ExecuteResponse<FileDeleteError, FileDeleteResponse>>
+                delete_icons(const std::shared_ptr<VirtualFileServer> & id, const std::vector<std::string> &string) override;
 
-                std::shared_ptr<directory_query_response_t> query_avatar_directory(ServerId id) override;
+                std::shared_ptr<ExecuteResponse<FileInfoError, FileInfoResponse>>
+                query_avatar_info(const std::shared_ptr<VirtualFileServer> & /* server */, const std::vector<std::string>& /* names */) override;
 
-                std::shared_ptr<ExecuteResponse<FileModifyError>>
-                delete_avatar(ServerId id, const std::string &string) override;
+                std::shared_ptr<directory_query_response_t> query_avatar_directory(const std::shared_ptr<VirtualFileServer> & id) override;
+
+                std::shared_ptr<ExecuteResponse<FileDeleteError, FileDeleteResponse>>
+                delete_avatars(const std::shared_ptr<VirtualFileServer> & id, const std::vector<std::string> &string) override;
 
             private:
 #ifdef FS_INCLUDED
-                [[nodiscard]] fs::path server_path(ServerId);
-                [[nodiscard]] fs::path server_channel_path(ServerId, ChannelId);
+                [[nodiscard]] fs::path server_path(const std::shared_ptr<VirtualFileServer> &);
+                [[nodiscard]] fs::path server_channel_path(const std::shared_ptr<VirtualFileServer> &, ChannelId);
                 [[nodiscard]] static bool exceeds_base_path(const fs::path& /* base */, const fs::path& /* target */);
                 [[nodiscard]] bool is_any_file_locked(const fs::path& /* base */, const std::string& /* path */, std::string& /* file (relative to the base) */);
 
-                [[nodiscard]] std::shared_ptr<ExecuteResponse<FileModifyError>>
-                delete_file(const fs::path& /* base */, const std::string &string);
+                [[nodiscard]] std::shared_ptr<ExecuteResponse<FileDeleteError, FileDeleteResponse>>
+                delete_files(const fs::path& /* base */, const std::vector<std::string> &string);
 
                 [[nodiscard]] std::shared_ptr<directory_query_response_t>
                 query_directory(const fs::path& /* base */, const std::string &string, bool);
+
+                [[nodiscard]] std::shared_ptr<ExecuteResponse<FileInfoError, FileInfoResponse>>
+                query_file_info(const fs::path& /* base */, const std::vector<std::string> &string);
 #endif
 
                 template <typename error_t, typename result_t = EmptyExecuteResponse>
                 std::shared_ptr<ExecuteResponse<error_t, result_t>> create_execute_response() {
                     return std::make_shared<ExecuteResponse<error_t, result_t>>(this->result_notify_mutex, this->result_notify_cv);
                 }
-                std::string target_file_path(FileCategory type, ts::ServerId sid, ts::ChannelId cid, const std::string &path);
+                std::string target_file_path(FileCategory type, const std::shared_ptr<VirtualFileServer> &sid, ts::ChannelId cid, const std::string &path);
 
                 std::mutex result_notify_mutex{};
                 std::condition_variable result_notify_cv{};
@@ -112,65 +126,6 @@ namespace ts::server::file {
         };
         [[nodiscard]] extern Buffer* allocate_buffer(size_t);
         extern void free_buffer(Buffer*);
-
-        struct NetworkThrottle {
-            constexpr static auto kThrottleTimespanMs{250};
-            typedef uint8_t span_t;
-
-            ssize_t max_bytes{0};
-
-            span_t current_index{0};
-            size_t bytes_send{0};
-
-            inline bool increase_bytes(size_t bytes) {
-                auto current_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-                auto current_span = (span_t) (current_ms / kThrottleTimespanMs);
-                if(this->current_index != current_span) {
-                    this->current_index = current_span;
-                    this->bytes_send = bytes;
-                } else {
-                    this->bytes_send += bytes;
-                }
-                return this->max_bytes > 0 && this->bytes_send >= this->max_bytes;
-            }
-
-            inline void set_max_bandwidth(ssize_t bytes_per_second) {
-                if(bytes_per_second <= 0)
-                    this->max_bytes = -1;
-                else
-                    this->max_bytes = bytes_per_second * kThrottleTimespanMs / 1000;
-            }
-
-            [[nodiscard]] inline bool should_throttle(timeval& next_timestamp) {
-                if(this->max_bytes <= 0) return false;
-
-                auto current_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-                auto current_span = (span_t) (current_ms / kThrottleTimespanMs);
-                if(this->current_index != current_span) return false;
-                if(this->bytes_send < this->max_bytes) return false;
-
-                next_timestamp.tv_usec = (kThrottleTimespanMs - current_ms % kThrottleTimespanMs) * 1000;
-                next_timestamp.tv_sec =  next_timestamp.tv_usec / 1000000;
-                next_timestamp.tv_usec -= next_timestamp.tv_sec * 1000000;
-                return true;
-            }
-
-            [[nodiscard]] inline size_t bytes_left() const {
-                if(this->max_bytes <= 0) return (size_t) -1;
-
-                auto current_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-                auto current_span = (span_t) (current_ms / kThrottleTimespanMs);
-                if(this->current_index != current_span) return this->max_bytes;
-                if(this->bytes_send < this->max_bytes) return this->max_bytes - this->bytes_send;
-                return 0;
-            }
-
-            [[nodiscard]] inline std::chrono::milliseconds expected_writing_time(size_t bytes) const {
-                if(this->max_bytes <= 0) return std::chrono::milliseconds{0};
-
-                return std::chrono::seconds{bytes / (this->max_bytes * (1000 / kThrottleTimespanMs))};
-            }
-        };
 
         /* all variables are locked via the state_mutex */
         struct FileClient : std::enable_shared_from_this<FileClient> {
@@ -200,8 +155,6 @@ namespace ts::server::file {
 
             struct {
                 bool file_locked{false};
-                std::string absolute_path{};
-
                 int file_descriptor{0};
 
                 bool currently_processing{false};
@@ -238,7 +191,9 @@ namespace ts::server::file {
 
                 std::chrono::system_clock::time_point disconnect_timeout{};
 
-                NetworkThrottle throttle;
+                networking::NetworkThrottle client_throttle{};
+                /* the right side is the server throttle */
+                networking::DualNetworkThrottle throttle{&client_throttle, &networking::NetworkThrottle::kNoThrottle};
 
                 pipes::SSL pipe_ssl{};
                 bool pipe_ssl_init{false};
@@ -250,20 +205,13 @@ namespace ts::server::file {
             } networking{};
 
             struct {
-                size_t network_bytes_send{0};
-                size_t network_bytes_received{0};
+                networking::TransferStatistics network_send{};
+                networking::TransferStatistics network_received{};
 
-                size_t file_bytes_transferred{0};
+                networking::TransferStatistics file_transferred{};
 
-                /* used for delta statistics */
-                size_t last_network_bytes_send{0};
-                size_t last_network_bytes_received{0};
-
-                /* used for delta statistics */
-                size_t last_file_bytes_transferred{0};
-
-                size_t disk_bytes_read{0};
-                size_t disk_bytes_write{0};
+                networking::TransferStatistics disk_bytes_read{};
+                networking::TransferStatistics disk_bytes_write{};
             } statistics{};
 
             struct {
@@ -327,8 +275,8 @@ namespace ts::server::file {
             FILE_TOO_LARGE,
             DISK_IS_READ_ONLY,
 
-            FILE_SIZE_MISMATCH,
             FILE_SEEK_FAILED,
+            FILE_SIZE_MISMATCH,
 
             FILE_IS_NOT_ACCESSIBLE,
 
@@ -352,9 +300,8 @@ namespace ts::server::file {
                 /* FILE_TOO_LARGE */                "file is too large",
                 /* DISK_IS_READ_ONLY */             "disk is in read only mode",
 
-                /* FILE_SIZE_MISMATCH */            "file size mismatch",
                 /* FILE_SEEK_FAILED */              "failed to seek to target file offset",
-
+                /* FILE_SIZE_MISMATCH */            "file size miss match",
                 /* FILE_IS_NOT_ACCESSIBLE */        "file is not accessible"
         };
 
@@ -413,16 +360,18 @@ namespace ts::server::file {
                 }
 
                 std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>>
-                initialize_channel_transfer(Transfer::Direction direction, ServerId id, ChannelId channelId,
+                initialize_channel_transfer(Transfer::Direction direction, const std::shared_ptr<VirtualFileServer>& server, ChannelId channelId,
                                             const TransferInfo &info) override;
 
                 std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>>
-                initialize_icon_transfer(Transfer::Direction direction, ServerId id, const TransferInfo &info) override;
+                initialize_icon_transfer(Transfer::Direction direction, const std::shared_ptr<VirtualFileServer>& server, const TransferInfo &info) override;
 
                 std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>>
-                initialize_avatar_transfer(Transfer::Direction direction, ServerId id, const TransferInfo &info) override;
+                initialize_avatar_transfer(Transfer::Direction direction, const std::shared_ptr<VirtualFileServer>& server, const TransferInfo &info) override;
 
-                std::shared_ptr<ExecuteResponse<TransferActionError>> stop_transfer(transfer_id id, bool) override;
+                std::shared_ptr<ExecuteResponse<TransferListError, std::vector<ActiveFileTransfer>>> list_transfer() override;
+
+                std::shared_ptr<ExecuteResponse<TransferActionError>> stop_transfer(const std::shared_ptr<VirtualFileServer>& /* server */, transfer_id id, bool) override;
             private:
                 enum struct DiskIOLoopState {
                     STOPPED,
@@ -433,13 +382,14 @@ namespace ts::server::file {
                 };
                 filesystem::LocalFileSystem& file_system_;
 
-                std::atomic<transfer_id> current_transfer_id{0};
+                size_t max_concurrent_transfers{1024};
                 std::mt19937 transfer_random_token_generator{std::random_device{}()};
 
                 std::mutex result_notify_mutex{};
                 std::condition_variable result_notify_cv{};
 
                 std::mutex transfers_mutex{};
+                std::mutex transfer_create_mutex{};
                 std::deque<std::shared_ptr<FileClient>> transfers_{};
                 std::deque<std::shared_ptr<Transfer>> pending_transfers{};
 
@@ -483,7 +433,7 @@ namespace ts::server::file {
                 }
 
                 std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>>
-                initialize_transfer(Transfer::Direction, ServerId, ChannelId, Transfer::TargetType, const TransferInfo &info);
+                initialize_transfer(Transfer::Direction, const std::shared_ptr<VirtualFileServer> &, ChannelId, Transfer::TargetType, const TransferInfo &info);
 
                 [[nodiscard]] NetworkingStartResult start_networking();
                 [[nodiscard]] DiskIOStartResult start_disk_io();
@@ -529,6 +479,17 @@ namespace ts::server::file {
         };
     }
 
+    class LocalVirtualFileServer : public VirtualFileServer {
+        public:
+            explicit LocalVirtualFileServer(ServerId server_id, std::string unique_id) : VirtualFileServer{server_id, std::move(unique_id)} {}
+
+            void max_networking_upload_bandwidth(int64_t value) override;
+            void max_networking_download_bandwidth(int64_t value) override;
+
+            networking::NetworkThrottle upload_throttle{};
+            networking::NetworkThrottle download_throttle{};
+    };
+
     class LocalFileProvider : public AbstractFileServer {
         public:
             LocalFileProvider();
@@ -537,9 +498,14 @@ namespace ts::server::file {
             [[nodiscard]] bool initialize(std::string& /* error */, const std::shared_ptr<pipes::SSL::Options>& /* ssl options */);
             void finalize();
 
+            [[nodiscard]] std::string file_base_path() const override;
+
             filesystem::AbstractProvider &file_system() override;
             transfer::AbstractProvider &file_transfer() override;
 
+
+            std::shared_ptr<VirtualFileServer> register_server(ServerId /* server id */) override;
+            void unregister_server(ServerId /* server id */) override;
         private:
             filesystem::LocalFileSystem file_system_;
             transfer::LocalFileTransfer file_transfer_;

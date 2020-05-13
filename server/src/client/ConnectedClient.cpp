@@ -11,7 +11,6 @@
 #include "src/VirtualServer.h"
 #include "voice/VoiceClient.h"
 #include "../server/VoiceServer.h"
-#include "src/server/file/LocalFileServer.h"
 #include "../InstanceHandler.h"
 #include "ConnectedClient.h"
 
@@ -143,7 +142,8 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
             iconId = value.value;
     }
     logTrace(this->getServerId(), "[CLIENT] Updating client icon from " + to_string(this->properties()[property::CLIENT_ICON_ID].as<IconId>()) + " to " + to_string(iconId));
-    if(this->properties()[property::CLIENT_ICON_ID].as<IconId>() != iconId){
+    if(this->properties()[property::CLIENT_ICON_ID].as<IconId>() != iconId) {
+#if 0
         if(server_ref && iconId != 0) {
             auto dir = serverInstance->getFileServer()->iconDirectory(server_ref);
             if(!serverInstance->getFileServer()->iconExists(server_ref, iconId)) {
@@ -151,6 +151,7 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
                 iconId = 0;
             }
         }
+#endif
         if(this->properties()[property::CLIENT_ICON_ID].as<IconId>() != iconId) {
             this->properties()[property::CLIENT_ICON_ID] = (IconId) iconId;
             notifyList.emplace_back(property::CLIENT_ICON_ID);

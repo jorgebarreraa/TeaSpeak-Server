@@ -5,13 +5,11 @@
 #include "../../build.h"
 #include "../ConnectedClient.h"
 #include "../InternalClient.h"
-#include "src/server/file/LocalFileServer.h"
 #include "../../server/VoiceServer.h"
 #include "../voice/VoiceClient.h"
 #include "PermissionManager.h"
 #include "../../InstanceHandler.h"
 #include "../../server/QueryServer.h"
-#include "../file/FileClient.h"
 #include "../music/MusicClient.h"
 #include "../query/QueryClient.h"
 #include "../../weblist/WebListManager.h"
@@ -182,6 +180,7 @@ command_result ConnectedClient::handleCommandChannelGroupCopy(Command &cmd) {
                     return permission::b_serverinstance_modify_querygroup;
                 break;
 
+            case GroupType::GROUP_TYPE_NORMAL:
             default:
                 break;
         }

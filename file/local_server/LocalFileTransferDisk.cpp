@@ -107,17 +107,18 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
     assert(!file_data.file_descriptor);
     assert(!file_data.next_client);
 
+    auto absolute_path = transfer->transfer->absolute_file_path;
     {
         unsigned int open_flags{0};
         if(transfer->transfer->direction == Transfer::DIRECTION_DOWNLOAD) {
             open_flags = O_RDONLY;
 
             std::error_code fs_error{};
-            if(file_data.absolute_path.empty() || !fs::exists(file_data.absolute_path, fs_error)) {
+            if(absolute_path.empty() || !fs::exists(absolute_path, fs_error)) {
                 result = FileInitializeResult::FILE_DOES_NOT_EXISTS;
                 goto error_exit;
             } else if(fs_error) {
-                logWarning(LOG_FT, "{} Failed to check for file existence of {}: {}/{}", transfer->log_prefix(), file_data.absolute_path, fs_error.value(), fs_error.message());
+                logWarning(LOG_FT, "{} Failed to check for file existence of {}: {}/{}", transfer->log_prefix(), absolute_path, fs_error.value(), fs_error.message());
                 result = FileInitializeResult::FILE_SYSTEM_ERROR;
                 goto error_exit;
             }
@@ -129,7 +130,7 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
             return FileInitializeResult::INVALID_TRANSFER_DIRECTION;
         }
 
-        file_data.file_descriptor = open(file_data.absolute_path.c_str(), (int) open_flags, 0644);
+        file_data.file_descriptor = open(absolute_path.c_str(), (int) open_flags, 0644);
         if(file_data.file_descriptor <= 0) {
             const auto errno_ = errno;
             switch (errno_) {
@@ -137,7 +138,7 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
                     result = FileInitializeResult::FILE_IS_NOT_ACCESSIBLE;
                     break;
                 case EDQUOT:
-                    logWarning(LOG_FT, "{} Disk inode limit has been reached. Failed to start file transfer for file {}", transfer->log_prefix(), file_data.absolute_path);
+                    logWarning(LOG_FT, "{} Disk inode limit has been reached. Failed to start file transfer for file {}", transfer->log_prefix(), absolute_path);
                     result = FileInitializeResult::FILE_SYSTEM_ERROR;
                     break;
                 case EISDIR:
@@ -156,7 +157,7 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
                     result = FileInitializeResult::DISK_IS_READ_ONLY;
                     break;
                 default:
-                    logWarning(LOG_FT, "{} Failed to start file transfer for file {}: {}/{}", transfer->log_prefix(), file_data.absolute_path, errno_, strerror(errno_));
+                    logWarning(LOG_FT, "{} Failed to start file transfer for file {}: {}/{}", transfer->log_prefix(), absolute_path, errno_, strerror(errno_));
                     result = FileInitializeResult::FILE_SYSTEM_ERROR;
                     break;
             }
@@ -164,7 +165,7 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
         }
     }
 
-    this->file_system_.lock_file(transfer->file.absolute_path);
+    this->file_system_.lock_file(absolute_path);
     transfer->file.file_locked = true;
 
     if(transfer->transfer->direction == Transfer::DIRECTION_UPLOAD) {
@@ -172,7 +173,7 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
             const auto errno_ = errno;
             switch (errno_) {
                 case EACCES:
-                    logWarning(LOG_FT, "{} File {} got inaccessible on truncating, but not on opening.", transfer->log_prefix(), file_data.absolute_path);
+                    logWarning(LOG_FT, "{} File {} got inaccessible on truncating, but not on opening.", transfer->log_prefix(), absolute_path);
                     result = FileInitializeResult::FILE_IS_NOT_ACCESSIBLE;
                     goto error_exit;
 
@@ -181,16 +182,16 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
                     goto error_exit;
 
                 case EIO:
-                    logWarning(LOG_FT, "{} A disk IO error occurred while resizing file {}.", transfer->log_prefix(), file_data.absolute_path);
+                    logWarning(LOG_FT, "{} A disk IO error occurred while resizing file {}.", transfer->log_prefix(), absolute_path);
                     result = FileInitializeResult::FILE_IS_NOT_ACCESSIBLE;
                     goto error_exit;
 
                 case EROFS:
-                    logWarning(LOG_FT, "{} Failed to resize file {} because disk is in read only mode.", transfer->log_prefix(), file_data.absolute_path);
+                    logWarning(LOG_FT, "{} Failed to resize file {} because disk is in read only mode.", transfer->log_prefix(), absolute_path);
                     result = FileInitializeResult::FILE_IS_NOT_ACCESSIBLE;
                     goto error_exit;
                 default:
-                    debugMessage(LOG_FT, "{} Failed to truncate file {}: {}/{}. Trying to upload file anyways.", transfer->log_prefix(), file_data.absolute_path, errno_, strerror(errno_));
+                    debugMessage(LOG_FT, "{} Failed to truncate file {}: {}/{}. Trying to upload file anyways.", transfer->log_prefix(), absolute_path, errno_, strerror(errno_));
             }
         }
     } else if(transfer->transfer->direction == Transfer::DIRECTION_DOWNLOAD) {
@@ -218,7 +219,7 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
     return FileInitializeResult::SUCCESS;
     error_exit:
     if(std::exchange(transfer->file.file_locked, false))
-        this->file_system_.unlock_file(transfer->file.absolute_path);
+        this->file_system_.unlock_file(absolute_path);
 
     if(file_data.file_descriptor > 0)
         ::close(file_data.file_descriptor);
@@ -230,6 +231,7 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
 void LocalFileTransfer::finalize_file_io(const std::shared_ptr<FileClient> &transfer,
                                          std::unique_lock<std::shared_mutex> &state_lock) {
     assert(state_lock.owns_lock());
+    auto absolute_path = transfer->transfer->absolute_file_path;
 
     auto& file_data = transfer->file;
 
@@ -268,7 +270,7 @@ void LocalFileTransfer::finalize_file_io(const std::shared_ptr<FileClient> &tran
     state_lock.lock();
 
     if(std::exchange(file_data.file_locked, false))
-        this->file_system_.unlock_file(file_data.absolute_path);
+        this->file_system_.unlock_file(absolute_path);
 
     if(file_data.file_descriptor > 0)
         ::close(file_data.file_descriptor);
@@ -329,7 +331,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
             if(written <= 0) {
                 if(written == 0) {
                     /* EOF, how the hell is this event possible?! */
-                    auto offset_written = client->statistics.disk_bytes_write + client->transfer->file_offset;
+                    auto offset_written = client->statistics.disk_bytes_write.total_bytes + client->transfer->file_offset;
                     auto aoffset = lseek(client->file.file_descriptor, 0, SEEK_CUR);
                     logError(LOG_FT, "{} Received unexpected file write EOF. EOF received at {} but expected {}. Actual file offset: {}. Closing transfer.",
                             client->log_prefix(), offset_written, client->transfer->expected_file_size, aoffset);
@@ -349,7 +351,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
                         break;
                     }
 
-                    auto offset_written = client->statistics.disk_bytes_write + client->transfer->file_offset;
+                    auto offset_written = client->statistics.disk_bytes_write.total_bytes + client->transfer->file_offset;
                     auto aoffset = lseek(client->file.file_descriptor, 0, SEEK_CUR);
                     logError(LOG_FT, "{} Received write to disk IO error. Write pointer is at {} of {}. Actual file offset: {}. Closing transfer.",
                             client->log_prefix(), offset_written, client->transfer->expected_file_size, aoffset);
@@ -389,7 +391,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
                     (void) buffer_left_size; /* trick my IDE here a bit */
                 }
 
-                client->statistics.disk_bytes_write += written;
+                client->statistics.disk_bytes_write.increase_bytes(written);
             }
         }
 
@@ -418,7 +420,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
             if(read <= 0) {
                 if(read == 0) {
                     /* EOF */
-                    auto offset_send = client->statistics.disk_bytes_read + client->transfer->file_offset;
+                    auto offset_send = client->statistics.disk_bytes_read.total_bytes + client->transfer->file_offset;
                     if(client->transfer->expected_file_size == offset_send) {
                         debugMessage(LOG_FT, "{} Finished file reading. Flushing and disconnecting transfer. Reading took {} seconds.",
                                 client->log_prefix(), duration_to_string(std::chrono::system_clock::now() - client->timings.key_received));
@@ -442,7 +444,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
                         return;
                     }
 
-                    logWarning(LOG_FT, "{} Failed to read from file {} ({}/{}). Aborting transfer.", client->log_prefix(), client->file.absolute_path, errno, strerror(errno));
+                    logWarning(LOG_FT, "{} Failed to read from file {} ({}/{}). Aborting transfer.", client->log_prefix(), client->transfer->absolute_file_path, errno, strerror(errno));
 
                     this->report_transfer_statistics(client);
                     if(auto callback{client->handle->callback_transfer_aborted}; callback)
@@ -456,12 +458,12 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
                 return;
             } else {
                 auto buffer_full = client->send_file_bytes(buffer, read);
-                client->statistics.disk_bytes_read += read;
-                client->statistics.file_bytes_transferred += read;
+                client->statistics.disk_bytes_read.increase_bytes(read);
+                client->statistics.file_transferred.increase_bytes(read);
 
                 std::shared_lock slock{client->state_mutex};
                 if(buffer_full) {
-                    logMessage(LOG_FT, "{} Stopping buffering from disk. Buffer full ({}bytes)", client->log_prefix(), client->buffer.bytes);
+                    //logTrace(LOG_FT, "{} Stopping buffering from disk. Buffer full ({}bytes)", client->log_prefix(), client->buffer.bytes);
                     break;
                 }
 

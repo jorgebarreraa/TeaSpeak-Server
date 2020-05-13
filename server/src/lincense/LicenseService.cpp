@@ -267,6 +267,8 @@ void LicenseService::handle_client_connected() {
     this->send_license_validate_request();
 }
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wswitch-enum"
 void LicenseService::handle_message(::license::protocol::PacketType type, const void *buffer, size_t size) {
     switch (type) {
         case ::license::protocol::PACKET_SERVER_VALIDATION_RESPONSE:
@@ -286,6 +288,7 @@ void LicenseService::handle_message(::license::protocol::PacketType type, const 
             return;
     }
 }
+#pragma GCC diagnostic pop
 
 void LicenseService::handle_client_disconnected(const std::string& message) {
     std::lock_guard rlock{this->request_lock};

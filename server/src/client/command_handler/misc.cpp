@@ -13,13 +13,11 @@
 #include "../../build.h"
 #include "../ConnectedClient.h"
 #include "../InternalClient.h"
-#include "src/server/file/LocalFileServer.h"
 #include "../../server/VoiceServer.h"
 #include "../voice/VoiceClient.h"
 #include "PermissionManager.h"
 #include "../../InstanceHandler.h"
 #include "../../server/QueryServer.h"
-#include "../file/FileClient.h"
 #include "../music/MusicClient.h"
 #include "../query/QueryClient.h"
 #include "../../weblist/WebListManager.h"
@@ -136,6 +134,9 @@ command_result ConnectedClient::handleCommand(Command &cmd) {
     else if (command == "ftinitupload") return this->handleCommandFTInitUpload(cmd);
     else if (command == "ftinitdownload") return this->handleCommandFTInitDownload(cmd);
     else if (command == "ftgetfileinfo") return this->handleCommandFTGetFileInfo(cmd);
+    else if (command == "ftrenamefile") return this->handleCommandFTRenameFile(cmd);
+    else if (command == "ftlist") return this->handleCommandFTList(cmd);
+    else if (command == "ftstop") return this->handleCommandFTStop(cmd);
         //Banlist
     else if (command == "banlist") return this->handleCommandBanList(cmd);
     else if (command == "banadd") return this->handleCommandBanAdd(cmd);

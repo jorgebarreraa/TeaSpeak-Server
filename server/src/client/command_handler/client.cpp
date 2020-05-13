@@ -6,12 +6,10 @@
 #include "../../build.h"
 #include "../ConnectedClient.h"
 #include "../InternalClient.h"
-#include "src/server/file/LocalFileServer.h"
 #include "../voice/VoiceClient.h"
 #include "PermissionManager.h"
 #include "../../InstanceHandler.h"
 #include "../../server/QueryServer.h"
-#include "../file/FileClient.h"
 #include "../music/MusicClient.h"
 #include "../query/QueryClient.h"
 #include "../../weblist/WebListManager.h"
@@ -348,31 +346,6 @@ command_result ConnectedClient::handleCommandClientChatClosed(Command &cmd) {
     client->notifyClientChatClosed(_this.lock());
     return command_result{error::ok};
 }
-
-//ftgetfilelist cid=1 cpw path=\/ return_code=1:x
-//Answer:
-//1 .. n
-//  notifyfilelist cid=1 path=\/ return_code=1:x name=testFile size=35256 datetime=1509459767 type=1|name=testDir size=0 datetime=1509459741 type=0|name=testDir_2 size=0 datetime=1509459763 type=0
-//notifyfilelistfinished cid=1 path=\/
-inline void cmd_filelist_append_files(ServerId sid, Command &command, vector<std::shared_ptr<file::FileEntry>> files) {
-    int index = 0;
-
-    logTrace(sid, "Sending file list for path {}", command["path"].string());
-    for (const auto& fileEntry : files) {
-        logTrace(sid, " - {} ({})", fileEntry->name, fileEntry->type == file::FileType::FILE ? "file" : "directory");
-
-        command[index]["name"] = fileEntry->name;
-        command[index]["datetime"] = std::chrono::duration_cast<std::chrono::seconds>(fileEntry->lastChanged.time_since_epoch()).count();
-        command[index]["type"] = fileEntry->type;
-        if (fileEntry->type == file::FileType::FILE)
-            command[index]["size"] = static_pointer_cast<file::File>(fileEntry)->fileSize;
-        else
-            command[index]["size"] = 0;
-        index++;
-    }
-}
-
-#define CMD_REQ_FSERVER if(!serverInstance->getFileServer()) return command_result{error::vs_critical, "file server not started yet!"}
 
 //start=0 duration=10
 //pattern=%asd%

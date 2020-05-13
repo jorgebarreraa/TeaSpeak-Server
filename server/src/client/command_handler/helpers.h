@@ -79,7 +79,8 @@ if (permission::resolvePermissionData(permType)->type == permission::PermissionT
 }
 
 
-
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wswitch-enum"
 inline bool permission_require_granted_value(ts::permission::PermissionType type) {
     using namespace ts;
     /*
@@ -192,6 +193,7 @@ inline bool permission_is_client_property(ts::permission::PermissionType type) {
             return false;
     }
 }
+#pragma GCC diagnostic pop
 
 
 inline ssize_t count_characters(const std::string& in) {

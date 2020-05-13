@@ -46,7 +46,7 @@ void LocalFileTransfer::disconnect_client(const std::shared_ptr<FileClient> &cli
     client->state = flush ? FileClient::STATE_DISCONNECTING : FileClient::STATE_DISCONNECTED;
     client->timings.disconnecting = std::chrono::system_clock::now();
     if(flush) {
-        const auto network_flush_time = client->networking.throttle.expected_writing_time(client->buffer.bytes) + std::chrono::seconds{10};
+        const auto network_flush_time = client->networking.client_throttle.expected_writing_time(client->buffer.bytes) + std::chrono::seconds{10};
 
         if(!client->transfer) {
             del_ev_noblock(client->networking.event_read);
@@ -104,6 +104,9 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                     case FileClient::STATE_DISCONNECTING:
                         if(transfer->transfer && transfer->transfer->direction == Transfer::DIRECTION_DOWNLOAD)
                             break; /* we're still transferring (sending data) */
+                        continue;
+                    case FileClient::STATE_AWAITING_KEY:
+                    case FileClient::STATE_DISCONNECTED:
                     default:
                         continue;
                 }
@@ -182,6 +185,7 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                     case FileClient::STATE_DISCONNECTING:
                         logMessage(LOG_FT, "{} Failed to flush connection. Dropping client", client->log_prefix());
                         break;
+                    case FileClient::STATE_DISCONNECTED:
                     default:
                         break;
                 }
@@ -205,17 +209,17 @@ void LocalFileTransfer::report_transfer_statistics(const std::shared_ptr<FileCli
 
     TransferStatistics stats{};
 
-    stats.network_bytes_send = client->statistics.network_bytes_send;
-    stats.network_bytes_received = client->statistics.network_bytes_received;
-    stats.file_bytes_transferred = client->statistics.file_bytes_transferred;
+    stats.network_bytes_send = client->statistics.network_send.total_bytes;
+    stats.network_bytes_received = client->statistics.network_received.total_bytes;
+    stats.file_bytes_transferred = client->statistics.file_transferred.total_bytes;
 
-    stats.delta_network_bytes_received = stats.network_bytes_received - std::exchange(client->statistics.last_network_bytes_received, stats.network_bytes_received);
-    stats.delta_network_bytes_send = stats.network_bytes_send - std::exchange(client->statistics.last_network_bytes_send, stats.network_bytes_send);
+    stats.delta_network_bytes_received = client->statistics.network_received.take_delta();
+    stats.delta_network_bytes_send = client->statistics.network_received.take_delta();
 
-    stats.delta_file_bytes_transferred = stats.file_bytes_transferred - std::exchange(client->statistics.last_file_bytes_transferred, stats.file_bytes_transferred);
+    stats.delta_file_bytes_transferred = client->statistics.file_transferred.take_delta();
 
     stats.file_start_offset = client->transfer->file_offset;
-    stats.file_current_offset = client->statistics.file_bytes_transferred + client->transfer->file_offset;
+    stats.file_current_offset = client->statistics.file_transferred.total_bytes + client->transfer->file_offset;
     stats.file_total_size = client->transfer->expected_file_size;
 
     callback(client->transfer, stats);
