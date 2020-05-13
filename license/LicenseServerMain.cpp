@@ -45,6 +45,7 @@ using namespace license;
  * - xDeyego?
  * - latters
  * - Pamonha
+ * - vova3639 (5 licenses)
  */
 
 bool handle_command(string& line);
