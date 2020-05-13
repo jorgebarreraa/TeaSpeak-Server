@@ -782,8 +782,8 @@ command_result QueryClient::handleCommandHostInfo(Command &) {
     res["connection_bandwidth_received_last_minute_total"] = std::accumulate(report_minute.connection_bytes_received.begin(), report_minute.connection_bytes_received.end(), 0U);
 
 
-    res["connection_filetransfer_bandwidth_sent"] = report_minute.file_bytes_sent;
-    res["connection_filetransfer_bandwidth_received"] = report_minute.file_bytes_received;
+    res["connection_filetransfer_bandwidth_sent"] = report_second.file_bytes_sent;
+    res["connection_filetransfer_bandwidth_received"] = report_second.file_bytes_received;
     res["connection_filetransfer_bytes_sent_total"] = total_stats.file_bytes_sent;
     res["connection_filetransfer_bytes_received_total"] = total_stats.file_bytes_received;
 

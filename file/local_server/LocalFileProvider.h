@@ -458,7 +458,6 @@ namespace ts::server::file {
                 void enqueue_disk_io(const std::shared_ptr<FileClient>& /* client */);
                 void execute_disk_io(const std::shared_ptr<FileClient>& /* client */);
 
-                void report_transfer_statistics(const std::shared_ptr<FileClient>& /* client */);
                 [[nodiscard]] TransferUploadRawResult handle_transfer_upload_raw(const std::shared_ptr<FileClient>& /* client */, const char * /* buffer */, size_t /* length */);
                 [[nodiscard]] TransferUploadHTTPResult handle_transfer_upload_http(const std::shared_ptr<FileClient>& /* client */, const char * /* buffer */, size_t /* length */);
 
@@ -472,6 +471,11 @@ namespace ts::server::file {
                 static void dispatch_loop_client_worker(void*);
                 static void dispatch_loop_network(void*);
                 static void dispatch_loop_disk_io(void*);
+
+                void report_transfer_statistics(const std::shared_ptr<FileClient>& /* client */);
+                [[nodiscard]] TransferStatistics generate_transfer_statistics_report(const std::shared_ptr<FileClient>& /* client */);
+                void invoke_aborted_callback(const std::shared_ptr<FileClient>& /* client */, const TransferError& /* error */);
+                void invoke_aborted_callback(const std::shared_ptr<Transfer>& /* pending transfer */, const TransferError& /* error */);
 
                 size_t handle_transfer_read(const std::shared_ptr<FileClient>& /* client */, const char* /* buffer */, size_t /* bytes */);
                 size_t handle_transfer_read_raw(const std::shared_ptr<FileClient>& /* client */, const char* /* buffer */, size_t /* bytes */);

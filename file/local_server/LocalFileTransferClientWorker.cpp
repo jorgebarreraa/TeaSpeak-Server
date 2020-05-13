@@ -88,7 +88,7 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
     while(provider->disconnect.active) {
         {
             std::unique_lock dlock{provider->disconnect.mutex};
-            provider->disconnect.notify_cv.wait_for(dlock, std::chrono::seconds{1});
+            provider->disconnect.notify_cv.wait_for(dlock, std::chrono::milliseconds {500}); /* report all 500ms the statistics */
         }
         /* run the disconnect worker at least once before exiting */
 
@@ -123,17 +123,15 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
 
                 auto now = std::chrono::system_clock::now();
                 std::copy_if(provider->pending_transfers.begin(), provider->pending_transfers.end(), std::back_inserter(timeouted_transfers), [&](const std::shared_ptr<Transfer>& t) {
-                    return t->initialized_timestamp + std::chrono::seconds{100} < now; //FIXME: Decrease to 10 again!
+                    return t->initialized_timestamp + std::chrono::seconds{10} < now;
                 });
                 provider->pending_transfers.erase(std::remove_if(provider->pending_transfers.begin(), provider->pending_transfers.end(), [&](const auto& t) {
                     return std::find(timeouted_transfers.begin(), timeouted_transfers.end(), t) != timeouted_transfers.end();
                 }), provider->pending_transfers.end());
             }
 
-            for(const auto& pt : timeouted_transfers) {
-                if(auto callback{provider->callback_transfer_aborted}; callback)
-                    callback(pt, { TransferError::TRANSFER_TIMEOUT, "" });
-            }
+            for(const auto& pt : timeouted_transfers)
+                provider->invoke_aborted_callback(pt, { TransferError::TRANSFER_TIMEOUT, "" });
 
             if(!timeouted_transfers.empty())
                 logMessage(LOG_FT, "Removed {} pending transfers because no request has been made for them.", timeouted_transfers.size());
@@ -155,7 +153,6 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                     } else if(t->state == FileClient::STATE_TRANSFERRING) {
                         assert(t->transfer);
                         if(t->transfer->direction == Transfer::DIRECTION_UPLOAD) {
-                            return false; //FIXME: Due to debugging reasons
                             return t->timings.last_read + std::chrono::seconds{5} < now;
                         } else if(t->transfer->direction == Transfer::DIRECTION_DOWNLOAD) {
                             return t->timings.last_write + std::chrono::seconds{5} < now;
@@ -179,8 +176,7 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                         break;
                     case FileClient::STATE_TRANSFERRING:
                         logMessage(LOG_FT, "{} Networking timeout. Dropping client", client->log_prefix());
-                        if(auto callback{provider->callback_transfer_aborted}; callback)
-                            callback(client->transfer, { TransferError::TRANSFER_TIMEOUT, "" });
+                        provider->invoke_aborted_callback(client, { TransferError::TRANSFER_TIMEOUT, "" });
                         break;
                     case FileClient::STATE_DISCONNECTING:
                         logMessage(LOG_FT, "{} Failed to flush connection. Dropping client", client->log_prefix());
@@ -207,6 +203,10 @@ void LocalFileTransfer::report_transfer_statistics(const std::shared_ptr<FileCli
     auto callback{this->callback_transfer_statistics};
     if(!callback) return;
 
+    callback(client->transfer, this->generate_transfer_statistics_report(client));
+}
+
+TransferStatistics LocalFileTransfer::generate_transfer_statistics_report(const std::shared_ptr<FileClient> &client) {
     TransferStatistics stats{};
 
     stats.network_bytes_send = client->statistics.network_send.total_bytes;
@@ -221,6 +221,36 @@ void LocalFileTransfer::report_transfer_statistics(const std::shared_ptr<FileCli
     stats.file_start_offset = client->transfer->file_offset;
     stats.file_current_offset = client->statistics.file_transferred.total_bytes + client->transfer->file_offset;
     stats.file_total_size = client->transfer->expected_file_size;
+    return stats;
+}
 
-    callback(client->transfer, stats);
+void LocalFileTransfer::invoke_aborted_callback(const std::shared_ptr<FileClient> &client,
+                                                const ts::server::file::transfer::TransferError &error) {
+    auto callback{this->callback_transfer_aborted};
+    if(!callback) return;
+
+    callback(client->transfer, this->generate_transfer_statistics_report(client), error);
+}
+
+void LocalFileTransfer::invoke_aborted_callback(const std::shared_ptr<Transfer> &transfer,
+                                                const ts::server::file::transfer::TransferError &error) {
+    auto callback{this->callback_transfer_aborted};
+    if(!callback) return;
+
+    TransferStatistics stats{};
+
+    stats.network_bytes_send = 0;
+    stats.network_bytes_received = 0;
+    stats.file_bytes_transferred = 0;
+
+    stats.delta_network_bytes_received = 0;
+    stats.delta_network_bytes_send = 0;
+
+    stats.delta_file_bytes_transferred = 0;
+
+    stats.file_start_offset = transfer->file_offset;
+    stats.file_current_offset = transfer->file_offset;
+    stats.file_total_size = transfer->expected_file_size;
+
+    callback(transfer, stats, error);
 }

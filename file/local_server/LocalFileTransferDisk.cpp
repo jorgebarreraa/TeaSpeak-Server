@@ -336,10 +336,8 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
                     logError(LOG_FT, "{} Received unexpected file write EOF. EOF received at {} but expected {}. Actual file offset: {}. Closing transfer.",
                             client->log_prefix(), offset_written, client->transfer->expected_file_size, aoffset);
 
-                    this->report_transfer_statistics(client);
-                    if(auto callback{client->handle->callback_transfer_aborted}; callback)
-                        callback(client->transfer, { TransferError::UNEXPECTED_DISK_EOF, strerror(errno) });
 
+                    this->invoke_aborted_callback(client, { TransferError::UNEXPECTED_DISK_EOF, strerror(errno) });
                     {
                         std::unique_lock slock{client->state_mutex};
                         client->handle->disconnect_client(client, slock, true);
@@ -356,10 +354,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
                     logError(LOG_FT, "{} Received write to disk IO error. Write pointer is at {} of {}. Actual file offset: {}. Closing transfer.",
                             client->log_prefix(), offset_written, client->transfer->expected_file_size, aoffset);
 
-                    this->report_transfer_statistics(client);
-                    if(auto callback{client->handle->callback_transfer_aborted}; callback)
-                        callback(client->transfer, { TransferError::DISK_IO_ERROR, strerror(errno) });
-
+                    this->invoke_aborted_callback(client, { TransferError::DISK_IO_ERROR, strerror(errno) });
                     {
                         std::unique_lock slock{client->state_mutex};
                         client->handle->disconnect_client(client, slock, true);
@@ -429,9 +424,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
                         logError(LOG_FT, "{} Received unexpected read EOF. EOF received at {} but expected {}. Actual file offset: {}. Disconnecting client.",
                                 client->log_prefix(), offset_send, client->transfer->expected_file_size, aoffset);
 
-                        this->report_transfer_statistics(client);
-                        if(auto callback{client->handle->callback_transfer_aborted}; callback)
-                            callback(client->transfer, { TransferError::UNEXPECTED_DISK_EOF, strerror(errno) });
+                        this->invoke_aborted_callback(client, { TransferError::UNEXPECTED_DISK_EOF, "" });
                     }
 
                     {
@@ -446,10 +439,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
 
                     logWarning(LOG_FT, "{} Failed to read from file {} ({}/{}). Aborting transfer.", client->log_prefix(), client->transfer->absolute_file_path, errno, strerror(errno));
 
-                    this->report_transfer_statistics(client);
-                    if(auto callback{client->handle->callback_transfer_aborted}; callback)
-                        callback(client->transfer, { TransferError::DISK_IO_ERROR, strerror(errno) });
-
+                    this->invoke_aborted_callback(client, { TransferError::DISK_IO_ERROR, strerror(errno) });
                     {
                         std::unique_lock slock{client->state_mutex};
                         client->handle->disconnect_client(client, slock, true);
