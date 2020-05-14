@@ -248,6 +248,15 @@ std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>> L
             response->emplace_fail(TransferInitError::IO_ERROR, "file_size");
             return response;
         }
+
+        if(info.download_client_quota_limit > 0 && info.download_client_quota_limit <= transfer->expected_file_size) {
+            response->emplace_fail(TransferInitError::CLIENT_QUOTA_EXCEEDED, "");
+            return response;
+        }
+        if(info.download_server_quota_limit > 0 && info.download_server_quota_limit <= transfer->expected_file_size) {
+            response->emplace_fail(TransferInitError::SERVER_QUOTA_EXCEEDED, "");
+            return response;
+        }
     }
 
     {
@@ -297,11 +306,13 @@ std::shared_ptr<ExecuteResponse<TransferActionError>> LocalFileTransfer::stop_tr
     }
 
     if(connected_transfer) {
+        this->invoke_aborted_callback(connected_transfer, { TransferError::USER_REQUEST, "" });
         logMessage(LOG_FT, "{} Stopping transfer due to an user request.", connected_transfer->log_prefix());
 
         std::unique_lock slock{connected_transfer->state_mutex};
         this->disconnect_client(connected_transfer, slock, flush);
     } else {
+        this->invoke_aborted_callback(transfer, { TransferError::USER_REQUEST, "" });
         logMessage(LOG_FT, "Removing pending file transfer for id {}", id);
     }
 

@@ -273,7 +273,9 @@ namespace ts::server::file {
                 NETWORK_IO_ERROR,
 
                 UNEXPECTED_CLIENT_DISCONNECT,
-                UNEXPECTED_DISK_EOF
+                UNEXPECTED_DISK_EOF,
+
+                USER_REQUEST
             } error_type{UNKNOWN};
             std::string error_message{};
         };

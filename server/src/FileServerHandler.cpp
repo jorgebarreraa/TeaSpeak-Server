@@ -123,6 +123,10 @@ void FileServerHandler::callback_transfer_aborted(const std::shared_ptr<transfer
             case ErrorType::UNEXPECTED_DISK_EOF:
                 notify.put_unchecked(0, "status", (int) error::file_transfer_interrupted);
                 notify.put_unchecked(0, "msg", findError(error::file_transfer_interrupted).message);
+
+            case ErrorType::USER_REQUEST:
+                notify.put_unchecked(0, "status", (int) error::file_transfer_canceled);
+                notify.put_unchecked(0, "msg", findError(error::file_transfer_canceled).message);
                 break;
         }
         notify.put_unchecked(0, "extra_msg", error.error_message);
