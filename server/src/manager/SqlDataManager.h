@@ -10,7 +10,7 @@ namespace ts {
                 virtual ~SqlDataManager();
 
                 [[nodiscard]] inline int get_database_version() const { return this->_database_version; }
-                [[nodiscard]] inline int get_permissions_version() const { return this->_database_version; }
+                [[nodiscard]] inline int get_permissions_version() const { return this->_permissions_version; }
                 bool initialize(std::string&);
                 void finalize();
 
