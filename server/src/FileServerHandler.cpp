@@ -4,10 +4,12 @@
 
 #include <files/FileServer.h>
 #include <log/LogUtils.h>
+#include <files/Config.h>
 
 #include "./client/ConnectedClient.h"
 #include "FileServerHandler.h"
 
+using namespace ts::server;
 using namespace ts::server::file;
 
 FileServerHandler::FileServerHandler(ts::server::InstanceHandler *instance) : instance_{instance} {}
@@ -21,6 +23,10 @@ bool FileServerHandler::initialize(std::string &error) {
       */
     if(!file::initialize(error))
         return false;
+
+    file::config::ssl_option_supplier = [&]{
+        return this->instance_->sslManager()->web_ssl_options();
+    };
 
     auto server = file::server();
     assert(server);
@@ -158,7 +164,7 @@ void FileServerHandler::callback_transfer_statistics(const std::shared_ptr<trans
     }
 
     ts::command_builder notify{"notifyfiletransferprogress"};
-    notify.put_unchecked(0, "clientftid", transfer->client_transfer_id);
+    notify.put_unchecked(0, "clientftfid", transfer->client_transfer_id);
 
     notify.put_unchecked(0, "file_bytes_transferred", statistics.file_bytes_transferred);
     notify.put_unchecked(0, "network_bytes_send", statistics.network_bytes_send);
@@ -167,6 +173,10 @@ void FileServerHandler::callback_transfer_statistics(const std::shared_ptr<trans
     notify.put_unchecked(0, "file_start_offset", statistics.file_start_offset);
     notify.put_unchecked(0, "file_current_offset", statistics.file_current_offset);
     notify.put_unchecked(0, "file_total_size", statistics.file_total_size);
+
+    notify.put_unchecked(0, "network_current_speed", statistics.current_speed);
+    notify.put_unchecked(0, "network_average_speed", statistics.average_speed);
+
     client->sendCommand(notify);
 }
 
@@ -179,7 +189,7 @@ void FileServerHandler::callback_transfer_started(const std::shared_ptr<transfer
 
 
     ts::command_builder notify{"notifyfiletransferstarted"};
-    notify.put_unchecked(0, "clientftid", transfer->client_transfer_id);
+    notify.put_unchecked(0, "clientftfid", transfer->client_transfer_id);
     client->sendCommand(notify);
 }
 

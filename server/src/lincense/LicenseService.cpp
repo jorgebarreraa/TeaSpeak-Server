@@ -112,7 +112,7 @@ void LicenseService::execute_dns_request() {
             auto license_host = gethostbyname(strobf("license.teaspeak.de").c_str());
 #endif
             if(!license_host) {
-                error = strobf("result is null").string();
+                error = strobf("resolve error occurred: ").string() + hstrerror(h_errno);
                 goto handle_result;
             }
             if(!license_host->h_addr){

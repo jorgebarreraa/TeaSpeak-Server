@@ -47,7 +47,7 @@ bool LocalFileServer::initialize(std::string &error) {
 
         auto& iaddr = *(sockaddr_in*) &binding->address;
         iaddr.sin_family = AF_INET;
-        iaddr.sin_port = htons(1112);
+        iaddr.sin_port = htons(30303);
         iaddr.sin_addr.s_addr = INADDR_ANY;
 
         bindings.push_back(std::move(binding));
