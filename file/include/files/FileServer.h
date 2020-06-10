@@ -13,6 +13,7 @@
 #include "./ExecuteResponse.h"
 
 #define TRANSFER_KEY_LENGTH (32)
+#define TRANSFER_MEDIA_BYTES_LENGTH (32)
 
 namespace ts::server::file {
     class VirtualFileServer;
@@ -54,7 +55,8 @@ namespace ts::server::file {
             std::string name{};
             std::chrono::system_clock::time_point modified_at{};
 
-            size_t size{0};
+            size_t size{0}; /* file only */
+            bool empty{false}; /* directory only */
         };
 
         enum struct DirectoryModifyErrorType {
@@ -150,7 +152,7 @@ namespace ts::server::file {
                 [[nodiscard]] virtual std::shared_ptr<ExecuteResponse<ServerCommandError>> delete_server(const std::shared_ptr<VirtualFileServer> &/* server */) = 0;
 
                 /* channels */
-                [[nodiscard]] virtual std::shared_ptr<ExecuteResponse<FileInfoError, FileInfoResponse>> query_channel_info(const std::shared_ptr<VirtualFileServer> &/* server */,  ChannelId /* channel */, const std::vector<std::string>& /* names */) = 0;
+                [[nodiscard]] virtual std::shared_ptr<ExecuteResponse<FileInfoError, FileInfoResponse>> query_channel_info(const std::shared_ptr<VirtualFileServer> &/* server */, const std::vector<std::tuple<ChannelId, std::string>>& /* files */) = 0;
                 [[nodiscard]] virtual std::shared_ptr<directory_query_response_t> query_channel_directory(const std::shared_ptr<VirtualFileServer> &/* server */, ChannelId /* channel */, const std::string& /* path */) = 0;
                 [[nodiscard]] virtual std::shared_ptr<ExecuteResponse<DirectoryModifyError>> create_channel_directory(const std::shared_ptr<VirtualFileServer> &/* server */, ChannelId /* channel */, const std::string& /* path */) = 0;
                 [[nodiscard]] virtual std::shared_ptr<ExecuteResponse<FileDeleteError, FileDeleteResponse>> delete_channel_files(const std::shared_ptr<VirtualFileServer> &/* server */, ChannelId /* channel */, const std::vector<std::string>& /* paths */) = 0;
@@ -227,6 +229,9 @@ namespace ts::server::file {
             size_t file_start_offset{0};
             size_t file_current_offset{0};
             size_t file_total_size{0};
+
+            double average_speed{0};
+            double current_speed{0};
         };
 
         struct TransferInitError {

@@ -46,31 +46,16 @@ void LocalFileTransfer::disconnect_client(const std::shared_ptr<FileClient> &cli
     client->state = flush ? FileClient::STATE_DISCONNECTING : FileClient::STATE_DISCONNECTED;
     client->timings.disconnecting = std::chrono::system_clock::now();
     if(flush) {
-        const auto network_flush_time = client->networking.client_throttle.expected_writing_time(client->buffer.bytes) + std::chrono::seconds{10};
+        const auto network_flush_time = client->networking.client_throttle.expected_writing_time(client->network_buffer.bytes) + std::chrono::seconds{10};
 
-        if(!client->transfer) {
-            del_ev_noblock(client->networking.event_read);
-            del_ev_noblock(client->networking.event_throttle);
-            client->add_network_write_event_nolock(false);
+        del_ev_noblock(client->networking.event_read);
 
-            /* max flush 10 seconds */
-            client->networking.disconnect_timeout = std::chrono::system_clock::now() + network_flush_time;
-            debugMessage(LOG_FT, "{} Disconnecting client. Flushing pending bytes (max {} seconds)", client->log_prefix(), std::chrono::floor<std::chrono::seconds>(network_flush_time).count());
-        } else if(client->transfer->direction == Transfer::DIRECTION_UPLOAD) {
-            del_ev_noblock(client->networking.event_read);
-            del_ev_noblock(client->networking.event_write);
-            del_ev_noblock(client->networking.event_throttle);
+        /* max flush 10 seconds */
+        client->networking.disconnect_timeout = std::chrono::system_clock::now() + network_flush_time;
+        debugMessage(LOG_FT, "{} Disconnecting client. Flushing pending bytes (max {} seconds)", client->log_prefix(), std::chrono::floor<std::chrono::seconds>(network_flush_time).count());
 
-            /* no direct timeout needed here, we're just flushing the disk */
-            this->enqueue_disk_io(client);
-        } else if(client->transfer->direction == Transfer::DIRECTION_DOWNLOAD) {
-            del_ev_noblock(client->networking.event_read);
-            client->add_network_write_event_nolock(false);
-
-            /* max flush 10 seconds */
-            client->networking.disconnect_timeout = std::chrono::system_clock::now() + network_flush_time;
-            debugMessage(LOG_FT, "{} Disconnecting client. Flushing pending bytes (max {} seconds)", client->log_prefix(), std::chrono::floor<std::chrono::seconds>(network_flush_time).count());
-        }
+        client->add_network_write_event_nolock(false);
+        this->enqueue_disk_io(client);
     } else {
         del_ev_noblock(client->networking.event_read);
         del_ev_noblock(client->networking.event_write);
@@ -221,13 +206,17 @@ TransferStatistics LocalFileTransfer::generate_transfer_statistics_report(const 
     stats.file_start_offset = client->transfer->file_offset;
     stats.file_current_offset = client->statistics.file_transferred.total_bytes + client->transfer->file_offset;
     stats.file_total_size = client->transfer->expected_file_size;
+
+    stats.average_speed = client->statistics.file_transferred.average_bandwidth();
+    stats.current_speed = client->statistics.file_transferred.current_bandwidth();
+
     return stats;
 }
 
 void LocalFileTransfer::invoke_aborted_callback(const std::shared_ptr<FileClient> &client,
                                                 const ts::server::file::transfer::TransferError &error) {
     auto callback{this->callback_transfer_aborted};
-    if(!callback) return;
+    if(!callback || !client->transfer) return;
 
     callback(client->transfer, this->generate_transfer_statistics_report(client), error);
 }

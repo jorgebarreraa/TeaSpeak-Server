@@ -13,6 +13,8 @@ add_library(TeaSpeak-FileServer STATIC
         local_server/LocalFileTransferNetwork.cpp
         local_server/clnpath.cpp
         local_server/NetTools.cpp
+        local_server/Config.cpp
+        local_server/HTTPUtils.cpp
 )
 
 target_link_libraries(TeaSpeak-FileServer PUBLIC TeaSpeak ${StringVariable_LIBRARIES_STATIC} stdc++fs

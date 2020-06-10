@@ -28,11 +28,21 @@ void transfer::free_buffer(Buffer* buffer) {
 }
 
 FileClient::~FileClient() {
-    auto head = this->buffer.buffer_head;
-    while (head) {
-        auto next = head->next;
-        free_buffer(head);
-        head = next;
+    {
+        auto head = this->network_buffer.buffer_head;
+        while (head) {
+            auto next = head->next;
+            free_buffer(head);
+            head = next;
+        }
+    }
+    {
+        auto head = this->disk_buffer.buffer_head;
+        while (head) {
+            auto next = head->next;
+            free_buffer(head);
+            head = next;
+        }
     }
 
     assert(!this->file.file_descriptor);
@@ -48,10 +58,7 @@ FileClient::~FileClient() {
 LocalFileTransfer::LocalFileTransfer(filesystem::LocalFileSystem &fs) : file_system_{fs} {}
 LocalFileTransfer::~LocalFileTransfer() = default;
 
-bool LocalFileTransfer::start(const std::deque<std::shared_ptr<NetworkBinding>>& bindings, const std::shared_ptr<pipes::SSL::Options>& ssl_options) {
-    assert(ssl_options);
-    this->ssl_options_ = ssl_options;
-
+bool LocalFileTransfer::start(const std::deque<std::shared_ptr<NetworkBinding>>& bindings) {
     (void) this->start_client_worker();
 
     {
@@ -129,7 +136,7 @@ std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>> L
         std::unique_lock tlock{this->transfers_mutex};
         {
             auto transfers = std::count_if(this->transfers_.begin(), this->transfers_.end(), [&](const std::shared_ptr<FileClient>& client) {
-                return client->transfer && client->transfer->client_unique_id == info.client_unique_id;
+                return client->transfer && client->transfer->client_unique_id == info.client_unique_id && client->state < FileClient::STATE_DISCONNECTING;
             });
             transfers += std::count_if(this->pending_transfers.begin(), this->pending_transfers.end(), [&](const std::shared_ptr<Transfer>& transfer) {
                 return transfer->client_unique_id == info.client_unique_id;
@@ -191,17 +198,12 @@ std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>> L
         switch (transfer->target_type) {
             case Transfer::TARGET_TYPE_AVATAR:
                 absolute_path = this->file_system_.absolute_avatar_path(transfer->server, transfer->target_file_path);
-                logMessage(LOG_FT, "Initialized avatar transfer for avatar \"{}\" ({} bytes, transferring {} bytes).", transfer->target_file_path, transfer->expected_file_size, transfer->expected_file_size - transfer->file_offset);
                 break;
             case Transfer::TARGET_TYPE_ICON:
                 absolute_path = this->file_system_.absolute_icon_path(transfer->server, transfer->target_file_path);
-                logMessage(LOG_FT, "Initialized icon transfer for icon \"{}\" ({} bytes, transferring {} bytes).",
-                           transfer->target_file_path, transfer->expected_file_size, transfer->expected_file_size - transfer->file_offset);
                 break;
             case Transfer::TARGET_TYPE_CHANNEL_FILE:
                 absolute_path = this->file_system_.absolute_channel_path(transfer->server, transfer->channel_id, transfer->target_file_path);
-                logMessage(LOG_FT, "Initialized channel transfer for file \"{}/{}\" ({} bytes, transferring {} bytes).",
-                           transfer->channel_id, transfer->target_file_path, transfer->expected_file_size, transfer->expected_file_size - transfer->file_offset);
                 break;
             case Transfer::TARGET_TYPE_UNKNOWN:
             default:
@@ -262,6 +264,24 @@ std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>> L
     {
         std::lock_guard tlock{this->transfers_mutex};
         this->pending_transfers.push_back(transfer);
+    }
+
+    switch (transfer->target_type) {
+        case Transfer::TARGET_TYPE_AVATAR:
+            logMessage(LOG_FT, "Initialized avatar transfer for avatar \"{}\" ({} bytes, transferring {} bytes).", transfer->target_file_path, transfer->expected_file_size, transfer->expected_file_size - transfer->file_offset);
+            break;
+        case Transfer::TARGET_TYPE_ICON:
+            logMessage(LOG_FT, "Initialized icon transfer for icon \"{}\" ({} bytes, transferring {} bytes).",
+                       transfer->target_file_path, transfer->expected_file_size, transfer->expected_file_size - transfer->file_offset);
+            break;
+        case Transfer::TARGET_TYPE_CHANNEL_FILE:
+            logMessage(LOG_FT, "Initialized channel transfer for file \"{}/{}\" ({} bytes, transferring {} bytes).",
+                       transfer->channel_id, transfer->target_file_path, transfer->expected_file_size, transfer->expected_file_size - transfer->file_offset);
+            break;
+        case Transfer::TARGET_TYPE_UNKNOWN:
+        default:
+            response->emplace_fail(TransferInitError::INVALID_FILE_TYPE, "");
+            return response;
     }
 
     if(auto callback{this->callback_transfer_registered}; callback)

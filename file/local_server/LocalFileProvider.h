@@ -49,7 +49,7 @@ namespace ts::server::file {
                 std::shared_ptr<ExecuteResponse<ServerCommandError>> delete_server(const std::shared_ptr<VirtualFileServer> & /* server */) override;
 
                 std::shared_ptr<ExecuteResponse<FileInfoError, FileInfoResponse>>
-                query_channel_info(const std::shared_ptr<VirtualFileServer> & /* server */,  ChannelId /* channel */, const std::vector<std::string>& /* names */) override;
+                query_channel_info(const std::shared_ptr<VirtualFileServer> & /* server */,  const std::vector<std::tuple<ChannelId, std::string>>& /* names */) override;
 
                 std::shared_ptr<directory_query_response_t>
                 query_channel_directory(const std::shared_ptr<VirtualFileServer> & id, ChannelId channelId, const std::string &string) override;
@@ -93,7 +93,7 @@ namespace ts::server::file {
                 query_directory(const fs::path& /* base */, const std::string &string, bool);
 
                 [[nodiscard]] std::shared_ptr<ExecuteResponse<FileInfoError, FileInfoResponse>>
-                query_file_info(const fs::path& /* base */, const std::vector<std::string> &string);
+                query_file_info(const std::vector<std::tuple<fs::path, std::string>> &string);
 #endif
 
                 template <typename error_t, typename result_t = EmptyExecuteResponse>
@@ -140,6 +140,8 @@ namespace ts::server::file {
                 STATE_DISCONNECTED
             } state{STATE_AWAITING_KEY};
 
+            bool finished_signal_send{false};
+
             enum NetworkingProtocol {
                 PROTOCOL_UNKNOWN,
                 PROTOCOL_HTTPS,
@@ -149,6 +151,7 @@ namespace ts::server::file {
             enum HTTPUploadState {
                 HTTP_AWAITING_HEADER,
                 HTTP_STATE_AWAITING_BOUNDARY,
+                HTTP_STATE_AWAITING_BOUNDARY_END,
                 HTTP_STATE_UPLOADING,
                 HTTP_STATE_DOWNLOADING
             };
@@ -159,6 +162,10 @@ namespace ts::server::file {
 
                 bool currently_processing{false};
                 FileClient* next_client{nullptr};
+
+                bool query_media_bytes{false};
+                uint8_t media_bytes[TRANSFER_MEDIA_BYTES_LENGTH]{0};
+                uint8_t media_bytes_length{0};
             } file{};
 
             struct {
@@ -166,7 +173,6 @@ namespace ts::server::file {
                 char key[TRANSFER_KEY_LENGTH]{0};
             } transfer_key{};
 
-            /* will be used for both directions */
             struct {
                 std::mutex mutex{};
                 size_t bytes{0};
@@ -175,7 +181,21 @@ namespace ts::server::file {
 
                 Buffer* buffer_head{nullptr};
                 Buffer** buffer_tail{&buffer_head};
-            } buffer{};
+
+                bool flushed{false};
+            } network_buffer{};
+
+            struct {
+                std::mutex mutex{};
+                size_t bytes{0};
+
+                bool buffering_stopped{false};
+
+                Buffer* buffer_head{nullptr};
+                Buffer** buffer_tail{&buffer_head};
+
+                bool flushed{false};
+            } disk_buffer{};
 
             struct {
                 sockaddr_storage address{};
@@ -199,6 +219,8 @@ namespace ts::server::file {
                 bool pipe_ssl_init{false};
                 std::unique_ptr<Buffer, decltype(free_buffer)*> http_header_buffer{nullptr, free_buffer};
                 HTTPUploadState http_state{HTTPUploadState::HTTP_AWAITING_HEADER};
+
+                std::string http_boundary{};
 
                 /* Only read the transfer key length at the beginning. We than have the actual limit which will be set via throttle */
                 size_t max_read_buffer_size{TRANSFER_KEY_LENGTH};
@@ -233,7 +255,8 @@ namespace ts::server::file {
             void add_network_read_event(bool /* ignore bandwidth limits */);
 
             bool send_file_bytes(const void* /* buffer */, size_t /* length */);
-            bool enqueue_buffer_bytes(const void* /* buffer */, size_t /* length */);
+            bool enqueue_network_buffer_bytes(const void* /* buffer */, size_t /* length */);
+            bool enqueue_disk_buffer_bytes(const void* /* buffer */, size_t /* length */);
 
             [[nodiscard]] inline std::string log_prefix() const { return "[" + net::to_string(this->networking.address) + "]"; }
         };
@@ -280,6 +303,9 @@ namespace ts::server::file {
 
             FILE_IS_NOT_ACCESSIBLE,
 
+            FAILED_TO_READ_MEDIA_BYTES,
+            COUNT_NOT_CREATE_DIRECTORIES,
+
             MAX
         };
 
@@ -302,7 +328,9 @@ namespace ts::server::file {
 
                 /* FILE_SEEK_FAILED */              "failed to seek to target file offset",
                 /* FILE_SIZE_MISMATCH */            "file size miss match",
-                /* FILE_IS_NOT_ACCESSIBLE */        "file is not accessible"
+                /* FILE_IS_NOT_ACCESSIBLE */        "file is not accessible",
+                /* FAILED_TO_READ_MEDIA_BYTES */    "failed to read file media bytes",
+                /* COUNT_NOT_CREATE_DIRECTORIES */  "could not create required directories"
         };
 
         enum struct TransferKeyApplyResult {
@@ -316,6 +344,7 @@ namespace ts::server::file {
         enum struct TransferUploadRawResult {
             MORE_DATA_TO_RECEIVE,
             FINISH,
+            FINISH_OVERFLOW,
 
             /* UNKNOWN ERROR */
         };
@@ -348,16 +377,8 @@ namespace ts::server::file {
                 explicit LocalFileTransfer(filesystem::LocalFileSystem&);
                 ~LocalFileTransfer();
 
-                [[nodiscard]] bool start(const std::deque<std::shared_ptr<NetworkBinding>>& /* bindings */, const std::shared_ptr<pipes::SSL::Options>& /* ssl options */);
+                [[nodiscard]] bool start(const std::deque<std::shared_ptr<NetworkBinding>>& /* bindings */);
                 void stop();
-
-                [[nodiscard]] inline const auto& ssl_options() const {
-                    return this->ssl_options_;
-                }
-
-                inline void set_ssl_options(const std::shared_ptr<pipes::SSL::Options>& options) {
-                    this->ssl_options_ = options;
-                }
 
                 std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>>
                 initialize_channel_transfer(Transfer::Direction direction, const std::shared_ptr<VirtualFileServer>& server, ChannelId channelId,
@@ -392,8 +413,6 @@ namespace ts::server::file {
                 std::mutex transfer_create_mutex{};
                 std::deque<std::shared_ptr<FileClient>> transfers_{};
                 std::deque<std::shared_ptr<Transfer>> pending_transfers{};
-
-                std::shared_ptr<pipes::SSL::Options> ssl_options_{};
 
                 enum ServerState {
                     STOPPED,
@@ -458,7 +477,7 @@ namespace ts::server::file {
                 void enqueue_disk_io(const std::shared_ptr<FileClient>& /* client */);
                 void execute_disk_io(const std::shared_ptr<FileClient>& /* client */);
 
-                [[nodiscard]] TransferUploadRawResult handle_transfer_upload_raw(const std::shared_ptr<FileClient>& /* client */, const char * /* buffer */, size_t /* length */);
+                [[nodiscard]] TransferUploadRawResult handle_transfer_upload_raw(const std::shared_ptr<FileClient>& /* client */, const char * /* buffer */, size_t /* length */, size_t* /* bytes written */);
                 [[nodiscard]] TransferUploadHTTPResult handle_transfer_upload_http(const std::shared_ptr<FileClient>& /* client */, const char * /* buffer */, size_t /* length */);
 
                 void send_http_response(const std::shared_ptr<FileClient>& /* client */, http::HttpResponse& /* response */);
@@ -499,7 +518,7 @@ namespace ts::server::file {
             LocalFileProvider();
             virtual ~LocalFileProvider();
 
-            [[nodiscard]] bool initialize(std::string& /* error */, const std::shared_ptr<pipes::SSL::Options>& /* ssl options */);
+            [[nodiscard]] bool initialize(std::string& /* error */);
             void finalize();
 
             [[nodiscard]] std::string file_base_path() const override;
