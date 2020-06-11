@@ -19,7 +19,8 @@ add_library(TeaSpeak-FileServer STATIC
 
 target_link_libraries(TeaSpeak-FileServer PUBLIC TeaSpeak ${StringVariable_LIBRARIES_STATIC} stdc++fs
         libevent::core libevent::pthreads
-        DataPipes::core::static
+        # We're not linking this here, since we may later use DataPipes::shared linking
+        # DataPipes::core::static
         openssl::ssl::shared
         openssl::crypto::shared
 )
@@ -30,7 +31,8 @@ target_compile_options(TeaSpeak-FileServer PUBLIC "-Wswitch-enum")
 add_executable(TeaSpeak-FileServerTest test/main.cpp)
 target_link_libraries(TeaSpeak-FileServerTest PUBLIC TeaSpeak-FileServer
         TeaMusic            #Static (Must be in here, so we link against TeaMusic which uses C++11. That forbids GCC to use the newer glibc version)
-        CXXTerminal::static  #Static
+        CXXTerminal::static
+        DataPipes::core::static
         stdc++fs
 )
 target_compile_options(TeaSpeak-FileServerTest PUBLIC -static-libgcc -static-libstdc++)
