@@ -178,11 +178,10 @@ namespace ts::server::file {
                 size_t bytes{0};
 
                 bool buffering_stopped{false};
+                bool write_disconnected{false};
 
                 Buffer* buffer_head{nullptr};
                 Buffer** buffer_tail{&buffer_head};
-
-                bool flushed{false};
             } network_buffer{};
 
             struct {
@@ -190,11 +189,10 @@ namespace ts::server::file {
                 size_t bytes{0};
 
                 bool buffering_stopped{false};
+                bool write_disconnected{false};
 
                 Buffer* buffer_head{nullptr};
                 Buffer** buffer_tail{&buffer_head};
-
-                bool flushed{false};
             } disk_buffer{};
 
             struct {
@@ -257,6 +255,10 @@ namespace ts::server::file {
             bool send_file_bytes(const void* /* buffer */, size_t /* length */);
             bool enqueue_network_buffer_bytes(const void* /* buffer */, size_t /* length */);
             bool enqueue_disk_buffer_bytes(const void* /* buffer */, size_t /* length */);
+
+            /* these function clear the buffers and set the write disconnected flags to true so no new buffers will be enqueued */
+            void flush_network_buffer();
+            void flush_disk_buffer();
 
             [[nodiscard]] inline std::string log_prefix() const { return "[" + net::to_string(this->networking.address) + "]"; }
         };
@@ -462,7 +464,7 @@ namespace ts::server::file {
                 void shutdown_disk_io();
                 void shutdown_client_worker();
 
-                void disconnect_client(const std::shared_ptr<FileClient>& /* client */, std::unique_lock<std::shared_mutex>& /* state lock */, bool /* flush */);
+                void disconnect_client(const std::shared_ptr<FileClient>& /* client */, std::unique_lock<std::shared_mutex>& /* state lock */, bool /* flush network */);
 
                 [[nodiscard]] NetworkInitializeResult initialize_networking(const std::shared_ptr<FileClient>& /* client */, int /* file descriptor */);
                 /* might block 'till all IO operations have been succeeded */
@@ -476,6 +478,8 @@ namespace ts::server::file {
 
                 void enqueue_disk_io(const std::shared_ptr<FileClient>& /* client */);
                 void execute_disk_io(const std::shared_ptr<FileClient>& /* client */);
+
+                void test_disconnecting_state(const std::shared_ptr<FileClient>& /* client */);
 
                 [[nodiscard]] TransferUploadRawResult handle_transfer_upload_raw(const std::shared_ptr<FileClient>& /* client */, const char * /* buffer */, size_t /* length */, size_t* /* bytes written */);
                 [[nodiscard]] TransferUploadHTTPResult handle_transfer_upload_http(const std::shared_ptr<FileClient>& /* client */, const char * /* buffer */, size_t /* length */);
