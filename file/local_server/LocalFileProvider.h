@@ -11,6 +11,7 @@
 #include <misc/net.h>
 #include <misc/spin_mutex.h>
 #include <random>
+#include <misc/memtracker.h>
 #include "./NetTools.h"
 
 #define TRANSFER_MAX_CACHED_BYTES (1024 * 1024 * 1) // Buffer up to 1mb
@@ -243,7 +244,7 @@ namespace ts::server::file {
                 std::chrono::system_clock::time_point disconnecting{};
             } timings;
 
-            explicit FileClient(LocalFileTransfer* handle) : handle{handle} {}
+            explicit FileClient(LocalFileTransfer* handle) : handle{handle} { memtrack::allocated<FileClient>(this); }
             ~FileClient();
 
             void add_network_write_event(bool /* ignore bandwidth limits */);
@@ -270,8 +271,24 @@ namespace ts::server::file {
 
         enum struct NetworkingStartResult {
             SUCCESS,
+            OUT_OF_MEMORY
+        };
+
+        enum struct NetworkingBindResult {
+            SUCCESS,
+
+            BINDING_ALREADY_EXISTS,
+            NETWORKING_NOT_INITIALIZED,
+            FAILED_TO_ALLOCATE_SOCKET, /* errno is set */
+            FAILED_TO_BIND,
+            FAILED_TO_LISTEN,
+
             OUT_OF_MEMORY,
-            NO_BINDINGS
+        };
+
+        enum struct NetworkingUnbindResult {
+            SUCCESS,
+            UNKNOWN_BINDING
         };
 
         enum struct ClientWorkerStartResult {
@@ -364,7 +381,12 @@ namespace ts::server::file {
             /* UNKNOWN ERROR */
         };
 
-        struct NetworkBinding : std::enable_shared_from_this<NetworkBinding> {
+        struct NetworkBinding {
+            std::string hostname{};
+            sockaddr_storage address{};
+        };
+
+        struct ActiveNetworkBinding : std::enable_shared_from_this<ActiveNetworkBinding> {
             std::string hostname{};
             sockaddr_storage address{};
 
@@ -379,8 +401,12 @@ namespace ts::server::file {
                 explicit LocalFileTransfer(filesystem::LocalFileSystem&);
                 ~LocalFileTransfer();
 
-                [[nodiscard]] bool start(const std::deque<std::shared_ptr<NetworkBinding>>& /* bindings */);
+                [[nodiscard]] bool start();
                 void stop();
+
+                [[nodiscard]] NetworkingBindResult add_network_binding(const NetworkBinding& /* binding */);
+                [[nodiscard]] std::vector<NetworkBinding> active_network_bindings();
+                [[nodiscard]] NetworkingUnbindResult remove_network_binding(const NetworkBinding& /* binding */);
 
                 std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>>
                 initialize_channel_transfer(Transfer::Direction direction, const std::shared_ptr<VirtualFileServer>& server, ChannelId channelId,
@@ -430,11 +456,13 @@ namespace ts::server::file {
                 } disconnect;
 
                 struct {
+                    std::mutex mutex;
+
                     bool active{false};
                     std::thread dispatch_thread{};
                     struct event_base* event_base{nullptr};
 
-                    std::deque<std::shared_ptr<NetworkBinding>> bindings{};
+                    std::deque<std::shared_ptr<ActiveNetworkBinding>> bindings{};
                 } network{};
 
                 struct {

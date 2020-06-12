@@ -11,8 +11,6 @@
 #include "../SignalHandler.h"
 #include "../client/ConnectedClient.h"
 #include "../InstanceHandler.h"
-#include "../VirtualServerManager.h"
-#include "../VirtualServer.h"
 #include "../ShutdownHelper.h"
 #include "../server/QueryServer.h"
 
@@ -385,6 +383,7 @@ namespace terminal {
             resident_set = rss * page_size_kb;
         }
 
+        //meminfo track
         bool handleCommandMemInfo(TerminalCommand& cmd){
             bool flag_base = false, flag_malloc = false, flag_track = false, flag_buffer = false;
 

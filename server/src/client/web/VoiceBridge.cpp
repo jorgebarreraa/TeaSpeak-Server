@@ -190,6 +190,8 @@ void VoiceBridge::handle_data_channel(const std::shared_ptr<rtc::DataChannel> &c
 
     weak_ptr<rtc::DataChannel> weak_channel = channel;
     channel->callback_binary = [&, weak_channel](const pipes::buffer_view& buffer) {
+        if(buffer.length() < 2)
+            return;
         this->callback_voice_data(buffer.view(2), buffer[0] == 1, buffer[1] == 1); /* buffer.substr(2), buffer[0] == 1, buffer[1] == 1 */
     };
 

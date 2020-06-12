@@ -28,6 +28,8 @@ WebClient::WebClient(WebControlServer* server, int fd) : SpeakingClient(server->
     assert(server->getTS());
     this->state = ConnectionState::INIT_LOW;
     this->file_descriptor = fd;
+
+    debugMessage(this->server->getServerId(), " Creating WebClient instance at {}", (void*) this);
 }
 
 void WebClient::initialize() {
@@ -120,6 +122,7 @@ void WebClient::initialize() {
 
 WebClient::~WebClient() {
     memtrack::freed<WebClient>(this);
+    debugMessage(this->server->getServerId(), " Destroying WebClient instance at {}", (void*) this);
 }
 
 static Json::StreamWriterBuilder stream_write_builder = []{

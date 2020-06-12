@@ -58,7 +58,6 @@ namespace ts {
         class InstanceHandler;
         class VoiceServer;
         class QueryServer;
-        class LocalFileServer;
         class SpeakingClient;
 
         class WebControlServer;

@@ -413,7 +413,7 @@ namespace ts::server::file {
             std::deque<std::shared_ptr<VirtualFileServer>> servers_{};
     };
 
-    extern bool initialize(std::string& /* error */);
+    extern bool initialize(std::string& /* error */, const std::string& /* host names */, uint16_t /* port */);
     extern void finalize();
 
     extern std::shared_ptr<AbstractFileServer> server();
