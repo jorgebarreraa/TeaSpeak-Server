@@ -249,6 +249,8 @@ command_result ConnectedClient::handleCommand(Command &cmd) {
     else if (command == "conversationfetch") return this->handleCommandConversationFetch(cmd);
     else if (command == "conversationmessagedelete") return this->handleCommandConversationMessageDelete(cmd);
 
+    else if (command == "listfeaturesupport") return this->handleCommandListFeatureSupport(cmd);
+
     if (this->getType() == ClientType::CLIENT_QUERY) return command_result{error::command_not_found}; //Dont log query invalid commands
     if (this->getType() == ClientType::CLIENT_TEAMSPEAK)
         if (command.empty() || command.find_first_not_of(' ') == -1) {
@@ -2620,7 +2622,30 @@ command_result ConnectedClient::handleCommandConversationMessageDelete(ts::Comma
     return command_result{error::ok};
 }
 
+enum struct FeatureSupportMode {
+    NONE,
+    FULL,
+    EXPERIMENTAL,
+    DEPRECATED
+};
 
+#define REGISTER_FEATURE(name, support, version) \
+    notify.put_unchecked(index, "name", name); \
+    notify.put_unchecked(index, "support", (int) support); \
+    notify.put_unchecked(index, "version", version); \
+    index++
+
+command_result ConnectedClient::handleCommandListFeatureSupport(ts::Command &cmd) {
+
+    ts::command_builder notify{this->notify_response_command("notifyfeaturesupport")};
+    int index{0};
+
+    REGISTER_FEATURE("error-bulks", FeatureSupportMode::FULL, 1);
+    REGISTER_FEATURE("advanced-channel-chat", FeatureSupportMode::FULL, 1);
+
+    this->sendCommand(notify);
+    return command_result{error::ok};
+}
 
 
 

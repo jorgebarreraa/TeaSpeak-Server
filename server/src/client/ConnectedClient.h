@@ -463,8 +463,6 @@ namespace ts {
                 command_result handleCommandFTRenameFile(Command&);
                 command_result handleCommandFTList(Command&);
                 command_result handleCommandFTStop(Command&);
-                //CMD_TODO handleCommandFTStop -> 5 points
-                //CMD_TODO handleCommandFTList -> 5 points
 
                 command_result handleCommandBanList(Command&);
                 command_result handleCommandBanAdd(Command&);
@@ -600,6 +598,8 @@ namespace ts {
 
                 command_result handleCommandLogView(Command&);
                 //CMD_TODO handleCommandLogAdd
+
+                command_result handleCommandListFeatureSupport(Command &cmd);
 
                 //handleCommandClientSiteReport() -> return findError(0x00)
                 //handleCommandChannelCreatePrivate() -> return findError(0x02)

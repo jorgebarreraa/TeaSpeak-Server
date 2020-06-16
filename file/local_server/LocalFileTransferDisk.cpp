@@ -7,8 +7,8 @@
 #include <experimental/filesystem>
 #include <log/LogUtils.h>
 #include "./LocalFileProvider.h"
-#include "./duration_utils.h"
 #include "LocalFileProvider.h"
+#include "duration_utils.h"
 
 using namespace ts::server::file;
 using namespace ts::server::file::transfer;
