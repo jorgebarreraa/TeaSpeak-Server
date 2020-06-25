@@ -154,7 +154,7 @@ command_result ConnectedClient::handleCommandFTGetFileList(Command &cmd) {
             bulk.put_unchecked("size", file.size);
             bulk.put_unchecked("empty", file.empty);
             bulk.put_unchecked("datetime", std::chrono::duration_cast<std::chrono::seconds>(file.modified_at.time_since_epoch()).count());
-            if(bulk_index >= 16) {
+            if(bulk_index >= 16 && this->getType() != ClientType::CLIENT_QUERY) {
                 this->sendCommand(notify_file_list);
                 bulk_index = 0;
             }

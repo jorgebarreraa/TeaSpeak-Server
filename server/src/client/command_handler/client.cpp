@@ -69,9 +69,6 @@ command_result ConnectedClient::handleCommandClientKick(Command &cmd) {
 
     auto type = cmd["reasonid"].as<ViewReasonId>();
     auto target_channel = type == ViewReasonId::VREASON_CHANNEL_KICK ? this->server->channelTree->getDefaultChannel() : nullptr;
-    auto kick_power = type == ViewReasonId::VREASON_CHANNEL_KICK ?
-            this->calculate_permission(permission::i_client_kick_from_channel_power, target_channel->channelId()) :
-            this->calculate_permission(permission::i_client_kick_from_server_power, 0);
 
     for(size_t index = 0; index < cmd.bulkCount(); index++) {
         ConnectedLockedClient<ConnectedClient> client{this->server->find_client_by_id(cmd[index]["clid"].as<ClientId>())};
@@ -86,11 +83,13 @@ command_result ConnectedClient::handleCommandClientKick(Command &cmd) {
         }
 
         if(type == ViewReasonId::VREASON_CHANNEL_KICK) {
+            auto kick_power = this->calculate_permission(permission::i_client_kick_from_channel_power, client->getChannelId());
             if(!permission::v2::permission_granted(client->calculate_permission(permission::i_client_needed_kick_from_channel_power, client->getChannelId()), kick_power)) {
                 result.emplace_result(permission::i_client_needed_kick_from_channel_power);
                 continue;
             }
         } else {
+            auto kick_power = this->calculate_permission(permission::i_client_kick_from_server_power, client->getChannelId());
             if(!permission::v2::permission_granted(client->calculate_permission(permission::i_client_needed_kick_from_server_power, client->getChannelId()), kick_power)) {
                 result.emplace_result(permission::i_client_needed_kick_from_server_power);
                 continue;
