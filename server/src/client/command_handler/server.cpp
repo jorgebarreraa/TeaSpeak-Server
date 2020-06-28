@@ -19,6 +19,7 @@
 #include "../../weblist/WebListManager.h"
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
+#include "../../manager/ActionLogger.h"
 
 #include "helpers.h"
 #include "./bulk_parsers.h"
@@ -67,6 +68,7 @@ command_result ConnectedClient::handleCommandServerEdit(Command &cmd) {
         target_server = serverInstance->getVoiceServerManager()->findServerById(cmd["sid"]);
         if(!target_server && cmd["sid"].as<ServerId>() != 0) return command_result{error::server_invalid_id};
     }
+    ServerId serverId = target_server ? target_server->serverId : 0;
 
     auto cache = make_shared<CalculateCache>();
     map<string, string> toApplay;
@@ -220,10 +222,13 @@ command_result ConnectedClient::handleCommandServerEdit(Command &cmd) {
             logError(target_server ? target_server->getServerId() : 0, "Client " + this->getDisplayName() + " tried to change a property to an invalid value. (Value: '" + elm.second + "', Property: '" + std::string{info.name} + "')");
             continue;
         }
-        if(target_server)
-            target_server->properties()[info] = elm.second;
-        else
-            (*serverInstance->getDefaultServerProperties())[info] = elm.second;
+
+        auto property = target_server ? target_server->properties()[info] : (*serverInstance->getDefaultServerProperties())[info];
+        if(property.value() == elm.second)
+            continue;
+        auto old_value = property.value();
+        property = elm.second;
+        serverInstance->action_logger()->server_edit_logger.log_server_edit(serverId, this->ref(), info, old_value, elm.second);
         keys.push_back(elm.first);
 
         group_update |= info == property::VIRTUALSERVER_DEFAULT_SERVER_GROUP || info == property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP || info == property::VIRTUALSERVER_DEFAULT_MUSIC_GROUP;
@@ -301,23 +306,33 @@ command_result ConnectedClient::handleCommandServerGroupAdd(Command &cmd) {
 
     if(cmd["name"].string().empty()) return command_result{error::parameter_invalid};
 
+    log::GroupType log_group_type;
     if(cmd["type"].as<GroupType>() == GroupType::GROUP_TYPE_QUERY) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
+        log_group_type = log::GroupType::QUERY;
     } else if(cmd["type"].as<GroupType>() == GroupType::GROUP_TYPE_TEMPLATE) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
-    } else if(!this->server) return command_result{error::parameter_invalid, "you cant create normal groups on the template server!"};
+        log_group_type = log::GroupType::TEMPLATE;
+    } else {
+        if(!this->server)
+            return command_result{error::parameter_invalid, "you cant create normal groups on the template server!"};
+        log_group_type = log::GroupType::NORMAL;
+    }
 
     auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getGroupManager().get();
     for(const auto& gr : group_manager->availableServerGroups(true))
         if(gr->name() == cmd["name"].string() && gr->target() == GroupTarget::GROUPTARGET_SERVER)  return command_result{error::parameter_invalid, "Group already exists"};
     auto group = group_manager->createGroup(GroupTarget::GROUPTARGET_SERVER, cmd["type"].as<GroupType>(), cmd["name"].string());
-    if (group) {
-        group->permissions()->set_permission(permission::b_group_is_permanent, {1,0}, permission::v2::set_value, permission::v2::do_nothing);
-        if(this->server)
-            this->server->forEachClient([](shared_ptr<ConnectedClient> cl) {
-                cl->notifyServerGroupList();
-            });
-    } else return command_result{error::vs_critical};
+    if(!group)
+        return command_result{error::vs_critical};
+
+    group->permissions()->set_permission(permission::b_group_is_permanent, {1,0}, permission::v2::set_value, permission::v2::do_nothing);
+    if(this->server) {
+        this->server->forEachClient([](shared_ptr<ConnectedClient> cl) {
+            cl->notifyServerGroupList();
+        });
+    }
+    serverInstance->action_logger()->group_logger.log_group_create(this->getServerId(), this->ref(), log::GroupTarget::SERVER, log_group_type, group->groupId(), group->name(), 0, "");
     return command_result{error::ok};
 }
 
@@ -379,6 +394,28 @@ command_result ConnectedClient::handleCommandServerGroupCopy(Command &cmd) {
         if(!group_manager->copyGroupPermissions(source_group, target_group))
             return command_result{error::vs_critical, "failed to copy group permissions"};
 
+
+        log::GroupType log_group_type;
+        switch (target_group->type()) {
+            case GroupType::GROUP_TYPE_QUERY:
+                log_group_type = log::GroupType::QUERY;
+                break;
+
+            case GroupType::GROUP_TYPE_TEMPLATE:
+                log_group_type = log::GroupType::TEMPLATE;
+                break;
+
+            case GroupType::GROUP_TYPE_NORMAL:
+                log_group_type = log::GroupType::NORMAL;
+                break;
+
+            default:
+                return command_result{error::parameter_invalid, "type"};
+        }
+
+        serverInstance->action_logger()->group_logger.log_group_permission_copy(target_group->type() != GroupType::GROUP_TYPE_NORMAL ? 0 : this->getServerId(),
+                                                                       this->ref(), log::GroupTarget::SERVER, log_group_type, target_group->groupId(), target_group->name(), source_group->groupId(), source_group->name());
+
         global_update = !this->server || !group_manager->isLocalGroup(target_group);
     } else {
         //Copy a new group
@@ -388,6 +425,23 @@ command_result ConnectedClient::handleCommandServerGroupCopy(Command &cmd) {
             auto result = group_type_modificable(target_type);
             if(result != permission::undefined)
                 return command_result{result};
+        }
+        log::GroupType log_group_type;
+        switch (target_type) {
+            case GroupType::GROUP_TYPE_QUERY:
+                log_group_type = log::GroupType::QUERY;
+                break;
+
+            case GroupType::GROUP_TYPE_TEMPLATE:
+                log_group_type = log::GroupType::TEMPLATE;
+                break;
+
+            case GroupType::GROUP_TYPE_NORMAL:
+                log_group_type = log::GroupType::NORMAL;
+                break;
+
+            default:
+                return command_result{error::parameter_invalid, "type"};
         }
 
         if(!ref_server && target_type == GroupType::GROUP_TYPE_NORMAL)
@@ -400,6 +454,8 @@ command_result ConnectedClient::handleCommandServerGroupCopy(Command &cmd) {
         if(target_group_id == 0)
             return command_result{error::vs_critical, "failed to copy group"};
 
+        serverInstance->action_logger()->group_logger.log_group_create(target_type != GroupType::GROUP_TYPE_NORMAL ? 0 : this->getServerId(),
+                this->ref(), log::GroupTarget::SERVER, log_group_type, target_group_id, cmd["name"].string(), source_group->groupId(), source_group->name());
         if(this->getType() == ClientType::CLIENT_QUERY) {
             Command notify("");
             notify["sgid"] = target_group_id;
@@ -428,13 +484,20 @@ command_result ConnectedClient::handleCommandServerGroupRename(Command &cmd) {
     ACTION_REQUIRES_GROUP_PERMISSION(serverGroup, permission::i_server_group_needed_modify_power, permission::i_server_group_modify_power, true);
 
     auto type = serverGroup->type();
+    log::GroupType log_group_type;
     if(type == GroupType::GROUP_TYPE_QUERY) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
+        log_group_type = log::GroupType::QUERY;
     } else if(type == GroupType::GROUP_TYPE_TEMPLATE) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
+        log_group_type = log::GroupType::TEMPLATE;
+    } else {
+        log_group_type = log::GroupType::NORMAL;
     }
 
+    auto old_name = serverGroup->name();
     group_manager->renameGroup(serverGroup, cmd["name"].string());
+    serverInstance->action_logger()->group_logger.log_group_rename(this->getServerId(), this->ref(), log::GroupTarget::SERVER, log_group_type, serverGroup->groupId(), serverGroup->name(), old_name);
     if(this->server)
         this->server->forEachClient([](shared_ptr<ConnectedClient> cl) {
             cl->notifyServerGroupList();
@@ -456,18 +519,26 @@ command_result ConnectedClient::handleCommandServerGroupDel(Command &cmd) {
 
     if(this->server && this->server->properties()[property::VIRTUALSERVER_DEFAULT_SERVER_GROUP] == serverGroup->groupId())
         return command_result{error::parameter_invalid, "Could not delete default server group!"};
+
     if(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_SERVERADMIN_GROUP] == serverGroup->groupId())
         return command_result{error::parameter_invalid, "Could not delete instance default server admin group!"};
+
     if(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_SERVERDEFAULT_GROUP] == serverGroup->groupId())
         return command_result{error::parameter_invalid, "Could not delete instance default server group!"};
+
     if(serverInstance->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP] == serverGroup->groupId())
         return command_result{error::parameter_invalid, "Could not delete instance default guest server query group!"};
 
     auto type = serverGroup->type();
+    log::GroupType log_group_type;
     if(type == GroupType::GROUP_TYPE_QUERY) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
+        log_group_type = log::GroupType::QUERY;
     } else if(type == GroupType::GROUP_TYPE_TEMPLATE) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
+        log_group_type = log::GroupType::TEMPLATE;
+    } else {
+        log_group_type = log::GroupType::NORMAL;
     }
 
     if (!cmd["force"].as<bool>())
@@ -475,6 +546,7 @@ command_result ConnectedClient::handleCommandServerGroupDel(Command &cmd) {
             return command_result{error::database_empty_result, "group not empty!"};
 
     if (group_manager->deleteGroup(serverGroup)) {
+        serverInstance->action_logger()->group_logger.log_group_delete(this->getServerId(), this->ref(), log::GroupTarget::SERVER, log_group_type, serverGroup->groupId(), serverGroup->name());
         if(this->server)
             this->server->forEachClient([&](shared_ptr<ConnectedClient> cl) {
                 if(this->server->notifyClientPropertyUpdates(cl, this->server->groups->update_server_group_property(cl, true, cl->getChannel()))) {
@@ -613,8 +685,10 @@ command_result ConnectedClient::handleCommandServerGroupAddClient(Command &cmd) 
         }
     }
 
+    std::shared_ptr<ConnectedClient> connected_client{};
     for(const auto& _server : target_server ? std::deque<shared_ptr<VirtualServer>>{target_server} : serverInstance->getVoiceServerManager()->serverInstances()) {
         for (const auto &targetClient : _server->findClientsByCldbId(target_cldbid)) {
+            connected_client = targetClient;
             if (_server->notifyClientPropertyUpdates(targetClient, _server->groups->update_server_group_property(targetClient, true, targetClient->getChannel()))) {
                 for (const auto &client : _server->getClients()) {
                     if(client->isClientVisible(targetClient, true) || client == targetClient)
@@ -626,6 +700,13 @@ command_result ConnectedClient::handleCommandServerGroupAddClient(Command &cmd) 
                 targetClient->updateChannelClientProperties(true, true);
             }
         }
+    }
+    for(const auto& group : applied_groups) {
+        serverInstance->action_logger()->group_assignment_logger.log_group_assignment_add(target_server ? target_server->getServerId() : 0,
+                                                                                          this->ref(), log::GroupTarget::SERVER,
+                                                                                          group->groupId(), group->name(),
+                                                                                          target_cldbid, connected_client ? connected_client->getDisplayName() : ""
+        );
     }
 
     return command_result{error::ok};
@@ -740,8 +821,10 @@ command_result ConnectedClient::handleCommandServerGroupDelClient(Command &cmd) 
         }
     }
 
+    std::shared_ptr<ConnectedClient> connected_client{};
     for(const auto& _server : target_server ? std::deque<shared_ptr<VirtualServer>>{target_server} : serverInstance->getVoiceServerManager()->serverInstances()) {
         for (const auto &targetClient : _server->findClientsByCldbId(target_cldbid)) {
+            connected_client = targetClient;
             ConnectedLockedClient clock{targetClient};
             if(!clock) continue;
             
@@ -756,6 +839,13 @@ command_result ConnectedClient::handleCommandServerGroupDelClient(Command &cmd) 
                 targetClient->updateChannelClientProperties(true, true);
             }
         }
+    }
+    for(const auto& group : applied_groups) {
+        serverInstance->action_logger()->group_assignment_logger.log_group_assignment_remove(target_server ? target_server->getServerId() : 0,
+                                                                                          this->ref(), log::GroupTarget::SERVER,
+                                                                                          group->groupId(), group->name(),
+                                                                                          target_cldbid, connected_client ? connected_client->getDisplayName() : ""
+        );
     }
 
     return command_result{error::ok};
@@ -803,6 +893,15 @@ command_result ConnectedClient::handleCommandServerGroupAddPerm(Command &cmd) {
     auto permissions = serverGroup->permissions();
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to(serverGroup->permissions(), permission::v2::PermissionUpdateType::set_value);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+            this->getServerId(),
+            this->ref(),
+            log::PermissionTarget::SERVER_GROUP,
+            permission::v2::PermissionUpdateType::set_value,
+            serverGroup->groupId(), serverGroup->name(),
+            0, ""
+        );
+
         update_server_group_list |= ppermission.is_group_property();
         update_talk_power |= ppermission.is_client_view_property();
     }
@@ -859,6 +958,15 @@ command_result ConnectedClient::handleCommandServerGroupDelPerm(Command &cmd) {
     bool update_talk_power{false}, update_server_group_list{false};
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to(serverGroup->permissions(), permission::v2::PermissionUpdateType::delete_value);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+            this->getServerId(),
+            this->ref(),
+            log::PermissionTarget::SERVER_GROUP,
+            permission::v2::PermissionUpdateType::delete_value,
+            serverGroup->groupId(), serverGroup->name(),
+            0, ""
+        );
+
         update_server_group_list |= ppermission.is_group_property();
         update_talk_power |= ppermission.is_client_view_property();
     }
@@ -923,8 +1031,17 @@ command_result ConnectedClient::handleCommandServerGroupAutoAddPerm(ts::Command&
 
     bool update_clients{false}, update_server_group_list{false};
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
-        for(const auto& serverGroup : groups)
+        for(const auto& serverGroup : groups) {
             ppermission.apply_to(serverGroup->permissions(), permission::v2::PermissionUpdateType::set_value);
+            ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                                   this->getServerId(),
+                                   this->ref(),
+                                   log::PermissionTarget::SERVER_GROUP,
+                                   permission::v2::PermissionUpdateType::set_value,
+                                   serverGroup->groupId(), serverGroup->name(),
+                                   0, ""
+            );
+        }
 
         update_server_group_list |= ppermission.is_group_property();
         update_clients |= ppermission.is_client_view_property();
@@ -993,8 +1110,17 @@ command_result ConnectedClient::handleCommandServerGroupAutoDelPerm(ts::Command&
 
     bool update_clients{false}, update_server_group_list{false};
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
-        for(const auto& serverGroup : groups)
+        for(const auto& serverGroup : groups) {
             ppermission.apply_to(serverGroup->permissions(), permission::v2::PermissionUpdateType::delete_value);
+            ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                                   this->getServerId(),
+                                   this->ref(),
+                                   log::PermissionTarget::SERVER_GROUP,
+                                   permission::v2::PermissionUpdateType::delete_value,
+                                   serverGroup->groupId(), serverGroup->name(),
+                                   0, ""
+            );
+        }
 
         update_server_group_list |= ppermission.is_group_property();
         update_clients |= ppermission.is_client_view_property();

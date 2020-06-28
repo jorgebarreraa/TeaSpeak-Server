@@ -11,6 +11,7 @@
 #include <src/client/ConnectedClient.h>
 #include <misc/std_unique_ptr.h>
 #include <src/client/SpeakingClient.h>
+#include "../../manager/ActionLogger.h"
 
 #if defined(TCP_CORK) && !defined(TCP_NOPUSH)
     #define TCP_NOPUSH TCP_CORK
@@ -637,6 +638,10 @@ void WebClient::handleMessage(const std::string &message) {
 //candidate:0 1 UDP 2122252543 192.168.43.141 34590 typ host
 
 bool WebClient::disconnect(const std::string &reason) {
+    auto old_channel = this->currentChannel;
+    if(old_channel) {
+        serverInstance->action_logger()->client_channel_logger.log_client_leave(this->getServerId(), this->ref(), old_channel->channelId(), old_channel->name());
+    }
     {
         unique_lock server_channel_lock(this->server->channel_tree_lock);
         {

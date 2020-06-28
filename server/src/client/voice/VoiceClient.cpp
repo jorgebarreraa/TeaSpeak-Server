@@ -10,6 +10,8 @@
 #include "VoiceClient.h"
 #include "src/VirtualServer.h"
 #include "../../server/VoiceServer.h"
+#include "src/InstanceHandler.h"
+#include "src/manager/ActionLogger.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -144,6 +146,11 @@ bool VoiceClient::disconnect(ts::ViewReasonId reason_id, const std::string &reas
             cmd["invokerid"] = invoker->getClientId();
             cmd["invokername"] = invoker->getDisplayName();
             cmd["invokeruid"] = invoker->getUid();
+        }
+
+        auto old_channel = this->currentChannel;
+        if(old_channel) {
+            serverInstance->action_logger()->client_channel_logger.log_client_leave(this->getServerId(), this->ref(), old_channel->channelId(), old_channel->name());
         }
 
         if(notify_viewer && this->server) {

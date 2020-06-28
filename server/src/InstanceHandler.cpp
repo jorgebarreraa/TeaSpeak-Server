@@ -26,6 +26,7 @@
 #endif
 #include <unistd.h>
 #include <files/FileServer.h>
+#include "./manager/ActionLogger.h"
 
 #undef _POSIX_SOURCE
 
@@ -48,6 +49,13 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
         logCritical(LOG_INSTANCE, strobf("Failed to the license service: {}").string(), error_message);
     }
     this->dbHelper = new DatabaseHelper(this->getSql());
+
+    this->action_logger_ = std::make_unique<log::ActionLogger>();
+    if(!this->action_logger_->initialize(error_message)) {
+        logCritical(LOG_INSTANCE, "Failed to initialize instance action logs: {}", error_message);
+        logCritical(LOG_INSTANCE, "Action log has been disabled.");
+        this->action_logger_->finalize();
+    }
 
     this->_properties = new Properties();
     this->_properties->register_property_type<property::InstanceProperties>();

@@ -23,6 +23,7 @@
 #include "../../weblist/WebListManager.h"
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
+#include "../../manager/ActionLogger.h"
 #include <experimental/filesystem>
 #include <cstdint>
 #include <StringVariable.h>
@@ -211,6 +212,9 @@ command_result ConnectedClient::handleCommand(Command &cmd) {
     else if (command == "help") return this->handleCommandHelp(cmd);
 
     else if (command == "logview") return this->handleCommandLogView(cmd);
+    else if (command == "logquery") return this->handleCommandLogQuery(cmd);
+    else if (command == "logadd") return this->handleCommandLogAdd(cmd);
+
     else if (command == "servergroupautoaddperm") return this->handleCommandServerGroupAutoAddPerm(cmd);
     else if (command == "servergroupautodelperm") return this->handleCommandServerGroupAutoDelPerm(cmd);
 
@@ -448,23 +452,28 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
         }
     }
 
+    std::shared_ptr<GroupAssignment> old_group;
     {
-        auto old_group = this->server->groups->getChannelGroupExact(target_cldbid, channel, false);
+        old_group = this->server->groups->getChannelGroupExact(target_cldbid, channel, false);
         if(old_group) {
             auto channel_group_member_remove_power = this->calculate_permission(permission::i_channel_group_member_remove_power, channel_id);
-            if(!serverGroup->permission_granted(permission::i_channel_group_needed_member_remove_power, channel_group_member_remove_power, true)) {
+            if(!old_group->group->permission_granted(permission::i_channel_group_needed_member_remove_power, channel_group_member_remove_power, true)) {
                 if(target_cldbid != this->getClientDatabaseId())
                     return command_result{permission::i_channel_group_member_remove_power};
 
                 auto channel_group_self_remove_power = this->calculate_permission(permission::i_channel_group_self_remove_power, channel_id);
-                if(!serverGroup->permission_granted(permission::i_channel_group_needed_member_remove_power, channel_group_self_remove_power, true))
+                if(!old_group->group->permission_granted(permission::i_channel_group_needed_member_remove_power, channel_group_self_remove_power, true))
                     return command_result{permission::i_channel_group_self_remove_power};
             }
         }
     }
 
     this->server->groups->setChannelGroup(target_cldbid, serverGroup, channel);
+
+    std::shared_ptr<ConnectedClient> connected_client{};
     for (const auto &targetClient : this->server->findClientsByCldbId(target_cldbid)) {
+        connected_client = targetClient;
+
         unique_lock client_channel_lock_w(targetClient->channel_lock);
         auto updates = this->server->groups->update_server_group_property(targetClient, false, targetClient->getChannel()); /* needs a write lock */
         client_channel_lock_w.unlock();
@@ -485,6 +494,21 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
             }
         }
         targetClient->updateChannelClientProperties(false, true);
+    }
+
+    if(old_group) {
+        serverInstance->action_logger()->group_assignment_logger.log_group_assignment_remove(this->getServerId(),
+                                                                                             this->ref(), log::GroupTarget::CHANNEL,
+                                                                                             old_group->group->groupId(), old_group->group->name(),
+                                                                                             target_cldbid, connected_client ? connected_client->getDisplayName() : ""
+        );
+    }
+    if(serverGroup != this->server->groups->defaultGroup(GroupTarget::GROUPTARGET_CHANNEL)) {
+        serverInstance->action_logger()->group_assignment_logger.log_group_assignment_add(this->getServerId(),
+                                                                                          this->ref(), log::GroupTarget::CHANNEL,
+                                                                                          serverGroup->groupId(), serverGroup->name(),
+                                                                                          target_cldbid, connected_client ? connected_client->getDisplayName() : ""
+        );
     }
 
     return command_result{error::ok};
@@ -684,8 +708,9 @@ command_result ConnectedClient::handleCommandBanAdd(Command &cmd) {
     bool banned = false;
     if(existing) {
         if(existing->invokerDbId == this->getClientDatabaseId()) {
-            if(existing->until == until) return command_result{error::database_duplicate_entry};
-            else {
+            if(existing->until == until) {
+                return command_result{error::database_duplicate_entry};
+            } else {
                 existing->until = until;
                 serverInstance->banManager()->updateBan(existing);
                 banned = true;
@@ -694,7 +719,9 @@ command_result ConnectedClient::handleCommandBanAdd(Command &cmd) {
             serverInstance->banManager()->unban(existing);
         }
     }
-    if(!banned) serverInstance->banManager()->registerBan(sid, this->getClientDatabaseId(), banreason, uid, ip, name, hwid, until);
+    if(!banned) {
+        serverInstance->banManager()->registerBan(sid, this->getClientDatabaseId(), banreason, uid, ip, name, hwid, until);
+    }
 
     for(auto server : (this->server ? std::deque<shared_ptr<VirtualServer>>{this->server} : serverInstance->getVoiceServerManager()->serverInstances()))
         server->testBanStateChange(_this.lock());
@@ -1934,18 +1961,20 @@ command_result ConnectedClient::handleCommandPermReset(ts::Command& cmd) {
 command_result ConnectedClient::handleCommandLogView(ts::Command& cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(50);
 
-    auto lagacy = this->getType() == CLIENT_TEAMSPEAK || cmd.hasParm("lagacy") || cmd.hasParm("legacy");
-    string log_path;
     ServerId target_server = cmd[0].has("instance") && cmd["instance"].as<bool>() ? (ServerId) 0 : this->getServerId();
-    string server_identifier;
-    if(target_server > 0)
-        server_identifier = to_string(target_server);
-    else server_identifier = "[A-Z]{0,7}";
-
     if(target_server == 0)
         ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_serverinstance_log_view, 1);
     else
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_log_view, 1);
+
+    auto lagacy = this->getType() == CLIENT_TEAMSPEAK || cmd.hasParm("lagacy") || cmd.hasParm("legacy");
+#if 0
+    string log_path;
+    string server_identifier;
+    if(target_server > 0)
+        server_identifier = to_string(target_server);
+    else
+        server_identifier = "[A-Z]{0,7}";
 
     for(const auto& sink : logger::logger(target_server)->sinks()) {
         if(dynamic_pointer_cast<spdlog::sinks::rotating_file_sink_mt>(sink)) {
@@ -2077,7 +2106,127 @@ command_result ConnectedClient::handleCommandLogView(ts::Command& cmd) {
         }
     }
     this->sendCommand(result);
+#else
+    constexpr static std::array<std::string_view, 5> log_output{
+        "The command 'logview' is not supported anymore.",
+        "In order to lookup the server actions use 'logquery'.",
+        "",
+        "If you need to lookup the TeaSpeak - Server logs, please visit the 'logs/' folder,",
+        "located at your TeaSpeak installation folder. All logs could be found there."
+    };
 
+    command_builder result{this->getExternalType() == ClientType::CLIENT_TEAMSPEAK ? "notifyserverlog" : ""};
+    size_t index{0};
+    if(lagacy) {
+        for(const auto& message : log_output) {
+           std::string line{"2020-06-27 00:00.0000|CRITICAL|Server Instance | |"};
+           line += message;
+           result.put_unchecked(index++, "l", line);
+        }
+    } else {
+        for(const auto& message : log_output) {
+            std::string line{"[2020-06-27 00:00:00][ERROR] "};
+            line += message;
+            result.put_unchecked(index++, "l", line);
+        }
+    }
+    this->sendCommand(result);
+#endif
+
+    return command_result{error::ok};
+}
+
+command_result ConnectedClient::handleCommandLogQuery(ts::Command &cmd) {
+    CMD_CHK_AND_INC_FLOOD_POINTS(50);
+
+    uint64_t target_server = (cmd[0].has("instance") && cmd["instance"].as<bool>()) || cmd.hasParm("instance") ? (ServerId) 0 : this->getServerId();
+    if(target_server == 0) {
+        ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_serverinstance_log_view, 1);
+    } else {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_log_view, 1);
+    }
+
+    std::chrono::system_clock::time_point timestamp_begin{}, timestamp_end{};
+
+    if(cmd[0].has("begin"))
+        timestamp_begin += std::chrono::milliseconds{cmd["begin"].as<uint64_t>()};
+
+    if(cmd[0].has("end"))
+        timestamp_end += std::chrono::milliseconds{cmd["end"].as<uint64_t>()};
+
+    if(timestamp_begin <= timestamp_end && timestamp_begin.time_since_epoch().count() != 0)
+        return command_result{error::parameter_constraint_violation, "begin > end"};
+
+    size_t limit{100};
+    if(cmd[0].has("limit"))
+        limit = std::min((size_t) 2000, cmd["limit"].as<size_t>());
+
+    std::vector<log::LoggerGroup> groups{};
+    if(cmd[0].has("groups")) {
+        auto groups_string = cmd["groups"].string();
+        size_t offset{0}, findex;
+        do {
+            findex = groups_string.find(',', offset);
+
+            auto group_name = groups_string.substr(offset, findex - offset);
+            offset = findex + 1;
+
+
+            size_t index{0};
+            for(; index < (size_t) log::LoggerGroup::MAX; index++) {
+                auto group = static_cast<log::LoggerGroup>(index);
+                if(log::kLoggerGroupName[(int) group] == group_name) {
+                    if(std::find(groups.begin(), groups.end(), group) != groups.end())
+                        return command_result{error::parameter_invalid, "groups"};
+
+                    groups.push_back(group);
+                }
+            }
+
+            if(index == (size_t) log::LoggerGroup::MAX)
+                return command_result{error::parameter_invalid, "groups"};
+        } while(offset != 0);
+    }
+
+    auto result = serverInstance->action_logger()->query(groups, target_server, timestamp_begin, timestamp_end, limit);
+    if(result.empty())
+        return command_result{error::database_empty_result};
+
+    command_builder notify{this->notify_response_command("notifylogquery")};
+    size_t index{0};
+    size_t threshold = this->getType() == ClientType::CLIENT_QUERY ? (size_t) -1 : 4096; /* limit each command to 4096 bytes */
+    for(log::LogEntryInfo& entry : result) {
+        notify.set_bulk(index, std::move(entry.info));
+        if(index == 0)
+            notify.put_unchecked(0, "sid", this->getServerId());
+
+        if(notify.current_size() > threshold) {
+            this->sendCommand(notify);
+            notify.reset();
+            index = 0;
+        }
+        index++;
+    }
+    if(index> 0)
+        this->sendCommand(notify);
+
+    if(this->getType() != ClientType::CLIENT_QUERY)
+        this->sendCommand(command_builder{"notifylogqueryfinished"});
+
+    return command_result{error::ok};
+}
+
+command_result ConnectedClient::handleCommandLogAdd(ts::Command& cmd) {
+    CMD_CHK_AND_INC_FLOOD_POINTS(50);
+
+    uint64_t target_server = cmd[0].has("instance") && cmd["instance"].as<bool>() ? (ServerId) 0 : this->getServerId();
+    if(target_server == 0) {
+        ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_serverinstance_log_add, 1);
+    } else {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_log_add, 1);
+    }
+
+    serverInstance->action_logger()->custom_logger.add_log_message(target_server, this->ref(), cmd["msg"]);
     return command_result{error::ok};
 }
 

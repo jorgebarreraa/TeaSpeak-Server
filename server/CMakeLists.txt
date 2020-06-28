@@ -141,6 +141,9 @@ set(SERVER_SOURCE_FILES
         src/snapshots/groups.cpp
         src/snapshots/deploy.cpp
 
+        src/manager/ActionLogger.cpp
+        src/manager/ActionLoggerImpl.cpp
+
         src/manager/ConversationManager.cpp
         src/client/SpeakingClientHandshake.cpp
         src/client/command_handler/music.cpp src/client/command_handler/file.cpp)

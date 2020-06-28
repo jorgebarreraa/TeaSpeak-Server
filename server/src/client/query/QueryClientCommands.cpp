@@ -11,6 +11,7 @@
 #include <src/ShutdownHelper.h>
 #include <ThreadPool/Timer.h>
 #include <numeric>
+#include "src/manager/ActionLogger.h"
 
 #include "src/client/command_handler/helpers.h"
 
@@ -154,8 +155,10 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
     {
         threads::MutexLock lock(this->handle->loginLock);
 
-        if(!account)
+        if(!account) {
+            serverInstance->action_logger()->query_authenticate_logger.log_query_authenticate(this->getServerId(), std::dynamic_pointer_cast<QueryClient>(this->ref()), username, log::QueryAuthenticateResult::UNKNOWN_USER);
             return command_result{error::client_invalid_password, "username or password dose not match"};
+        }
 
         if (account->password != password) {
             if(!this->whitelisted) {
@@ -168,6 +171,8 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
                     return command_result{error::ban_flooding};
                 }
             }
+
+            serverInstance->action_logger()->query_authenticate_logger.log_query_authenticate(this->getServerId(), std::dynamic_pointer_cast<QueryClient>(this->ref()), username, log::QueryAuthenticateResult::INVALID_PASSWORD);
             return command_result{error::client_invalid_password, "username or password dose not match"};
         }
     }
@@ -242,12 +247,13 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
     this->properties()[property::CLIENT_TOTALCONNECTIONS]++;
     this->updateChannelClientProperties(true, true);
 
+    serverInstance->action_logger()->query_authenticate_logger.log_query_authenticate(this->getServerId(), std::dynamic_pointer_cast<QueryClient>(this->ref()), username, log::QueryAuthenticateResult::SUCCESS);
     return command_result{error::ok};
 }
 
 command_result QueryClient::handleCommandLogout(Command &) {
     CMD_RESET_IDLE;
-    if(this->properties()[property::CLIENT_LOGIN_NAME].as<string>().empty()) return command_result{error::client_not_logged_in, "not logged in"};
+    if(this->properties()[property::CLIENT_LOGIN_NAME].as<string>().empty()) return command_result{error::client_not_logged_in};
     this->properties()[property::CLIENT_LOGIN_NAME] = "";
     this->query_account = nullptr;
 
@@ -293,6 +299,7 @@ command_result QueryClient::handleCommandLogout(Command &) {
     }
 
     this->updateChannelClientProperties(true, true);
+    serverInstance->action_logger()->query_authenticate_logger.log_query_authenticate(this->getServerId(), std::dynamic_pointer_cast<QueryClient>(this->ref()), "", log::QueryAuthenticateResult::SUCCESS);
 
     return command_result{error::ok};
 }
@@ -315,6 +322,7 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
     if(target && target->getState() != ServerState::ONLINE && target->getState() != ServerState::OFFLINE) return command_result{error::server_is_not_running};
     if(target == this->server) return command_result{error::ok};
 
+    auto old_server_id = this->getServerId();
     if(target) {
         if(this->query_account && this->query_account->bound_server > 0) {
             if(target->getServerId() != this->query_account->bound_server)
@@ -362,7 +370,7 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
         this->update_cached_permissions();
     }
     this->updateChannelClientProperties(true, true);
-
+    serverInstance->action_logger()->query_logger.log_query_switch(std::dynamic_pointer_cast<QueryClient>(this->ref()), this->properties()[property::CLIENT_LOGIN_NAME].value(), old_server_id, this->getServerId());
     return command_result{error::ok};
 }
 
@@ -632,6 +640,7 @@ command_result QueryClient::handleCommandServerCreate(Command& cmd) {
 
         time_global = duration_cast<milliseconds>(end - start);
     }
+    serverInstance->action_logger()->server_logger.log_server_create(server->getServerId(), this->ref(), log::ServerCreateReason::USER_ACTION);
 
     Command res("");
     res["sid"] = server->getServerId();
@@ -656,6 +665,7 @@ command_result QueryClient::handleCommandServerDelete(Command& cmd) {
     auto server = serverInstance->getVoiceServerManager()->findServerById(cmd["sid"]);
     if(!server) return command_result{error::server_invalid_id, "invalid bounded server"};
     if(!serverInstance->getVoiceServerManager()->deleteServer(server)) return command_result{error::vs_critical};
+    serverInstance->action_logger()->server_logger.log_server_delete(server->getServerId(), this->ref());
     return command_result{error::ok};
 }
 
@@ -684,7 +694,9 @@ command_result QueryClient::handleCommandServerStart(Command& cmd) {
         ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_virtualserver_start_any, 1);
 
     string err;
-    if(!server->start(err)) return command_result{error::vs_critical, err};
+    if(!server->start(err))
+        return command_result{error::vs_critical, err};
+    serverInstance->action_logger()->server_logger.log_server_start(server->getServerId(), this->ref());
     return command_result{error::ok};
 }
 
@@ -712,6 +724,7 @@ command_result QueryClient::handleCommandServerStop(Command& cmd) {
         ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_virtualserver_stop_any, 1);
 
     server->stop("server stopped", false);
+    serverInstance->action_logger()->server_logger.log_server_stop(server->getServerId(), this->ref());
     return command_result{error::ok};
 }
 
@@ -846,7 +859,8 @@ command_result QueryClient::handleCommandServerSnapshotDeploy(Command& cmd) {
     auto str = cmd.build().substr(strlen("serversnapshotdeploy "));
     if(!ignore_hash) {
         auto buildHash = base64::encode(digest::sha1(str));
-        if(buildHash != hash) return command_result{error::parameter_invalid, "Invalid hash (Expected: \"" + hash + "\", Got: \"" + buildHash + "\")"};
+        if(buildHash != hash)
+            return command_result{error::parameter_invalid, "Invalid hash (Expected: \"" + hash + "\", Got: \"" + buildHash + "\")"};
     }
 
     unique_lock server_create_lock(serverInstance->getVoiceServerManager()->server_create_lock);
@@ -874,6 +888,7 @@ command_result QueryClient::handleCommandServerSnapshotDeploy(Command& cmd) {
             res["error_start"] = "";
             res["started"] = true;
         }
+        serverInstance->action_logger()->server_logger.log_server_create(result->getServerId(), this->ref(), log::ServerCreateReason::SNAPSHOT_DEPLOY);
     }
 
     res["time"] = duration_cast<milliseconds>(end - start).count();

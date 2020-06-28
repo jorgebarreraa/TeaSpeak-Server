@@ -15,6 +15,7 @@
 #include "../../weblist/WebListManager.h"
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
+#include "../../manager/ActionLogger.h"
 #include <cstdint>
 
 #include "helpers.h"
@@ -77,6 +78,7 @@ command_result ConnectedClient::handleCommandClientKick(Command &cmd) {
             result.emplace_result(error::client_invalid_id);
             continue;
         }
+
         if (client->getType() == CLIENT_MUSIC) {
             result.emplace_result(error::client_invalid_type);
             continue;
@@ -101,11 +103,16 @@ command_result ConnectedClient::handleCommandClientKick(Command &cmd) {
     }
 
     for(auto& client : clients) {
+        auto old_channel = client->getChannel();
+        if(!old_channel) continue;
+
         if (target_channel) {
             this->server->notify_client_kick(client.client, this->ref(), cmd["reasonmsg"].as<std::string>(), target_channel);
+            serverInstance->action_logger()->client_channel_logger.log_client_kick(this->getServerId(), this->ref(), client->ref(), target_channel->channelId(), target_channel->name(), old_channel->channelId(), old_channel->name());
         } else {
             this->server->notify_client_kick(client.client, this->ref(), cmd["reasonmsg"].as<std::string>(), nullptr);
             client->close_connection(system_clock::now() + seconds(1));
+            serverInstance->action_logger()->client_channel_logger.log_client_kick(this->getServerId(), this->ref(), client->ref(), 0, "", old_channel->channelId(), old_channel->name());
         }
     }
 
@@ -257,6 +264,9 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
                 true,
                 server_channel_w_lock
         );
+
+        serverInstance->action_logger()->client_channel_logger.log_client_move(this->getServerId(), this->ref(), client->ref(), channel->channelId(), channel->name(), oldChannel->channelId(), oldChannel->name());
+
         if(std::find_if(channels.begin(), channels.end(), [&](const std::shared_ptr<BasicChannel>& channel) { return &*channel == &*oldChannel; }) == channels.end())
             channels.push_back(oldChannel);
     }
@@ -266,7 +276,7 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
             server_channel_w_lock.lock();
         if(oldChannel->channelType() == ChannelType::temporary && oldChannel->properties()[property::CHANNEL_DELETE_DELAY].as<int64_t>() == 0)
             if(this->server->getClientsByChannelRoot(oldChannel, false).empty())
-                this->server->delete_channel(dynamic_pointer_cast<ServerChannel>(oldChannel), this->ref(), "temporary auto delete", server_channel_w_lock);
+                this->server->delete_channel(dynamic_pointer_cast<ServerChannel>(oldChannel), this->ref(), "temporary auto delete", server_channel_w_lock, true);
         if(server_channel_w_lock.owns_lock())
             server_channel_w_lock.unlock();
     }
@@ -701,8 +711,24 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
         if(*key.first == property::CLIENT_IS_PRIORITY_SPEAKER) {
             client->clientPermissions->set_permission(permission::b_client_is_priority_speaker, {1, 0}, cmd["client_is_priority_speaker"].as<bool>() ? permission::v2::PermissionUpdateType::set_value : permission::v2::PermissionUpdateType::delete_value, permission::v2::PermissionUpdateType::do_nothing);
         }
-        client->properties()[key.first] = cmd[0][key.second].value();
+
+        auto property = client->properties()[key.first];
+        auto old_value = property.value();
+        auto new_value = cmd[0][key.second].value();
+        if(old_value == new_value)
+            continue;
+
+        property = new_value;
         updates.push_back(key.first);
+
+        serverInstance->action_logger()->client_edit_logger.log_client_edit(
+                this->getServerId(),
+                this->ref(),
+                client,
+                *key.first,
+                old_value,
+                new_value
+        );
     }
     if(update_talk_rights)
         client->updateTalkRights(client->properties()[property::CLIENT_TALK_POWER]);
@@ -954,6 +980,15 @@ command_result ConnectedClient::handleCommandClientAddPerm(Command &cmd) {
     bool update_channels{false};
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to(mgr, permission::v2::PermissionUpdateType::set_value);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                               this->getServerId(),
+                               this->ref(),
+                               log::PermissionTarget::CLIENT,
+                               permission::v2::PermissionUpdateType::set_value,
+                               cldbid, "",
+                               0, ""
+        );
+
         update_channels |= ppermission.is_client_view_property();
     }
 
@@ -989,6 +1024,14 @@ command_result ConnectedClient::handleCommandClientDelPerm(Command &cmd) {
     bool update_channels{false};
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to(mgr, permission::v2::PermissionUpdateType::delete_value);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                               this->getServerId(),
+                               this->ref(),
+                               log::PermissionTarget::CLIENT,
+                               permission::v2::PermissionUpdateType::delete_value,
+                               cldbid, "",
+                               0, ""
+        );
         update_channels |= ppermission.is_client_view_property();
     }
 

@@ -6,10 +6,12 @@
 #include <PermissionManager.h>
 #include <src/client/ConnectedClient.h>
 #include "./helpers.h"
+#include "../../manager/ActionLogger.h"
 
 namespace ts::command::bulk_parser {
     template <bool kParseValue>
     class PermissionBulkParser {
+            friend class PermissionBulkParser<false>;
         public:
             explicit PermissionBulkParser(ts::ParameterBulk& bulk) {
                 if(bulk.has("permid")) {
@@ -45,7 +47,7 @@ namespace ts::command::bulk_parser {
                 }
             }
             PermissionBulkParser(const PermissionBulkParser&) = delete;
-            PermissionBulkParser(PermissionBulkParser&&) = default;
+            PermissionBulkParser(PermissionBulkParser&&)  noexcept = default;
 
             ~PermissionBulkParser() {
                 this->error_.release_data();
@@ -78,9 +80,9 @@ namespace ts::command::bulk_parser {
 
             inline void apply_to(const std::shared_ptr<permission::v2::PermissionManager>& manager, permission::v2::PermissionUpdateType mode) const {
                 if(this->is_grant_permission()) {
-                    manager->set_permission(this->permission_type(), { 0, this->value() }, permission::v2::PermissionUpdateType::do_nothing, mode);
+                    this->old_value = manager->set_permission(this->permission_type(), { 0, this->value() }, permission::v2::PermissionUpdateType::do_nothing, mode);
                 } else {
-                    manager->set_permission(
+                    this->old_value = manager->set_permission(
                             this->permission_type(),
                             { this->value(), 0 },
                             mode,
@@ -91,11 +93,61 @@ namespace ts::command::bulk_parser {
                 }
             }
 
+            inline void log_update(
+                    server::log::PermissionActionLogger& logger,
+                    ServerId sid,
+                    const std::shared_ptr<server::ConnectedClient>& issuer,
+                    server::log::PermissionTarget target,
+                    permission::v2::PermissionUpdateType mode,
+                    uint64_t id1, const std::string& id1_name,
+                    uint64_t id2, const std::string& id2_name
+            ) const {
+                if(this->is_grant_permission()) {
+                    switch (mode) {
+                        case permission::v2::delete_value:
+                            if(!this->old_value.flags.grant_set)
+                                return;
+
+                            logger.log_permission_remove_grant(sid, issuer, target, id1, id1_name, id2, id2_name, *this->permission_, this->old_value.values.grant);
+                            break;
+
+                        case permission::v2::set_value:
+                            if(this->old_value.flags.grant_set) {
+                                logger.log_permission_edit_grant(sid, issuer, target, id1, id1_name, id2, id2_name, *this->permission_, this->old_value.values.grant, this->value_);
+                            } else {
+                                logger.log_permission_add_grant(sid, issuer, target, id1, id1_name, id2, id2_name, *this->permission_, this->value_);
+                            }
+                            break;
+                        case permission::v2::do_nothing:
+                            break;
+                    }
+                } else {
+                    switch (mode) {
+                        case permission::v2::delete_value:
+                            if(!this->old_value.flags.value_set)
+                                return;
+
+                            logger.log_permission_remove_value(sid, issuer, target, id1, id1_name, id2, id2_name, *this->permission_, this->old_value.values.value, this->old_value.flags.negate, this->old_value.flags.skip);
+                            break;
+
+                        case permission::v2::set_value:
+                            if(this->old_value.flags.value_set) {
+                                logger.log_permission_edit_value(sid, issuer, target, id1, id1_name, id2, id2_name, *this->permission_, this->old_value.values.value, this->old_value.flags.negate, this->old_value.flags.skip, this->value_, this->flag_negated_, this->flag_skip_);
+                            } else {
+                                logger.log_permission_add_value(sid, issuer, target, id1, id1_name, id2, id2_name, *this->permission_, this->old_value.values.value, this->old_value.flags.negate, this->old_value.flags.skip);
+                            }
+                            break;
+                        case permission::v2::do_nothing:
+                            break;
+                    }
+                }
+            }
+
             inline void apply_to_channel(const std::shared_ptr<permission::v2::PermissionManager>& manager, permission::v2::PermissionUpdateType mode, ChannelId channel_id) const {
                 if(this->is_grant_permission()) {
-                    manager->set_channel_permission(this->permission_type(), channel_id, { this->value(), true }, permission::v2::PermissionUpdateType::do_nothing, mode);
+                    this->old_value = manager->set_channel_permission(this->permission_type(), channel_id, { this->value(), true }, permission::v2::PermissionUpdateType::do_nothing, mode);
                 } else {
-                    manager->set_channel_permission(
+                    this->old_value = manager->set_channel_permission(
                             this->permission_type(),
                             channel_id,
                             { this->value(), true },
@@ -122,6 +174,7 @@ namespace ts::command::bulk_parser {
             permission::PermissionValue value_{0};
             ts::command_result error_{error::ok};
 
+            mutable permission::v2::PermissionContainer old_value{};
 #ifndef NDEBUG
             bool error_released_{false};
 #endif
@@ -131,7 +184,7 @@ namespace ts::command::bulk_parser {
     class PermissionBulksParser {
         public:
             PermissionBulksParser(const PermissionBulksParser&) = delete;
-            PermissionBulksParser(PermissionBulksParser&&) = default;
+            PermissionBulksParser(PermissionBulksParser&&)  noexcept = default;
 
             template <typename base_iterator>
             struct FilteredPermissionIterator : public base_iterator {

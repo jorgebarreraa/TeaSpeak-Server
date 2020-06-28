@@ -15,6 +15,7 @@
 #include "../../weblist/WebListManager.h"
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
+#include "../../manager/ActionLogger.h"
 #include <cstdint>
 
 #include "helpers.h"
@@ -138,11 +139,30 @@ command_result ConnectedClient::handleCommandChannelGroupAdd(Command &cmd) {
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_channelgroup_create, 1);
 
     auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getGroupManager().get();
-    if(cmd["type"].as<GroupType>() == GroupType::GROUP_TYPE_NORMAL && !this->server) return command_result{error::parameter_invalid, "You cant create normal channel groups on the template server"};
-    if(cmd["name"].string().empty()) return command_result{error::parameter_invalid, "invalid group name"};
+
+    log::GroupType log_group_type;
+    if(cmd["type"].as<GroupType>() == GroupType::GROUP_TYPE_QUERY) {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
+        log_group_type = log::GroupType::QUERY;
+    } else if(cmd["type"].as<GroupType>() == GroupType::GROUP_TYPE_TEMPLATE) {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
+        log_group_type = log::GroupType::TEMPLATE;
+    } else {
+        if(!this->server)
+            return command_result{error::parameter_invalid, "you cant create normal groups on the template server!"};
+        log_group_type = log::GroupType::NORMAL;
+    }
+
+    if(cmd["name"].string().empty())
+        return command_result{error::parameter_invalid, "invalid group name"};
+
     for(const auto& gr : group_manager->availableServerGroups(true))
-        if(gr->name() == cmd["name"].string() && gr->target() == GroupTarget::GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "Group already exists"};
+        if(gr->name() == cmd["name"].string() && gr->target() == GroupTarget::GROUPTARGET_CHANNEL)
+            return command_result{error::parameter_invalid, "Group already exists"};
+
     auto group = group_manager->createGroup(GroupTarget::GROUPTARGET_CHANNEL, cmd["type"].as<GroupType>(), cmd["name"].string());
+    serverInstance->action_logger()->group_logger.log_group_create(this->getServerId(), this->ref(), log::GroupTarget::CHANNEL, log_group_type, group->groupId(), group->name(), 0, "");
+
     if (group) {
         group->permissions()->set_permission(permission::b_group_is_permanent, {1, 0}, permission::v2::set_value, permission::v2::do_nothing);
         if(this->server)
@@ -212,6 +232,28 @@ command_result ConnectedClient::handleCommandChannelGroupCopy(Command &cmd) {
         if(!group_manager->copyGroupPermissions(source_group, target_group))
             return command_result{error::vs_critical, "failed to copy group permissions"};
 
+        log::GroupType log_group_type;
+        switch (target_group->type()) {
+            case GroupType::GROUP_TYPE_QUERY:
+                log_group_type = log::GroupType::QUERY;
+                break;
+
+            case GroupType::GROUP_TYPE_TEMPLATE:
+                log_group_type = log::GroupType::TEMPLATE;
+                break;
+
+            case GroupType::GROUP_TYPE_NORMAL:
+                log_group_type = log::GroupType::NORMAL;
+                break;
+
+            default:
+                return command_result{error::parameter_invalid, "type"};
+        }
+
+        serverInstance->action_logger()->group_logger.log_group_permission_copy(target_group->type() != GroupType::GROUP_TYPE_NORMAL ? 0 : this->getServerId(),
+                                                                                this->ref(), log::GroupTarget::CHANNEL, log_group_type, target_group->groupId(), target_group->name(), source_group->groupId(), source_group->name());
+
+
         global_update = !this->server || !group_manager->isLocalGroup(target_group);
     } else {
         //Copy a new group
@@ -223,6 +265,24 @@ command_result ConnectedClient::handleCommandChannelGroupCopy(Command &cmd) {
                 return command_result{result};
         }
 
+        log::GroupType log_group_type;
+        switch (target_type) {
+            case GroupType::GROUP_TYPE_QUERY:
+                log_group_type = log::GroupType::QUERY;
+                break;
+
+            case GroupType::GROUP_TYPE_TEMPLATE:
+                log_group_type = log::GroupType::TEMPLATE;
+                break;
+
+            case GroupType::GROUP_TYPE_NORMAL:
+                log_group_type = log::GroupType::NORMAL;
+                break;
+
+            default:
+                return command_result{error::parameter_invalid, "type"};
+        }
+
         if(!ref_server && target_type == GroupType::GROUP_TYPE_NORMAL)
             return command_result{error::parameter_invalid, "You cant create normal groups on the template server!"};
 
@@ -232,6 +292,8 @@ command_result ConnectedClient::handleCommandChannelGroupCopy(Command &cmd) {
         auto target_group_id = group_manager->copyGroup(source_group, target_type, cmd["name"], target_type != GroupType::GROUP_TYPE_NORMAL ? 0 : this->getServerId());
         if(target_group_id == 0)
             return command_result{error::vs_critical, "failed to copy group"};
+        serverInstance->action_logger()->group_logger.log_group_create(target_type != GroupType::GROUP_TYPE_NORMAL ? 0 : this->getServerId(),
+                                                                       this->ref(), log::GroupTarget::CHANNEL, log_group_type, target_group_id, cmd["name"], source_group->groupId(), source_group->name());
 
         if(this->getType() == ClientType::CLIENT_QUERY) {
             Command notify("");
@@ -256,10 +318,26 @@ command_result ConnectedClient::handleCommandChannelGroupRename(Command &cmd) {
 
     auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getGroupManager().get();
     auto channel_group = group_manager->findGroup(cmd["cgid"].as<GroupId>());
-    if (!channel_group || channel_group->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "invalid channel group id"};
+    if (!channel_group || channel_group->target() != GROUPTARGET_CHANNEL)
+        return command_result{error::parameter_invalid, "invalid channel group id"};
     ACTION_REQUIRES_GROUP_PERMISSION(channel_group, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
 
+    auto type = channel_group->type();
+    log::GroupType log_group_type;
+    if(type == GroupType::GROUP_TYPE_QUERY) {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
+        log_group_type = log::GroupType::QUERY;
+    } else if(type == GroupType::GROUP_TYPE_TEMPLATE) {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
+        log_group_type = log::GroupType::TEMPLATE;
+    } else {
+        log_group_type = log::GroupType::NORMAL;
+    }
+
+    auto old_name = channel_group->name();
     group_manager->renameGroup(channel_group, cmd["name"].string());
+    serverInstance->action_logger()->group_logger.log_group_rename(this->getServerId(), this->ref(), log::GroupTarget::CHANNEL, log_group_type, channel_group->groupId(), channel_group->name(), old_name);
+
     if(this->server)
         this->server->forEachClient([](shared_ptr<ConnectedClient> cl) {
             cl->notifyChannelGroupList();
@@ -285,21 +363,37 @@ command_result ConnectedClient::handleCommandChannelGroupDel(Command &cmd) {
     }
     if(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELDEFAULT_GROUP] == channel_group->groupId())
         return command_result{error::parameter_invalid, "Could not delete instance default channel group!"};
+
     if(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELADMIN_GROUP] == channel_group->groupId())
         return command_result{error::parameter_invalid, "Could not delete instance default channel admin group!"};
+
+    auto type = channel_group->type();
+    log::GroupType log_group_type;
+    if(type == GroupType::GROUP_TYPE_QUERY) {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
+        log_group_type = log::GroupType::QUERY;
+    } else if(type == GroupType::GROUP_TYPE_TEMPLATE) {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
+        log_group_type = log::GroupType::TEMPLATE;
+    } else {
+        log_group_type = log::GroupType::NORMAL;
+    }
 
     if (!cmd["force"].as<bool>())
         if (!group_manager->listGroupMembers(channel_group, false).empty())
             return command_result{error::database_empty_result, "group not empty!"};
 
-    if (group_manager->deleteGroup(channel_group) && this->server) {
-        this->server->forEachClient([&](shared_ptr<ConnectedClient> cl) {
-            if(this->server->notifyClientPropertyUpdates(cl, this->server->groups->update_server_group_property(cl, true, cl->getChannel()))) {
-                if(cl->update_cached_permissions()) /* update cached calculated permissions */
-                    cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
-            }
-            cl->notifyChannelGroupList();
-        });
+    if (group_manager->deleteGroup(channel_group)) {
+        serverInstance->action_logger()->group_logger.log_group_delete(this->getServerId(), this->ref(), log::GroupTarget::SERVER, log_group_type, channel_group->groupId(), channel_group->name());
+        if(this->server) {
+            this->server->forEachClient([&](shared_ptr<ConnectedClient> cl) {
+                if(this->server->notifyClientPropertyUpdates(cl, this->server->groups->update_server_group_property(cl, true, cl->getChannel()))) {
+                    if(cl->update_cached_permissions()) /* update cached calculated permissions */
+                        cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
+                }
+                cl->notifyChannelGroupList();
+            });
+        }
     }
 
     return command_result{error::ok};
@@ -414,6 +508,15 @@ command_result ConnectedClient::handleCommandChannelGroupAddPerm(Command &cmd) {
     bool updateList{false};
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to(channelGroup->permissions(), permission::v2::PermissionUpdateType::set_value);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                               this->getServerId(),
+                               this->ref(),
+                               log::PermissionTarget::CHANNEL_GROUP,
+                               permission::v2::PermissionUpdateType::set_value,
+                               0, "",
+                               channelGroup->groupId(), channelGroup->name()
+        );
+
         updateList |= ppermission.is_group_property();
     }
 
@@ -453,6 +556,14 @@ command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
     bool updateList{false};
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to(channelGroup->permissions(), permission::v2::PermissionUpdateType::delete_value);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                               this->getServerId(),
+                               this->ref(),
+                               log::PermissionTarget::CHANNEL_GROUP,
+                               permission::v2::PermissionUpdateType::delete_value,
+                               0, "",
+                               channelGroup->groupId(), channelGroup->name()
+        );
         updateList |= ppermission.is_group_property();
     }
 
@@ -685,24 +796,50 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
         );
     }
 
-    for (auto &prop : cmd[0].keys()) {
-        if (prop == "channel_flag_default") continue;
-        if (prop == "channel_order") continue;
-        if (prop == "channel_name") continue;
-        if (prop == "cpid") continue;
-        if (prop == "cid") continue;
+    /* log channel create */
+    {
+        log::ChannelType log_channel_type;
+        switch (created_channel->channelType()) {
+            case ChannelType::permanent:
+                log_channel_type = log::ChannelType::PERMANENT;
+                break;
 
-        const auto &property = property::find<property::ChannelProperties>(prop);
+            case ChannelType::semipermanent:
+                log_channel_type = log::ChannelType::SEMI_PERMANENT;
+                break;
+
+            case ChannelType::temporary:
+                log_channel_type = log::ChannelType::TEMPORARY;
+                break;
+        }
+
+        serverInstance->action_logger()->channel_logger.log_channel_create(this->getServerId(), this->ref(), created_channel->channelId(), log_channel_type);
+    }
+
+    for (auto &property_name : cmd[0].keys()) {
+        if (property_name == "channel_flag_default") continue;
+        if (property_name == "channel_order") continue;
+        if (property_name == "channel_name") continue;
+        if (property_name == "cpid") continue;
+        if (property_name == "cid") continue;
+
+        const auto &property = property::find<property::ChannelProperties>(property_name);
         if(property == property::CHANNEL_UNDEFINED) {
-            logError(this->getServerId(), "Client " + this->getDisplayName() + " tried to change a not existing channel property " + prop);
+            logError(this->getServerId(), "Client " + this->getDisplayName() + " tried to change a not existing channel property " + property_name);
             continue;
         }
 
-        if(!property.validate_input(cmd[prop].as<string>())) {
-            logError(this->getServerId(), "Client " + this->getDisplayName() + " tried to change a property to an invalid value. (Value: '" + cmd[prop].as<string>() + "', Property: '" + std::string{property.name} + "')");
+        if(!property.validate_input(cmd[property_name].as<string>())) {
+            logError(this->getServerId(), "Client " + this->getDisplayName() + " tried to change a property to an invalid value. (Value: '" + cmd[property_name].as<string>() + "', Property: '" + std::string{property.name} + "')");
             continue;
         }
-        created_channel->properties()[property] = cmd[prop].as<std::string>();
+        auto prop = created_channel->properties()[property];
+        auto old_value = prop.value();
+        auto new_value = cmd[property_name].as<std::string>();
+        if(old_value == new_value)
+            continue;
+        prop = new_value;
+        serverInstance->action_logger()->channel_logger.log_channel_edit(this->getServerId(), this->ref(), created_channel->channelId(), property, old_value, new_value);
     }
     if(created_channel->parent()) {
         if(created_channel->parent()->channelType() > created_channel->channelType())
@@ -738,6 +875,8 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
             logError(this->getServerId(), "Missing server's default channel admin group! Using default channel group!");
             channel_admin_group = this->server->groups->defaultGroup(GroupTarget::GROUPTARGET_CHANNEL);
         }
+
+        /* FIXME: Log group assignment */
         this->server->groups->setChannelGroup(this->getClientDatabaseId(), channel_admin_group, created_channel);
 
         if (created_channel->channelType() == ChannelType::temporary && (this->getType() == ClientType::CLIENT_TEAMSPEAK || this->getType() == ClientType::CLIENT_WEB))
@@ -776,11 +915,15 @@ command_result ConnectedClient::handleCommandChannelDelete(Command &cmd) {
         if(!clients.empty())
             ACTION_REQUIRES_PERMISSION(permission::b_channel_delete_flag_force, 1, channel->channelId());
 
-        this->server->delete_channel(channel, this->ref(), "channel deleted", channel_tree_write_lock);
+        this->server->delete_channel(channel, this->ref(), "channel deleted", channel_tree_write_lock, false);
     } else {
-        auto channel_ids = channel_tree->deleteChannelRoot(channel);
-        this->notifyChannelDeleted(channel_ids, this->ref());
+        auto deleted_channel_ids = channel_tree->deleteChannelRoot(channel);
+        for(const auto& channelId : deleted_channel_ids) {
+            serverInstance->action_logger()->channel_logger.log_channel_delete(0, this->ref(), channelId, channel->channelId() == channelId ? log::ChannelDeleteReason::USER_ACTION : log::ChannelDeleteReason::PARENT_DELETED);
+        }
+        this->notifyChannelDeleted(deleted_channel_ids, this->ref());
     }
+
     return command_result{error::ok};
 }
 
@@ -1108,8 +1251,14 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
     for(const property::PropertyDescription* key : keys) {
         if(*key == property::CHANNEL_ORDER) {
             /* TODO: May move that up because if it fails may some other props have already be applied */
+            auto old_channel_order = channel->channelOrder();
             if (!channel_tree->change_order(channel, cmd[std::string{key->name}]))
                 return command_result{error::channel_invalid_order, "Can't change order id"};
+
+            auto channel_parent = channel->parent() ? channel->parent()->channelId() : 0;
+            serverInstance->action_logger()->channel_logger.log_channel_move(this->getServerId(), this->ref(), channel->channelId(),
+                                                                             channel_parent, channel_parent,
+                                                                             old_channel_order, channel->channelOrder());
 
             if(this->server) {
                 auto parent = channel->hasParent() ? channel_tree->findLinkedChannel(channel->parent()->channelId()) : nullptr;
@@ -1144,6 +1293,9 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
                     }
                 });
             }
+
+            /* property has already been updated as well the log has also been written */
+            continue;
         } else if(*key == property::CHANNEL_FLAG_DEFAULT) {
             old_default_channel = channel_tree->getDefaultChannel();
             if(old_default_channel == channel) {
@@ -1216,7 +1368,14 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
             channel->permissions()->set_permission(permission::i_client_needed_talk_power, {cmd[key->name].as<int>(), 0}, permission::v2::set_value, permission::v2::do_nothing);
         }
 
-        channel->properties()[*key] = cmd[std::string{key->name}].string();
+        auto prop = channel->properties()[*key];
+        auto old_value = prop.value();
+        auto new_value = cmd[std::string{key->name}].string();
+        if(old_value == new_value)
+            continue;
+
+        prop = new_value;
+        serverInstance->action_logger()->channel_logger.log_channel_edit(this->getServerId(), this->ref(), channel->channelId(), *key, old_value, new_value);
     }
     if(this->server) {
         vector<property::ChannelProperties> key_vector;
@@ -1283,9 +1442,16 @@ command_result ConnectedClient::handleCommandChannelMove(Command &cmd) {
     if(channel->parent() == parent && channel->channelOrder() == (order ? order->channelId() : 0))
         return command_result{error::ok};
 
-    if (channel->parent() != parent)
+    auto old_parent_channel_id = channel->parent() ? channel->parent()->channelId() : 0;
+    auto old_channel_order = channel->channelOrder();
+
+    bool change_parent{channel->parent() != parent};
+    bool change_order{(order ? order->channelId() : 0) != channel->channelOrder()};
+
+    if (change_parent)
         ACTION_REQUIRES_PERMISSION(permission::b_channel_modify_parent, 1, channel_id);
-    if ((order ? order->channelId() : 0) != channel->channelOrder())
+
+    if (change_order)
         ACTION_REQUIRES_PERMISSION(permission::b_channel_modify_sortorder, 1, channel_id);
 
     {
@@ -1329,6 +1495,24 @@ command_result ConnectedClient::handleCommandChannelMove(Command &cmd) {
                 }
             }
         } while ((current_channel = dynamic_pointer_cast<ServerChannel>(current_channel->parent())));
+    }
+
+    /* log all the updates */
+    serverInstance->action_logger()->channel_logger.log_channel_move(this->getServerId(), this->ref(), channel->channelId(),
+                                                                     old_parent_channel_id, channel->parent() ? channel->parent()->channelId() : 0,
+                                                                     old_channel_order, channel->channelOrder());
+
+    for(const auto& type_update : channel_type_updates) {
+        serverInstance->action_logger()->channel_logger.log_channel_edit(this->getServerId(), this->ref(), type_update->channelId(),
+            property::describe(property::CHANNEL_FLAG_PERMANENT),
+            "",
+            type_update->properties()[property::CHANNEL_FLAG_PERMANENT].value()
+        );
+        serverInstance->action_logger()->channel_logger.log_channel_edit(this->getServerId(), this->ref(), type_update->channelId(),
+            property::describe(property::CHANNEL_FLAG_SEMI_PERMANENT),
+            "",
+            type_update->properties()[property::CHANNEL_FLAG_SEMI_PERMANENT].value()
+        );
     }
 
     if(this->server) {
@@ -1442,8 +1626,17 @@ command_result ConnectedClient::handleCommandChannelAddPerm(Command &cmd) {
 
     auto permission_manager = channel->permissions();
     auto updateClients = false, update_join_permissions = false, update_channel_properties = false;
+    auto channelId = channel->channelId();
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to(permission_manager, permission::v2::PermissionUpdateType::set_value);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+            this->getServerId(),
+            this->ref(),
+            log::PermissionTarget::CHANNEL,
+            permission::v2::PermissionUpdateType::set_value,
+            channelId, channel->name(),
+            0, ""
+        );
 
         updateClients |= ppermission.is_client_view_property();
         update_join_permissions = ppermission.permission_type() == permission::i_channel_needed_join_power;
@@ -1480,8 +1673,17 @@ command_result ConnectedClient::handleCommandChannelDelPerm(Command &cmd) {
 
     auto permission_manager = channel->permissions();
     auto updateClients = false, update_join_permissions = false, update_channel_properties = false;
+    auto channelId = channel->channelId();
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to(permission_manager, permission::v2::PermissionUpdateType::delete_value);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+            this->getServerId(),
+            this->ref(),
+            log::PermissionTarget::CHANNEL,
+            permission::v2::PermissionUpdateType::delete_value,
+            channelId, channel->name(),
+            0, ""
+        );
 
         updateClients |= ppermission.is_client_view_property();
         update_join_permissions = ppermission.permission_type() == permission::i_channel_needed_join_power;
@@ -1586,6 +1788,14 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
     bool update_view{false};
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to_channel(mgr, permission::v2::PermissionUpdateType::delete_value, channel->channelId());
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                               this->getServerId(),
+                               this->ref(),
+                               log::PermissionTarget::CLIENT_CHANNEL,
+                               permission::v2::PermissionUpdateType::delete_value,
+                               cldbid, "",
+                               channel->channelId(), channel->name()
+        );
         update_view |= ppermission.is_client_view_property();
     }
 
@@ -1646,6 +1856,14 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
     bool update_view{false};
     for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to_channel(mgr, permission::v2::PermissionUpdateType::set_value, channel->channelId());
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                               this->getServerId(),
+                               this->ref(),
+                               log::PermissionTarget::CLIENT_CHANNEL,
+                               permission::v2::PermissionUpdateType::set_value,
+                               cldbid, "",
+                               channel->channelId(), channel->name()
+        );
         update_view |= ppermission.is_client_view_property();
     }
 

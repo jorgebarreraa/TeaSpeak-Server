@@ -19,6 +19,7 @@
 #include "../../weblist/WebListManager.h"
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
+#include "../../manager/ActionLogger.h"
 #include "helpers.h"
 
 #include <files/FileServer.h>
@@ -185,6 +186,7 @@ command_result ConnectedClient::handleCommandFTCreateDir(Command &cmd) {
     if(!virtual_file_server) return command_result{error::file_virtual_server_not_registered};
     auto& file_system = file::server()->file_system();
 
+    std::shared_lock channel_tree_lock{this->server->channel_tree_lock};
     auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
     if (!channel)
         return command_result{error::channel_invalid_id};
@@ -194,6 +196,7 @@ command_result ConnectedClient::handleCommandFTCreateDir(Command &cmd) {
 
     if(!channel->permission_granted(permission::i_ft_needed_directory_create_power, this->calculate_permission(permission::i_ft_directory_create_power, channel->channelId()), true))
         return command_result{permission::i_ft_directory_create_power};
+    channel_tree_lock.unlock();
 
     auto create_result = file_system.create_channel_directory(virtual_file_server, channel->channelId(), cmd["dirname"].string());
     if(!create_result->wait_for(kFileAPITimeout))
@@ -217,6 +220,8 @@ command_result ConnectedClient::handleCommandFTCreateDir(Command &cmd) {
         }
     }
 
+    serverInstance->action_logger()->file_logger.log_file_directory_create(this->getServerId(), this->ref(), channel->channelId(), cmd["dirname"].string());
+
     return command_result{error::ok};
 }
 
@@ -234,9 +239,12 @@ command_result ConnectedClient::handleCommandFTDeleteFile(Command &cmd) {
     ts::command_result_bulk response{};
     response.emplace_result_n(cmd.bulkCount(), error::ok);
 
+    std::vector<std::tuple<uint64_t, std::string>> file_log_info{};
+
     auto file_path = cmd["path"].string();
     std::shared_ptr<file::ExecuteResponse<file::filesystem::FileDeleteError, file::filesystem::FileDeleteResponse>> delete_response{};
     if (cmd[0].has("cid") && cmd["cid"] != 0) {
+        std::shared_lock channel_tree_lock{this->server->channel_tree_lock};
         auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
         if (!channel)
             return command_result{error::channel_invalid_id};
@@ -249,8 +257,11 @@ command_result ConnectedClient::handleCommandFTDeleteFile(Command &cmd) {
 
         std::vector<std::string> delete_files{};
         delete_files.reserve(cmd.bulkCount());
-        for(size_t index{0}; index < cmd.bulkCount(); index++)
+        file_log_info.reserve(cmd.bulkCount());
+        for(size_t index{0}; index < cmd.bulkCount(); index++) {
             delete_files.push_back(file_path + "/" + cmd[index]["name"].string());
+            file_log_info.emplace_back(channel->channelId(), file_path + "/" + cmd[index]["name"].string());
+        }
 
         delete_response = file_system.delete_channel_files(virtual_file_server, channel->channelId(), delete_files);
     } else {
@@ -261,6 +272,7 @@ command_result ConnectedClient::handleCommandFTDeleteFile(Command &cmd) {
 
             std::vector<std::string> delete_files{};
             delete_files.reserve(cmd.bulkCount());
+            file_log_info.reserve(cmd.bulkCount());
             for(size_t index{0}; index < cmd.bulkCount(); index++) {
                 auto file_name = cmd[index]["name"].string();
                 if(!file_name.starts_with("/icon_")) {
@@ -269,6 +281,7 @@ command_result ConnectedClient::handleCommandFTDeleteFile(Command &cmd) {
                 }
 
                 delete_files.push_back(file_name);
+                file_log_info.emplace_back(0, file_name);
             }
 
             delete_response = file_system.delete_icons(virtual_file_server, delete_files);
@@ -281,6 +294,7 @@ command_result ConnectedClient::handleCommandFTDeleteFile(Command &cmd) {
 
             std::vector<std::string> delete_files{};
             delete_files.reserve(cmd.bulkCount());
+            file_log_info.reserve(cmd.bulkCount());
             for(size_t index{0}; index < cmd.bulkCount(); index++) {
                 auto file_name = cmd[index]["name"].string();
                 if(!file_name.starts_with("/avatar_")) {
@@ -311,9 +325,12 @@ command_result ConnectedClient::handleCommandFTDeleteFile(Command &cmd) {
                     }
 
                     delete_files.push_back("/avatar_" + avId);
+                    file_log_info.emplace_back(0, "/avatar_" + avId);
                 } else {
                     this->properties()[property::CLIENT_FLAG_AVATAR] = "";
                     this->server->notifyClientPropertyUpdates(_this.lock(), deque<property::ClientProperties>{property::CLIENT_FLAG_AVATAR});
+                    delete_files.push_back("/avatar_" + this->getAvatarId());
+                    file_log_info.emplace_back(0, "/avatar_" + this->getAvatarId());
                 }
             }
 
@@ -341,13 +358,17 @@ command_result ConnectedClient::handleCommandFTDeleteFile(Command &cmd) {
 
     const auto& file_status = delete_response->response();
     size_t bulk_index{0};
-    for(const auto& file : file_status.delete_results) {
+    for(size_t index{0}; index < file_status.delete_results.size(); index++) {
+        const auto& file = file_status.delete_results[index];
+        const auto& log_file_info = file_log_info[index];
+
         while(response.response(bulk_index).error_code() != error::ok)
             bulk_index++;
 
         using Status = file::filesystem::FileDeleteResponse::StatusType;
         switch (file.status) {
             case Status::SUCCESS:
+                serverInstance->action_logger()->file_logger.log_file_delete(this->getServerId(), this->ref(), std::get<0>(log_file_info), std::get<1>(log_file_info));
                 /* we already emplaced success */
                 break;
 
@@ -491,8 +512,7 @@ command_result ConnectedClient::handleCommandFTGetFileInfo(ts::Command &cmd) {
                     auto avId = hex::hex(base64::decode(uid), 'a', 'q');
                     delete_files.push_back("/avatar_" + avId);
                 } else {
-                    this->properties()[property::CLIENT_FLAG_AVATAR] = "";
-                    this->server->notifyClientPropertyUpdates(_this.lock(), deque<property::ClientProperties>{property::CLIENT_FLAG_AVATAR});
+                    delete_files.push_back("/avatar_" + this->getAvatarId());
                 }
             }
 
@@ -641,8 +661,9 @@ command_result ConnectedClient::handleCommandFTInitUpload(ts::Command &cmd) {
             return command_result{error::file_transfer_client_quota_exceeded};
     }
 
-
+    ChannelId log_channel_id{0};
     if(cmd[0].has("cid") && cmd["cid"] != 0) { //Channel
+        std::shared_lock channel_tree_lock{this->server->channel_tree_lock};
         auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
         if (!channel)
             return command_result{error::channel_invalid_id, "Cant resolve channel"};
@@ -652,6 +673,7 @@ command_result ConnectedClient::handleCommandFTInitUpload(ts::Command &cmd) {
 
         ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_ft_needed_file_upload_power, permission::i_ft_file_upload_power, true);
         transfer_response = file::server()->file_transfer().initialize_channel_transfer(file::transfer::Transfer::DIRECTION_UPLOAD, virtual_file_server, channel->channelId(), info);
+        log_channel_id = channel->channelId();
     } else {
         if (cmd["path"].string().empty() && cmd["name"].string().starts_with("/icon_")) {
             auto max_size = this->calculate_permission(permission::i_max_icon_filesize, 0);
@@ -727,6 +749,7 @@ command_result ConnectedClient::handleCommandFTInitUpload(ts::Command &cmd) {
     result.put_unchecked(0, "proto", "1");
     this->sendCommand(result);
 
+    serverInstance->action_logger()->file_logger.log_file_upload(this->getServerId(), this->ref(), log_channel_id, info.file_path);
     return command_result{error::ok};
 }
 
@@ -781,7 +804,9 @@ command_result ConnectedClient::handleCommandFTInitDownload(ts::Command &cmd) {
     info.client_id = this->getClientId();
     info.max_concurrent_transfers = kMaxClientTransfers;
 
+    ChannelId log_channel_id{0};
     if(cmd[0].has("cid") && cmd["cid"] != 0) { //Channel
+        std::shared_lock channel_tree_lock{this->server->channel_tree_lock};
         auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
         if (!channel)
             return command_result{error::channel_invalid_id};
@@ -791,6 +816,7 @@ command_result ConnectedClient::handleCommandFTInitDownload(ts::Command &cmd) {
 
         ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_ft_needed_file_download_power, permission::i_ft_file_download_power, true);
         transfer_response = file::server()->file_transfer().initialize_channel_transfer(file::transfer::Transfer::DIRECTION_DOWNLOAD, virtual_file_server, channel->channelId(), info);
+        log_channel_id = channel->channelId();
     } else {
         if (cmd["path"].as<std::string>().empty() && cmd["name"].string().starts_with("/icon_")) {
             transfer_response = file::server()->file_transfer().initialize_icon_transfer(file::transfer::Transfer::DIRECTION_DOWNLOAD, virtual_file_server, info);
@@ -859,6 +885,7 @@ command_result ConnectedClient::handleCommandFTInitDownload(ts::Command &cmd) {
     result.put_unchecked(0, "seekpos", transfer->file_offset);
     this->sendCommand(result);
 
+    serverInstance->action_logger()->file_logger.log_file_download(this->getServerId(), this->ref(), log_channel_id, info.file_path);
     return command_result{error::ok};
 }
 
@@ -881,6 +908,7 @@ command_result ConnectedClient::handleCommandFTRenameFile(ts::Command &cmd) {
     auto channel_id = cmd["cid"].as<ChannelId>();
     auto target_channel_id = cmd[0].has("tcid") ? cmd["tcid"].as<ChannelId>() : channel_id;
 
+    std::shared_lock channel_tree_lock{this->server->channel_tree_lock};
     auto channel = this->server->channelTree->findChannel(channel_id);
     if (!channel)
         return command_result{error::channel_invalid_id};
@@ -900,6 +928,7 @@ command_result ConnectedClient::handleCommandFTRenameFile(ts::Command &cmd) {
 
         ACTION_REQUIRES_CHANNEL_PERMISSION(targetChannel, permission::i_ft_needed_file_rename_power, permission::i_ft_file_rename_power, true);
     }
+    channel_tree_lock.unlock();
 
 
     auto rename_response = file::server()->file_system().rename_channel_file(virtual_file_server, channel_id, cmd["oldname"].string(), target_channel_id, cmd["newname"].string());
@@ -933,6 +962,7 @@ command_result ConnectedClient::handleCommandFTRenameFile(ts::Command &cmd) {
         }
     }
 
+    serverInstance->action_logger()->file_logger.log_file_rename(this->getServerId(), this->ref(), channel_id, cmd["oldname"].string(), target_channel_id, cmd["newname"].string());
     return command_result{error::ok};
 }
 

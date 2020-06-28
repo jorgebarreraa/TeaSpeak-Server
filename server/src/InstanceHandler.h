@@ -27,6 +27,10 @@ namespace ts {
             class FileServerHandler;
         }
 
+        namespace log {
+            class ActionLogger;
+        }
+
         class InstanceHandler {
             public:
                 explicit InstanceHandler(SqlDataManager*);
@@ -51,6 +55,7 @@ namespace ts {
                 BanManager* banManager(){ return this->banMgr; }
                 ssl::SSLManager* sslManager(){ return this->sslMgr; }
                 sql::SqlManager* getSql(){ return sql->sql(); }
+                log::ActionLogger* action_logger() { return &*this->action_logger_; }
                 file::FileServerHandler* getFileServerHandler() { return this->file_server_handler_; }
 
                 std::chrono::time_point<std::chrono::system_clock> getStartTimestamp(){ return startTimestamp; }
@@ -120,7 +125,7 @@ namespace ts {
                 BanManager* banMgr = nullptr;
                 ssl::SSLManager* sslMgr = nullptr;
                 file::FileServerHandler* file_server_handler_{nullptr};
-
+                std::unique_ptr<log::ActionLogger> action_logger_{nullptr};
 
                 ts::Properties* _properties = nullptr;
 

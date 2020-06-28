@@ -561,8 +561,17 @@ command_result ConnectedClient::handleCommandPlaylistAddPerm(ts::Command &cmd) {
     if(!pparser.validate(this->ref(), 0))
         return pparser.build_command_result();
 
-    for(const auto& ppermission : pparser.iterate_valid_permissions())
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to(playlist->permission_manager(), permission::v2::PermissionUpdateType::set_value);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                               this->getServerId(),
+                               this->ref(),
+                               log::PermissionTarget::PLAYLIST,
+                               permission::v2::PermissionUpdateType::set_value,
+                               playlist->playlist_id(), "",
+                               0, ""
+        );
+    }
 
     return pparser.build_command_result();
 }
@@ -582,8 +591,17 @@ command_result ConnectedClient::handleCommandPlaylistDelPerm(ts::Command &cmd) {
     if(!pparser.validate(this->ref(), 0))
         return pparser.build_command_result();
 
-    for(const auto& ppermission : pparser.iterate_valid_permissions())
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to(playlist->permission_manager(), permission::v2::PermissionUpdateType::delete_value);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                               this->getServerId(),
+                               this->ref(),
+                               log::PermissionTarget::PLAYLIST,
+                               permission::v2::PermissionUpdateType::delete_value,
+                               playlist->playlist_id(), "",
+                               0, ""
+        );
+    }
 
     return pparser.build_command_result();
 }
@@ -705,8 +723,17 @@ command_result ConnectedClient::handleCommandPlaylistClientAddPerm(ts::Command &
     if(!pparser.validate(this->ref(), this->getClientDatabaseId()))
         return pparser.build_command_result();
 
-    for(const auto& ppermission : pparser.iterate_valid_permissions())
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to_channel(playlist->permission_manager(), permission::v2::PermissionUpdateType::set_value, client_id);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                               this->getServerId(),
+                               this->ref(),
+                               log::PermissionTarget::PLAYLIST_CLIENT,
+                               permission::v2::PermissionUpdateType::set_value,
+                               playlist->playlist_id(), "",
+                               client_id, ""
+        );
+    }
 
     return pparser.build_command_result();
 }
@@ -730,8 +757,17 @@ command_result ConnectedClient::handleCommandPlaylistClientDelPerm(ts::Command &
     if(!pparser.validate(this->ref(), this->getClientDatabaseId()))
         return pparser.build_command_result();
 
-    for(const auto& ppermission : pparser.iterate_valid_permissions())
+    for(const auto& ppermission : pparser.iterate_valid_permissions()) {
         ppermission.apply_to_channel(playlist->permission_manager(), permission::v2::PermissionUpdateType::delete_value, client_id);
+        ppermission.log_update(serverInstance->action_logger()->permission_logger,
+                               this->getServerId(),
+                               this->ref(),
+                               log::PermissionTarget::PLAYLIST_CLIENT,
+                               permission::v2::PermissionUpdateType::delete_value,
+                               playlist->playlist_id(), "",
+                               client_id, ""
+        );
+    }
 
     return pparser.build_command_result();
 }
