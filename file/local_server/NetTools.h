@@ -4,6 +4,7 @@
 #include <chrono>
 #include <mutex>
 #include <cassert>
+#include <array>
 
 #include <misc/spin_mutex.h>
 #include <numeric>
@@ -11,6 +12,7 @@
 namespace ts::server::file::networking {
     struct NetworkThrottle {
         constexpr static auto kThrottleTimespanMs{250};
+
         typedef uint8_t span_t;
 
         static NetworkThrottle kNoThrottle;

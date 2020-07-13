@@ -575,16 +575,16 @@ bool ConnectedClient::notifyClientNeededPermissions() {
     return true;
 }
 
-inline void write_command_result_error(ts::command_builder_bulk bulk, const command_result& result) {
-    bulk.put_unchecked("id", (uint32_t) result.error_code());
+inline void write_command_result_error(ts::command_builder_bulk bulk, const command_result& result, const std::string& errorCodeKey) {
+    bulk.put_unchecked(errorCodeKey, (uint32_t) result.error_code());
     bulk.put_unchecked("msg", findError(result.error_code()).message);
     if(result.is_permission_error())
         bulk.put_unchecked("failed_permid", (uint32_t) result.permission_id());
 }
 
-inline void write_command_result_detailed(ts::command_builder_bulk bulk, const command_result& result) {
+inline void write_command_result_detailed(ts::command_builder_bulk bulk, const command_result& result, const std::string& errorCodeKey) {
     auto details = result.details();
-    bulk.put_unchecked("id", (uint32_t) details->error_id);
+    bulk.put_unchecked(errorCodeKey, (uint32_t) details->error_id);
     bulk.put_unchecked("msg", findError(details->error_id).message);
 
     for(const auto& extra : details->extra_properties)
@@ -594,25 +594,34 @@ inline void write_command_result_detailed(ts::command_builder_bulk bulk, const c
 bool ConnectedClient::notifyError(const command_result& result, const std::string& retCode) {
     ts::command_builder command{"error"};
 
+    this->writeCommandResult(command, result);
+    if(!retCode.empty())
+        command.put_unchecked(0, "return_code", retCode);
+
+    this->sendCommand(command);
+    return true;
+}
+
+void ConnectedClient::writeCommandResult(ts::command_builder &cmd_builder, const command_result &result, const std::string& errorCodeKey) {
     switch(result.type()) {
         case command_result_type::error:
-            write_command_result_error(command.bulk(0), result);
+            write_command_result_error(cmd_builder.bulk(0), result, errorCodeKey);
             break;
         case command_result_type::detailed:
-            write_command_result_detailed(command.bulk(0), result);
+            write_command_result_detailed(cmd_builder.bulk(0), result, errorCodeKey);
             break;
 
         case command_result_type::bulked: {
             auto bulks = result.bulks();
-            command.reserve_bulks(bulks->size());
+            cmd_builder.reserve_bulks(bulks->size());
             for(size_t index{0}; index < bulks->size(); index++) {
                 auto& entry = bulks->at(index);
                 switch (entry.type()) {
                     case command_result_type::error:
-                        write_command_result_error(command.bulk(index), entry);
+                        write_command_result_error(cmd_builder.bulk(index), entry, errorCodeKey);
                         break;
                     case command_result_type::detailed:
-                        write_command_result_detailed(command.bulk(index), entry);
+                        write_command_result_detailed(cmd_builder.bulk(index), entry, errorCodeKey);
                         break;
                     case command_result_type::bulked:
                         assert(false);
@@ -621,8 +630,8 @@ bool ConnectedClient::notifyError(const command_result& result, const std::strin
             }
             if(bulks->empty()) {
                 logWarning(this->getServerId(), "{} Trying to send empty error bulk.", CLIENT_STR_LOG_PREFIX_(this));
-                command.put_unchecked(0, "id", (uint32_t) error::ok);
-                command.put_unchecked(0, "msg", findError(error::ok).message);
+                cmd_builder.put_unchecked(0, errorCodeKey, (uint32_t) error::ok);
+                cmd_builder.put_unchecked(0, "msg", findError(error::ok).message);
             }
             break;
         }
@@ -630,12 +639,6 @@ bool ConnectedClient::notifyError(const command_result& result, const std::strin
             assert(false);
             break;
     }
-
-    if(!retCode.empty())
-        command.put_unchecked(0, "return_code", retCode);
-
-    this->sendCommand(command);
-    return true;
 }
 
 inline std::shared_ptr<ViewEntry> pop_view_entry(std::deque<std::shared_ptr<ViewEntry>>& pool, ChannelId id) {

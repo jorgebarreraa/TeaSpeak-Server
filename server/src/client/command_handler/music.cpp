@@ -75,7 +75,7 @@ command_result ConnectedClient::handleCommandMusicBotCreate(Command& cmd) {
                                                     permission::i_client_music_create_modify_max_volume
                                             }, this->getChannelId());
 
-    auto permissions = map<permission::PermissionType, permission::v2::PermissionFlaggedValue>(permissions_list.begin(), permissions_list.end());
+    auto permissions = std::map<permission::PermissionType, permission::v2::PermissionFlaggedValue>(permissions_list.begin(), permissions_list.end());
 
     auto max_bots = permissions[permission::i_client_music_limit];
     if(max_bots.has_value) {

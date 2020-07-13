@@ -6,7 +6,6 @@
 #include <event2/event.h>
 #include <log/LogUtils.h>
 #include "./LocalFileProvider.h"
-#include "LocalFileProvider.h"
 
 using namespace ts::server::file;
 using namespace ts::server::file::transfer;

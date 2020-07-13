@@ -122,6 +122,7 @@ namespace ts {
 
                 /** Notifies general stuff **/
                 virtual bool notifyError(const command_result&, const std::string& retCode = "");
+                virtual void writeCommandResult(ts::command_builder&, const command_result&, const std::string& errorCodeKey = "id");
 
                 /** Notifies (after request) */
                 bool sendNeededPermissions(bool /* force an update */); /* invoke this because it dosn't spam the client */
@@ -597,7 +598,6 @@ namespace ts {
                 command_result handleCommandConversationMessageDelete(Command&);
 
                 command_result handleCommandLogView(Command&);
-                //CMD_TODO handleCommandLogAdd
                 command_result handleCommandLogQuery(Command&);
                 command_result handleCommandLogAdd(Command&);
 

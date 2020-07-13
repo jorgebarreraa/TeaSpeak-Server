@@ -258,7 +258,7 @@ namespace ts::server::file {
             bool enqueue_disk_buffer_bytes(const void* /* buffer */, size_t /* length */);
 
             /* these function clear the buffers and set the write disconnected flags to true so no new buffers will be enqueued */
-            void flush_network_buffer();
+            size_t flush_network_buffer();
             void flush_disk_buffer();
 
             [[nodiscard]] inline std::string log_prefix() const { return "[" + net::to_string(this->networking.address) + "]"; }

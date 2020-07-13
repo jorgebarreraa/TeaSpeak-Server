@@ -478,7 +478,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
         }
     } else if(client->transfer->direction == Transfer::DIRECTION_DOWNLOAD) {
         if(client->state == FileClient::STATE_DISCONNECTING) {
-            client->flush_disk_buffer(); /* just in case */
+            client->flush_disk_buffer(); /* just in case, file download usually don't write to the disk */
             return;
         }
 

@@ -806,6 +806,7 @@ void Conversation::process_write_queue(const std::chrono::system_clock::time_poi
                 }
             }
         }
+
         /* test if we have a block or create a new one at the begin of the file */
         if(!this->last_message_block) {
             //Note: If we reuse blocks we've to reorder them within message_blocks (newest blocks are at the end)
@@ -1003,6 +1004,7 @@ void Conversation::register_message(ts::ClientDbId sender_database_id, const std
         while(this->_last_messages.size() > this->_last_messages_limit)
             this->_last_messages.pop_front(); /* TODO: Use a iterator for delete to improve performance */
     }
+
     if(!this->volatile_only()) {
         {
             lock_guard lock(this->_write_queue_lock);
