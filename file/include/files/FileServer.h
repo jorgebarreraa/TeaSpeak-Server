@@ -172,7 +172,7 @@ namespace ts::server::file {
     }
 
     namespace transfer {
-        typedef uint32_t transfer_id;
+        typedef uint16_t transfer_id;
 
         struct Transfer {
             transfer_id server_transfer_id{0};
