@@ -168,7 +168,7 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
     block_flood = !permission::v2::permission_granted(1, permission_ignore_antiflood);
     if(server_ref)
         server_ref->notifyClientPropertyUpdates(_this.lock(), notifyList, notify_self);
-    this->updateTalkRights(permission_talk_power.has_value ? permission_talk_power.value : 0);
+    this->updateTalkRights(permission_talk_power);
 
     if((this->channels_view_power != permission_channel_view_power || this->channels_ignore_view != permission_channel_ignore_view_power) && notify_self && this->currentChannel && server_ref) {
         this->channels_view_power = permission_channel_view_power;
@@ -197,11 +197,11 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
     }
 }
 
-void ConnectedClient::updateTalkRights(permission::PermissionValue talk_power) {
+void ConnectedClient::updateTalkRights(permission::v2::PermissionFlaggedValue talk_power) {
     bool flag = false;
     flag |= this->properties()[property::CLIENT_IS_TALKER].as<bool>();
     if(!flag && this->currentChannel) {
-        flag = this->currentChannel->talk_power_granted({talk_power, talk_power != permNotGranted});
+        flag = this->currentChannel->talk_power_granted(talk_power);
     }
     this->allowedToTalk = flag;
 }

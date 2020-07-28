@@ -254,7 +254,7 @@ namespace ts {
                 std::shared_ptr<ConnectionInfoData> request_connection_info(const std::shared_ptr<ConnectedClient> & /* receiver */, bool& /* send temporary (no client response yet) */);
 
                 virtual void updateChannelClientProperties(bool /* lock channel tree */, bool /* notify our self */);
-                void updateTalkRights(permission::PermissionValue talk_power);
+                void updateTalkRights(permission::v2::PermissionFlaggedValue talk_power);
 
                 virtual std::shared_ptr<BanRecord> resolveActiveBan(const std::string& ip_address);
 

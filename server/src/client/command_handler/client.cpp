@@ -731,7 +731,7 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
         );
     }
     if(update_talk_rights)
-        client->updateTalkRights(client->properties()[property::CLIENT_TALK_POWER]);
+        client->updateTalkRights(client->calculate_permission(permission::i_client_talk_power, client->getChannelId()));
 
     if(this->server)
         this->server->notifyClientPropertyUpdates(client, updates);

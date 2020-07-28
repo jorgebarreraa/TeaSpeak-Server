@@ -1072,6 +1072,8 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
         }
         keys.push_back(&property);
     }
+    if(keys.empty())
+        return command_result{error::ok};
 
     unique_lock server_channel_w_lock(this->server ? this->server->channel_tree_lock : serverInstance->getChannelTreeLock(), defer_lock);
     if(require_write_lock) {

@@ -56,7 +56,6 @@ std::string TypedActionLogger<>::generate_insert(const std::string &table_name,
         result += ", " + TypedActionLogger::value_binding_name(index);
     result += ");";
 
-    debugMessage(0, "Insert query: {}", result);
     return result;
 }
 
