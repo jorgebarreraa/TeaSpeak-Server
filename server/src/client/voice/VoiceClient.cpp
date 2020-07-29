@@ -57,60 +57,32 @@ void VoiceClient::sendCommand0(const std::string_view& cmd, bool low, std::uniqu
 #endif
 }
 
-void VoiceClient::sendAcknowledge(uint16_t packetId, bool low) {
-    char buffer[2];
-    le2be16(packetId, buffer);
-
-    auto pflags = PacketFlag::Unencrypted | PacketFlag::NewProtocol;
-    this->connection->send_packet(low ? protocol::PacketType::ACK_LOW : protocol::PacketType::ACK, (PacketFlag::PacketFlag) pflags, buffer, 2);
-#ifdef PKT_LOG_ACK
-    logTrace(this->getServerId(), "{}[Acknowledge][Server -> Client] Sending acknowledge for {}", CLIENT_STR_LOG_PREFIX, packetId);
-#endif
-}
-
 void VoiceClient::tick(const std::chrono::system_clock::time_point &time) {
     SpeakingClient::tick(time);
     {
         ALARM_TIMER(A1, "VoiceClient::tick", milliseconds(3));
         if(this->state == ConnectionState::CONNECTED) {
-            if(this->lastPingRequest > this->lastPingResponse) { //Client is behind :)
-                if(this->lastPingRequest - this->lastPingResponse > chrono::seconds(20)) {
-                    debugMessage(this->getServerId(), "{} Got a ping timeout. (Last successful ping: {}ms ago. Last request {}ms. Last response {}ms). Trying to recover via command acknowledge.",
-                                 CLIENT_STR_LOG_PREFIX,
-                                 duration_cast<milliseconds>(this->lastPingRequest - this->lastPingResponse).count(),
-                                 duration_cast<milliseconds>(time - this->lastPingRequest).count(),
-                                 duration_cast<milliseconds>(time - this->lastPingResponse).count());
-
-                    bool force;
-                    this->request_connection_info(nullptr, force);
-                    this->lastPingResponse = system_clock::now();
-                    return;
-                }
-            }
-            if(time - this->lastPingRequest >= chrono::milliseconds(1000)) {
-                //TODO calculate the ping smooth
-                if(this->lastPingResponse < this->lastPingRequest){
-                    if(time - this->lastPingRequest >= chrono::milliseconds(1500)) { //Max
-                        this->sendPingRequest();
-                    }
-                } else
-                    this->sendPingRequest();
-            }
-
+            this->connection->ping_handler().tick(time);
             this->connection->packet_statistics().tick();
         } else if(this->state == ConnectionState::INIT_LOW || this->state == ConnectionState::INIT_HIGH) {
-            if(this->last_packet_handshake.time_since_epoch().count() != 0) {
-                if(time - this->last_packet_handshake > seconds(5)) {
+            /* FIXME: Handshake timeout */
+            auto last_command = this->connection->crypt_setup_handler().last_handled_command();
+            if(last_command.time_since_epoch().count() != 0) {
+                if(time - last_command > seconds(5)) {
                     debugMessage(this->getServerId(), "{} Got handshake timeout. {}. State: {} Time: {}", CLIENT_STR_LOG_PREFIX,
                                  this->getLoggingPeerIp() + ":" + to_string(this->getPeerPort()),
                                  this->state == ConnectionState::INIT_HIGH ? "INIT_HIGH" : "INIT_LOW",
-                                 duration_cast<seconds>(time - this->last_packet_handshake).count()
+                                 duration_cast<seconds>(time - last_command).count()
                     );
                     this->close_connection(system_clock::now() + seconds(1));
                 }
             }
         }
     }
+}
+
+std::chrono::milliseconds VoiceClient::current_ping() {
+    return this->connection->ping_handler().current_ping();
 }
 
 bool VoiceClient::disconnect(const std::string &reason) {
@@ -273,7 +245,7 @@ void VoiceClient::finalDisconnect() {
 }
 
 void VoiceClient::execute_handle_packet(const std::chrono::system_clock::time_point &time) {
-    this->connection->execute_handle_command_packets(time);
+    this->server_command_executor_.execute_handle_command_packets(time);
 }
 
 void VoiceClient::send_voice_packet(const pipes::buffer_view &voice_buffer, const SpeakingClient::VoicePacketFlags &flags) {

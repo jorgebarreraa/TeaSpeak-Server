@@ -6,7 +6,6 @@
 #include <src/client/SpeakingClient.h>
 
 #include "../../InstanceHandler.h"
-#include "../../geo/GeoLocation.h"
 #include "VoiceClient.h"
 
 using namespace std;
@@ -15,6 +14,25 @@ using namespace ts::server;
 using namespace ts::protocol;
 using namespace ts;
 
+void VoiceClient::handlePacketCommand(const pipes::buffer_view& command_string) {
+    std::unique_ptr<Command> command;
+    command_result result{};
+    try {
+        command = make_unique<Command>(Command::parse(command_string, true, !ts::config::server::strict_ut8_mode));
+    } catch(std::invalid_argument& ex) {
+        result.reset(command_result{error::parameter_convert, std::string{ex.what()}});
+        goto handle_error;
+    } catch(std::exception& ex) {
+        result.reset(command_result{error::parameter_convert, std::string{ex.what()}});
+        goto handle_error;
+    }
+
+    this->handleCommandFull(*command, true);
+    return;
+    handle_error:
+    this->notifyError(result);
+    result.release_data();
+}
 
 command_result VoiceClient::handleCommand(ts::Command &command) {
     threads::MutexLock l2(this->command_lock);
@@ -56,23 +74,25 @@ inline bool calculate_security_level(int& result, ecc_key* pubKey, size_t offset
 }
 
 command_result VoiceClient::handleCommandClientInit(Command &cmd) {
-    this->crypto.client_init = true;
-    this->connection->packet_encoder().acknowledge_manager().reset();
-
     if(this->getType() == ClientType::CLIENT_TEAMSPEAK) {
-        int securityLevel;
-        if(!calculate_security_level(securityLevel, this->crypto.remote_key.get(), cmd["client_key_offset"])) {
-            logError(this->getServerId(), "[{}] Failed to calculate security level. Error code: {}", CLIENT_STR_LOG_PREFIX, securityLevel);
+        auto client_identity = this->connection->crypt_setup_handler().identity_key();
+
+        int security_level;
+        if(!calculate_security_level(security_level, &*client_identity, cmd["client_key_offset"])) {
+            logError(this->getServerId(), "[{}] Failed to calculate security level. Error code: {}", CLIENT_STR_LOG_PREFIX, security_level);
             return command_result{error::vs_critical};
         }
-        if(securityLevel < 8)
+
+        if(security_level < 8) {
             return command_result{error::client_could_not_validate_identity};
+        }
 
         auto requiredLevel = this->getServer()->properties()[property::VIRTUALSERVER_NEEDED_IDENTITY_SECURITY_LEVEL].as<uint8_t>();
-        if(securityLevel < requiredLevel) return command_result{error::client_could_not_validate_identity, to_string(requiredLevel)};
+        if(security_level < requiredLevel) {
+            return command_result{error::client_could_not_validate_identity, to_string(requiredLevel)};
+        }
     }
 
-    this->lastPingResponse = std::chrono::system_clock::now();
     return SpeakingClient::handleCommandClientInit(cmd);
 }
 

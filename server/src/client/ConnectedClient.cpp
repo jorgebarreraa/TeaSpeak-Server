@@ -603,42 +603,7 @@ bool ConnectedClient::notifyError(const command_result& result, const std::strin
 }
 
 void ConnectedClient::writeCommandResult(ts::command_builder &cmd_builder, const command_result &result, const std::string& errorCodeKey) {
-    switch(result.type()) {
-        case command_result_type::error:
-            write_command_result_error(cmd_builder.bulk(0), result, errorCodeKey);
-            break;
-        case command_result_type::detailed:
-            write_command_result_detailed(cmd_builder.bulk(0), result, errorCodeKey);
-            break;
-
-        case command_result_type::bulked: {
-            auto bulks = result.bulks();
-            cmd_builder.reserve_bulks(bulks->size());
-            for(size_t index{0}; index < bulks->size(); index++) {
-                auto& entry = bulks->at(index);
-                switch (entry.type()) {
-                    case command_result_type::error:
-                        write_command_result_error(cmd_builder.bulk(index), entry, errorCodeKey);
-                        break;
-                    case command_result_type::detailed:
-                        write_command_result_detailed(cmd_builder.bulk(index), entry, errorCodeKey);
-                        break;
-                    case command_result_type::bulked:
-                        assert(false);
-                        break;
-                }
-            }
-            if(bulks->empty()) {
-                logWarning(this->getServerId(), "{} Trying to send empty error bulk.", CLIENT_STR_LOG_PREFIX_(this));
-                cmd_builder.put_unchecked(0, errorCodeKey, (uint32_t) error::ok);
-                cmd_builder.put_unchecked(0, "msg", findError(error::ok).message);
-            }
-            break;
-        }
-        default:
-            assert(false);
-            break;
-    }
+    result.build_error_response(cmd_builder, errorCodeKey);
 }
 
 inline std::shared_ptr<ViewEntry> pop_view_entry(std::deque<std::shared_ptr<ViewEntry>>& pool, ChannelId id) {

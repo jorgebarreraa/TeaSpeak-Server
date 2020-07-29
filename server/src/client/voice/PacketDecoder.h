@@ -17,7 +17,7 @@ namespace ts::stats {
     class ConnectionStatistics;
 }
 
-namespace ts::server::server::udp {
+    namespace ts::server::server::udp {
     struct CommandFragment {
         uint16_t packet_id{0};
         uint16_t packet_generation{0};
@@ -116,7 +116,7 @@ namespace ts::server::server::udp {
             callback_send_acknowledge_t callback_send_acknowledge{[](auto, auto, auto){}}; /* needs to be valid all the time! */
         private:
             connection::CryptHandler* crypt_handler_{nullptr};
-            
+
             spin_mutex incoming_generation_estimator_lock{};
             std::array<protocol::generation_estimator, 9> incoming_generation_estimators{}; /* implementation is thread save */
 

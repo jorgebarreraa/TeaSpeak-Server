@@ -15,6 +15,7 @@
 #include "VoiceClientConnection.h"
 #include "src/server/PrecomputedPuzzles.h"
 #include "../../lincense/TeamSpeakLicense.h"
+#include "./ServerCommandExecutor.h"
 
 //#define LOG_INCOMPING_PACKET_FRAGMENTS
 //#define LOG_AUTO_ACK_AUTORESPONSE
@@ -36,6 +37,11 @@ namespace ts {
         class VoiceClientConnection;
     }
     namespace server {
+        namespace server::udp {
+            class ServerCommandExecutor;
+            class CryptSetupHandler;
+        }
+
         class VirtualServer;
 
         class VoiceClient : public SpeakingClient {
@@ -45,6 +51,9 @@ namespace ts {
                 friend class ts::connection::VoiceClientConnection;
                 friend class ConnectedClient;
                 friend class io::IOServerHandler;
+                friend class server::udp::ServerCommandExecutor;
+                friend class server::udp::CryptSetupHandler;
+                using ServerCommandExecutor = ts::server::server::udp::ServerCommandExecutor;
             public:
                 VoiceClient(const std::shared_ptr<VoiceServer>& server,const sockaddr_storage*);
                 ~VoiceClient() override;
@@ -58,15 +67,16 @@ namespace ts {
 
                 /* Note: Order is only guaranteed if progressDirectly is on! */
                 virtual void sendCommand0(const std::string_view& /* data */, bool low = false, std::unique_ptr<threads::Future<bool>> listener = nullptr);
-                virtual void sendAcknowledge(uint16_t packetId, bool low = false);
 
                 connection::VoiceClientConnection* getConnection(){ return connection; }
                 std::shared_ptr<VoiceServer> getVoiceServer(){ return voice_server; }
 
-                [[nodiscard]] inline std::chrono::milliseconds current_ping(){ return ping; }
+                [[nodiscard]] std::chrono::milliseconds current_ping();
                 [[nodiscard]] float current_ping_deviation();
 
                 [[nodiscard]] float current_packet_loss() const;
+
+                [[nodiscard]] inline auto& server_command_executor() { return this->server_command_executor_; }
             private:
                 connection::VoiceClientConnection* connection;
 
@@ -78,29 +88,12 @@ namespace ts {
 
                 /* Attention these handle callbacks are not thread save! */
                 void handlePacketCommand(const pipes::buffer_view&);
-                void handlePacketAck(const protocol::ClientPacketParser&);
-                void handlePacketVoice(const protocol::ClientPacketParser&);
-                void handlePacketVoiceWhisper(const protocol::ClientPacketParser&);
-                void handlePacketPing(const protocol::ClientPacketParser&);
-                void handlePacketInit(const protocol::ClientPacketParser&);
             public:
                 void send_voice_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;
                 void send_voice_whisper_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;
 
             protected:
                 virtual command_result handleCommand(Command &command) override;
-
-                //Some helper method
-                void sendPingRequest();
-
-                //Ping/pong
-                uint16_t lastPingId = 0;
-                std::chrono::milliseconds ping = std::chrono::milliseconds(0);
-                std::chrono::system_clock::time_point lastPingResponse;
-                std::chrono::system_clock::time_point lastPingRequest;
-
-                std::chrono::system_clock::time_point last_packet_handshake;
-
             private:
                 int socket = 0;
                 io::pktinfo_storage address_info;
@@ -109,26 +102,13 @@ namespace ts {
                 bool final_disconnected = false;
 
                 //General TS3 manager commands
-                command_result handleCommandClientInitIv(Command&);
-                command_result handleCommandClientEk(Command&);
                 command_result handleCommandClientInit(Command&) override;
                 command_result handleCommandClientDisconnect(Command&);
 
                 //Locked by finalDisconnect, disconnect and close connection
                 std::shared_ptr<threads::Thread> flushing_thread;
 
-                struct {
-                    bool client_init = false;
-                    bool new_protocol = false;
-                    bool protocol_encrypted = false;
-                    bool is_teaspeak_client = false;
-
-                    uint32_t client_time = 0;
-                    std::string alpha;
-                    std::string beta;
-                    std::shared_ptr<LicenseChainData> chain_data;
-                    std::shared_ptr<ecc_key> remote_key;
-                } crypto;
+                ServerCommandExecutor server_command_executor_{this};
 
                 std::shared_ptr<event::ProxiedEventEntry<VoiceClient>> event_handle_packet;
                 void execute_handle_packet(const std::chrono::system_clock::time_point& /* scheduled */);

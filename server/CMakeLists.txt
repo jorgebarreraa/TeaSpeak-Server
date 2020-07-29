@@ -47,8 +47,7 @@ set(SERVER_SOURCE_FILES
         src/client/voice/VoiceClient.cpp
         src/client/voice/VoiceClientHandschake.cpp
         src/client/voice/VoiceClientCommandHandler.cpp
-        src/client/voice/VoiceClientPacketHandler.cpp
-        src/client/voice/VoiceClientView.cpp
+        src/client/voice/VoiceClientConnectionPacketHandler.cpp
         src/client/voice/PacketStatistics.cpp
         src/TS3ServerClientManager.cpp
         src/VirtualServer.cpp
@@ -150,6 +149,9 @@ set(SERVER_SOURCE_FILES
 
         src/client/voice/PacketDecoder.cpp
         src/client/voice/PacketEncoder.cpp
+        src/client/voice/ServerCommandExecutor.cpp
+        src/client/voice/PingHandler.cpp
+        src/client/voice/CryptSetupHandler.cpp
 
 )
 if (COMPILE_WEB_CLIENT)

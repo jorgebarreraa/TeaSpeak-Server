@@ -330,7 +330,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
                     auto new_address = net::to_string(remote_address);
 
                     auto command = "dummy_ipchange old_ip=" + old_address + " new_ip=" + new_address;
-                    client->connection->force_insert_command(pipes::buffer_view{command.data(), command.length()});
+                    client->server_command_executor().force_insert_command(pipes::buffer_view{command.data(), command.length()});
                     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
                     io::DatagramPacket::extract_info(message, client->address_info);
                 }

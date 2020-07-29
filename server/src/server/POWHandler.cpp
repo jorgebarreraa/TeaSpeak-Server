@@ -270,7 +270,9 @@ void POWHandler::handle_puzzle_solve(const std::shared_ptr<ts::server::POWHandle
 
     auto voice_client = this->register_verified_client(client);
     if(voice_client) {
-        voice_client->connection->force_insert_command(command);
+        auto rcommand = server::udp::ReassembledCommand::allocate(command.length());
+        memcpy(rcommand->command(), command.data_ptr(), rcommand->length());
+        voice_client->connection->handlePacketCommand(rcommand);
         client->state = LowHandshakeState::COMPLETED;
     } else {
         #ifdef POW_ERROR
@@ -307,8 +309,8 @@ shared_ptr<VoiceClient> POWHandler::register_verified_client(const std::shared_p
 
         debugMessage(this->get_server_id(), "Having new voice client. Remote address: {}", voice_client->getLoggingPeerIp() +":" + to_string(voice_client->getPeerPort()));
     }
-    voice_client->crypto.client_time = client->client_version;
-    voice_client->last_packet_handshake = system_clock::now();
+    voice_client->getConnection()->crypt_setup_handler().set_client_protocol_time(client->client_version);
+    //voice_client->last_packet_handshake = system_clock::now();
 
     return voice_client;
 }
