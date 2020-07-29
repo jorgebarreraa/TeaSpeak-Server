@@ -1,0 +1,344 @@
+//
+// Created by WolverinDEV on 09/03/2020.
+//
+#include "PacketEncoder.h"
+
+#include <protocol/buffers.h>
+#include <protocol/AcknowledgeManager.h>
+#include <protocol/CompressionHandler.h>
+#include <protocol/CryptHandler.cpp>
+
+#include "../../ConnectionStatistics.h"
+
+using namespace ts;
+using namespace ts::server::server::udp;
+
+PacketEncoder::PacketEncoder(ts::connection::CryptHandler *crypt_handler, client::PacketStatistics* pstats)
+    : crypt_handler_{crypt_handler}, packet_statistics_{pstats} {
+
+    this->acknowledge_manager_.callback_data = this;
+    this->acknowledge_manager_.destroy_packet = [](void* packet) {
+        reinterpret_cast<OutgoingServerPacket*>(packet)->unref();
+    };
+    this->acknowledge_manager_.callback_resend_failed = [](void* this_ptr, const auto& entry) {
+        auto encoder = reinterpret_cast<PacketEncoder*>(this_ptr);
+        encoder->callback_resend_failed(encoder->callback_data, entry);
+    };
+}
+
+PacketEncoder::~PacketEncoder() {
+    this->reset();
+}
+
+void PacketEncoder::reset() {
+    this->acknowledge_manager_.reset();
+
+    protocol::OutgoingServerPacket *whead, *rhead;
+    {
+        std::lock_guard wlock{this->write_queue_mutex};
+        whead = std::exchange(this->encrypt_queue_head, nullptr);
+        rhead = std::exchange(this->resend_queue_head, nullptr);
+
+        this->encrypt_queue_tail = &this->encrypt_queue_head;
+        this->resend_queue_tail = &this->resend_queue_head;
+    }
+
+    while(whead) {
+        auto next = whead->next;
+        whead->unref();
+        whead = next;
+    }
+
+    while(rhead) {
+        auto next = rhead->next;
+        rhead->unref();
+        rhead = next;
+    }
+}
+
+void PacketEncoder::send_packet(ts::protocol::OutgoingServerPacket *packet) {
+    uint32_t full_id;
+    {
+        std::lock_guard id_lock{this->packet_id_mutex};
+        full_id = this->packet_id_manager.generate_full_id(packet->packet_type());
+    }
+    packet->set_packet_id(full_id & 0xFFFFU);
+    packet->generation = full_id >> 16U;
+
+    {
+        std::lock_guard qlock{this->write_queue_mutex};
+        *this->encrypt_queue_tail = packet;
+        this->encrypt_queue_tail = &packet->next;
+    }
+
+    this->callback_request_write(this->callback_data);
+
+    auto category = stats::ConnectionStatistics::category::from_type(packet->packet_type());
+    this->callback_connection_stats(this->callback_data, category, packet->packet_length() + 96); /* 96 for the UDP packet overhead */
+}
+
+
+#define MAX_COMMAND_PACKET_PAYLOAD_LENGTH (487)
+void PacketEncoder::send_command(const std::string_view &command, bool low, std::unique_ptr<threads::Future<bool>> ack_listener) {
+    bool own_data_buffer{false};
+    void* own_data_buffer_ptr; /* imutable! */
+
+    const char* data_buffer{command.data()};
+    size_t data_length{command.length()};
+
+    uint8_t head_pflags{0};
+    PacketType ptype{low ? PacketType::COMMAND_LOW : PacketType::COMMAND};
+    protocol::OutgoingServerPacket *packets_head{nullptr};
+    protocol::OutgoingServerPacket **packets_tail{&packets_head};
+
+    /* only compress "long" commands */
+    if(command.size() > 100) {
+        size_t max_compressed_payload_size = compression::qlz_compressed_size(command.data(), command.length());
+        auto compressed_buffer = ::malloc(max_compressed_payload_size);
+
+        size_t compressed_size{max_compressed_payload_size};
+        if(!compression::qlz_compress_payload(command.data(), command.length(), compressed_buffer, &compressed_size)) {
+            logCritical(0, "Failed to compress command packet. Dropping packet");
+            ::free(compressed_buffer);
+            return;
+        }
+
+        /* we don't need to make the command longer than it is */
+        if(compressed_size < command.length()) {
+            own_data_buffer = true;
+            data_buffer = (char*) compressed_buffer;
+            own_data_buffer_ptr = compressed_buffer;
+            data_length = compressed_size;
+            head_pflags |= PacketFlag::Compressed;
+        } else {
+            ::free(compressed_buffer);
+        }
+    }
+
+    uint8_t ptype_and_flags{(uint8_t) ((uint8_t) ptype | (uint8_t) PacketFlag::NewProtocol)};
+    if(data_length > MAX_COMMAND_PACKET_PAYLOAD_LENGTH) {
+        auto chunk_count = (size_t) ceil((float) data_length / (float) MAX_COMMAND_PACKET_PAYLOAD_LENGTH);
+        auto chunk_size = (size_t) ceil((float) data_length / (float) chunk_count);
+
+        while(true) {
+            auto bytes = min(chunk_size, data_length);
+            auto packet = protocol::allocate_outgoing_packet(bytes);
+            packet->type_and_flags = ptype_and_flags;
+            memcpy(packet->payload, data_buffer, bytes);
+
+            *packets_tail = packet;
+            packets_tail = &packet->next;
+
+            data_length -= bytes;
+            if(data_length == 0) {
+                packet->type_and_flags |= PacketFlag::Fragmented;
+                break;
+            }
+            data_buffer += bytes;
+        }
+        packets_head->type_and_flags |= PacketFlag::Fragmented;
+    } else {
+        auto packet = protocol::allocate_outgoing_packet(data_length);
+        packet->type_and_flags = ptype_and_flags;
+
+        memcpy(packet->payload, data_buffer, data_length);
+
+        packets_head = packet;
+        packets_tail = &packet->next;
+    }
+
+
+    {
+        std::lock_guard id_lock{this->packet_id_mutex};
+        uint32_t full_id;
+        auto head = packets_head;
+        while(head) {
+            full_id = this->packet_id_manager.generate_full_id(ptype);
+
+            head->set_packet_id(full_id & 0xFFFFU);
+            head->generation = full_id >> 16U;
+            head = head->next;
+        }
+    }
+    packets_head->type_and_flags |= head_pflags;
+
+    /* general stats */
+    auto head = packets_head;
+    while(head) {
+        this->callback_connection_stats(this->callback_data, StatisticsCategory::COMMAND, head->packet_length() + 96); /* 96 for the UDP overhead */
+        head = head->next;
+    }
+
+    /* loss stats */
+    {
+        auto head = packets_head;
+        while(head) {
+            auto full_packet_id = (uint32_t) (head->generation << 16U) | head->packet_id();
+            this->packet_statistics_->send_command(head->packet_type(), full_packet_id);
+
+            /* increase a reference for the ack handler */
+            head->ref();
+
+            /* Even thou the packet is yet unencrypted, it will be encrypted with the next write. The next write will be before the next resend because the next ptr must be null in order to resend a packet */
+            if(&head->next == packets_tail)
+                this->acknowledge_manager_.process_packet(ptype, full_packet_id, head, std::move(ack_listener));
+            else
+                this->acknowledge_manager_.process_packet(ptype, full_packet_id, head, nullptr);
+
+            head = head->next;
+        }
+    }
+
+    {
+        std::lock_guard qlock{this->write_queue_mutex};
+        *this->encrypt_queue_tail = packets_head;
+        this->encrypt_queue_tail = packets_tail;
+    }
+    this->callback_request_write(this->callback_data);
+
+    if(own_data_buffer)
+        ::free(own_data_buffer_ptr);
+}
+
+void PacketEncoder::encrypt_pending_packets() {
+    OutgoingServerPacket* packets_head;
+    {
+        std::lock_guard wlock{this->write_queue_mutex};
+        packets_head = this->encrypt_queue_head;
+        this->encrypt_queue_head = nullptr;
+        this->encrypt_queue_tail = &this->encrypt_queue_head;
+    }
+
+    if(!packets_head)
+        return;
+
+    auto packet = packets_head;
+    while(packet) {
+        this->prepare_outgoing_packet(packet);
+        packet = packet->next;
+    }
+}
+
+bool PacketEncoder::prepare_outgoing_packet(ts::protocol::OutgoingServerPacket *packet) {
+    if(packet->type_and_flags & PacketFlag::Unencrypted) {
+        this->crypt_handler_->write_default_mac(packet->mac);
+    } else {
+        CryptHandler::key_t crypt_key{};
+        CryptHandler::nonce_t crypt_nonce{};
+        std::string error{};
+
+        if(!this->crypt_handler_->encryption_initialized()) {
+            crypt_key = CryptHandler::kDefaultKey;
+            crypt_nonce = CryptHandler::kDefaultNonce;
+        } else {
+            if(!this->crypt_handler_->generate_key_nonce(false, (uint8_t) packet->packet_type(), packet->packet_id(), packet->generation, crypt_key, crypt_nonce)) {
+                this->callback_crypt_error(this->callback_data, CryptError::KEY_GENERATION_FAILED, "");
+                return false;
+            }
+        }
+
+        auto crypt_result = this->crypt_handler_->encrypt((char*) packet->packet_data() + ServerPacketP::kHeaderOffset, ServerPacketP::kHeaderLength,
+                                                        packet->payload, packet->payload_size,
+                                                        packet->mac,
+                                                        crypt_key, crypt_nonce, error);
+        if(!crypt_result) {
+            this->callback_crypt_error(this->callback_data, CryptError::KEY_GENERATION_FAILED, error);
+            return false;
+        }
+    }
+    return true;
+}
+
+PacketEncoder::BufferPopResult PacketEncoder::pop_write_buffer(protocol::OutgoingServerPacket *&result) {
+    bool need_prepare_packet{false}, more_packets{false};
+    {
+        std::lock_guard wlock{this->write_queue_mutex};
+        if(this->resend_queue_head) {
+            result = this->resend_queue_head;
+            if(result->next) {
+                assert(this->resend_queue_tail != &result->next);
+                this->resend_queue_head = result->next;
+            } else {
+                assert(this->resend_queue_tail == &result->next);
+                this->resend_queue_head = nullptr;
+                this->resend_queue_tail = &this->resend_queue_head;
+            }
+        } else if(this->encrypt_queue_head) {
+            result = this->encrypt_queue_head;
+            if(result->next) {
+                assert(this->encrypt_queue_tail != &result->next);
+                this->encrypt_queue_head = result->next;
+            } else {
+                assert(this->encrypt_queue_tail == &result->next);
+                this->encrypt_queue_head = nullptr;
+                this->encrypt_queue_tail = &this->encrypt_queue_head;
+            }
+            need_prepare_packet = true;
+        } else {
+            return BufferPopResult::DRAINED;
+        }
+        result->next = nullptr;
+        more_packets = this->resend_queue_head != nullptr || this->encrypt_queue_head != nullptr;
+    }
+
+    if(need_prepare_packet)
+        this->prepare_outgoing_packet(result);
+    return more_packets ? BufferPopResult::MORE_AVAILABLE : BufferPopResult::DRAINED;
+}
+
+void PacketEncoder::execute_resend(const std::chrono::system_clock::time_point &now, std::chrono::system_clock::time_point &next) {
+    std::deque<std::shared_ptr<connection::AcknowledgeManager::Entry>> buffers{};
+    std::string error{};
+
+    this->acknowledge_manager_.execute_resend(now, next, buffers);
+
+    if(!buffers.empty()) {
+        size_t send_count{0};
+        {
+            lock_guard wlock{this->write_queue_mutex};
+            for(auto& buffer : buffers) {
+                auto packet = (protocol::OutgoingServerPacket*) buffer->packet_ptr;
+
+                /* Test if the packet is still in the write/enqueue queue */
+                if(packet->next)
+                    continue;
+
+                if(&packet->next == this->encrypt_queue_tail || &packet->next == this->resend_queue_tail)
+                    continue;
+
+                packet->ref(); /* for the write queue again */
+                *this->resend_queue_tail = packet;
+                this->resend_queue_tail = &packet->next;
+
+                send_count++;
+                buffer->resend_count++;
+
+                this->packet_statistics_->send_command((protocol::PacketType) buffer->packet_type, buffer->packet_full_id);
+            }
+        }
+
+        this->callback_request_write(this->callback_data);
+        this->callback_resend_stats(this->callback_data, buffers.size());
+    }
+}
+
+bool PacketEncoder::wait_empty_write_and_prepare_queue(chrono::time_point<chrono::system_clock> until) {
+    while(true) {
+        {
+            std::lock_guard wlock{this->write_queue_mutex};
+            if(this->encrypt_queue_head)
+                goto _wait;
+
+            if(this->resend_queue_head)
+                goto _wait;
+        }
+        break;
+
+        _wait:
+        if(until.time_since_epoch().count() != 0 && std::chrono::system_clock::now() > until)
+            return false;
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return true;
+}

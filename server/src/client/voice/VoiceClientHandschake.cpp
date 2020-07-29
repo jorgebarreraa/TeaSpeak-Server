@@ -1,6 +1,5 @@
 #include <tommath.h>
 #include <tomcrypt.h>
-#include <misc/endianness.h>
 #include <misc/digest.h>
 #include <misc/base64.h>
 #include <openssl/sha.h>
@@ -9,7 +8,6 @@
 
 #include "VoiceClient.h"
 #include "../../InstanceHandler.h"
-#include "../../server/VoiceServer.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -69,7 +67,7 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
     state_lock.unlock();
 
     this->connection->reset();
-    this->connection->register_initiv_packet();
+    this->connection->packet_decoder().register_initiv_packet();
     this->connection->packet_statistics().reset_offsets();
     this->crypto.protocol_encrypted = false;
 
@@ -168,7 +166,7 @@ ts::command_result VoiceClient::handleCommandClientInitIv(Command& command) {
                 this->handshake.state = HandshakeState::SUCCEEDED; /* we're doing the verify via TeamSpeak */
             }
             this->sendCommand0(initivexpand.build()); //If we setup the encryption now
-            this->connection->encrypt_write_queue();
+            this->connection->packet_encoder().encrypt_pending_packets();
         }
 
         {
@@ -191,7 +189,8 @@ ts::command_result VoiceClient::handleCommandClientEk(Command& cmd) {
     auto private_key = this->crypto.chain_data->chain->generatePrivateKey(this->crypto.chain_data->root_key, this->crypto.chain_data->root_index);
 
     this->connection->getCryptHandler()->setupSharedSecretNew(this->crypto.alpha, this->crypto.beta, (char*) private_key.data(), client_key.data());
-    this->connection->acknowledge_handler.reset();
+    this->connection->packet_encoder().acknowledge_manager().reset();
+
     this->crypto.protocol_encrypted = true;
     this->sendAcknowledge(1); //Send the encrypted acknowledge (most the times the second packet; If not we're going into the resend loop)
     return ts::command_result{error::ok};

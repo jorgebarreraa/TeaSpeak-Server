@@ -472,7 +472,7 @@ namespace ts::server::log {
             void log_permission_add_value(
                     ServerId /* server id */,
                     const std::shared_ptr<ConnectedClient>& /* editor (may be null) */,
-                    server::log::PermissionTarget /* target */,
+                    ts::server::log::PermissionTarget /* target */,
                     uint64_t /* id1 */, const std::string& /* id1 name */,
                     uint64_t /* id2 */, const std::string& /* id2 name */,
                     const permission::PermissionTypeEntry& /* permission */,
@@ -483,7 +483,7 @@ namespace ts::server::log {
             void log_permission_add_grant(
                     ServerId /* server id */,
                     const std::shared_ptr<ConnectedClient>& /* editor (may be null) */,
-                    server::log::PermissionTarget /* target */,
+                    ts::server::log::PermissionTarget /* target */,
                     uint64_t /* id1 */, const std::string& /* id1 name */,
                     uint64_t /* id2 */, const std::string& /* id2 name */,
                     const permission::PermissionTypeEntry& /* permission */,
@@ -492,7 +492,7 @@ namespace ts::server::log {
             void log_permission_edit_value(
                     ServerId /* server id */,
                     const std::shared_ptr<ConnectedClient>& /* editor (may be null) */,
-                    server::log::PermissionTarget /* target */,
+                    ts::server::log::PermissionTarget /* target */,
                     uint64_t /* id1 */, const std::string& /* id1 name */,
                     uint64_t /* id2 */, const std::string& /* id2 name */,
                     const permission::PermissionTypeEntry& /* permission */,
@@ -506,7 +506,7 @@ namespace ts::server::log {
             void log_permission_edit_grant(
                     ServerId /* server id */,
                     const std::shared_ptr<ConnectedClient>& /* editor (may be null) */,
-                    server::log::PermissionTarget /* target */,
+                    ts::server::log::PermissionTarget /* target */,
                     uint64_t /* id1 */, const std::string& /* id1 name */,
                     uint64_t /* id2 */, const std::string& /* id2 name */,
                     const permission::PermissionTypeEntry& /* permission */,
@@ -516,7 +516,7 @@ namespace ts::server::log {
             void log_permission_remove_value(
                     ServerId /* server id */,
                     const std::shared_ptr<ConnectedClient>& /* editor (may be null) */,
-                    server::log::PermissionTarget /* target */,
+                    ts::server::log::PermissionTarget /* target */,
                     uint64_t /* id1 */, const std::string& /* id1 name */,
                     uint64_t /* id2 */, const std::string& /* id2 name */,
                     const permission::PermissionTypeEntry& /* permission */,
@@ -527,7 +527,7 @@ namespace ts::server::log {
             void log_permission_remove_grant(
                     ServerId /* server id */,
                     const std::shared_ptr<ConnectedClient>& /* editor (may be null) */,
-                    server::log::PermissionTarget /* target */,
+                    ts::server::log::PermissionTarget /* target */,
                     uint64_t /* id1 */, const std::string& /* id1 name */,
                     uint64_t /* id2 */, const std::string& /* id2 name */,
                     const permission::PermissionTypeEntry& /* permission */,

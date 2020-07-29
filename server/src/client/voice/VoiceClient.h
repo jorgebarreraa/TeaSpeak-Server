@@ -13,14 +13,13 @@
 #include "../ConnectedClient.h"
 #include "protocol/CryptHandler.h"
 #include "VoiceClientConnection.h"
-#include "PrecomputedPuzzles.h"
+#include "src/server/PrecomputedPuzzles.h"
 #include "../../lincense/TeamSpeakLicense.h"
 
 //#define LOG_INCOMPING_PACKET_FRAGMENTS
 //#define LOG_AUTO_ACK_AUTORESPONSE
 //#define LOG_AUTO_ACK_REQUEST
 //#define LOG_AUTO_ACK_RESPONSE
-//#define LOG_PKT_RESEND
 
 #define PKT_LOG_CMD
 //#define PKT_LOG_VOICE
@@ -48,14 +47,14 @@ namespace ts {
                 friend class io::IOServerHandler;
             public:
                 VoiceClient(const std::shared_ptr<VoiceServer>& server,const sockaddr_storage*);
-                ~VoiceClient();
+                ~VoiceClient() override;
 
                 bool close_connection(const std::chrono::system_clock::time_point &timeout) override;
                 bool disconnect(const std::string&) override;
                 bool disconnect(ViewReasonId /* reason type */, const std::string& /* reason */, const std::shared_ptr<ts::server::ConnectedClient>& /* invoker */, bool /* notify viewer */);
 
-                virtual void sendCommand(const ts::Command &command, bool low = false) { return this->sendCommand0(command.build(), low); }
-                virtual void sendCommand(const ts::command_builder &command, bool low) { return this->sendCommand0(command.build(), low); }
+                void sendCommand(const ts::Command &command, bool low = false) override { return this->sendCommand0(command.build(), low); }
+                void sendCommand(const ts::command_builder &command, bool low) override { return this->sendCommand0(command.build(), low); }
 
                 /* Note: Order is only guaranteed if progressDirectly is on! */
                 virtual void sendCommand0(const std::string_view& /* data */, bool low = false, std::unique_ptr<threads::Future<bool>> listener = nullptr);
@@ -77,16 +76,13 @@ namespace ts {
                 void initialize();
                 virtual void tick(const std::chrono::system_clock::time_point &time) override;
 
+                /* Attention these handle callbacks are not thread save! */
                 void handlePacketCommand(const pipes::buffer_view&);
                 void handlePacketAck(const protocol::ClientPacketParser&);
                 void handlePacketVoice(const protocol::ClientPacketParser&);
                 void handlePacketVoiceWhisper(const protocol::ClientPacketParser&);
                 void handlePacketPing(const protocol::ClientPacketParser&);
                 void handlePacketInit(const protocol::ClientPacketParser&);
-
-                //Handshake helpers
-
-
             public:
                 void send_voice_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;
                 void send_voice_whisper_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;

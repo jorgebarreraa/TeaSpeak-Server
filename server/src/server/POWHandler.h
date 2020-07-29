@@ -3,7 +3,7 @@
 #include <mutex>
 #include <netinet/in.h>
 #include <pipes/buffer.h>
-#include <src/client/voice/PrecomputedPuzzles.h>
+#include <src/server/PrecomputedPuzzles.h>
 #include <Definitions.h>
 #include "VoiceServer.h"
 #include "src/VirtualServer.h"

@@ -101,7 +101,7 @@ bool MusicClient::disconnect(const std::string &reason) {
     return true;
 }
 
-bool server::MusicClient::notifyClientMoved(
+bool MusicClient::notifyClientMoved(
         const std::shared_ptr<ConnectedClient> &client,
         const std::shared_ptr<BasicChannel> &target_channel,
         ViewReasonId reason,

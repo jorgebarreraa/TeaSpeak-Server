@@ -56,6 +56,7 @@ void VoiceClient::sendCommand0(const std::string_view& cmd, bool low, std::uniqu
     logTrace(this->getServerId(), "{}[Command][Server -> Client] Sending command {}. Command low: {}. Full command: {}", CLIENT_STR_LOG_PREFIX, cmd.substr(0, cmd.find(' ')), low, cmd);
 #endif
 }
+
 void VoiceClient::sendAcknowledge(uint16_t packetId, bool low) {
     char buffer[2];
     le2be16(packetId, buffer);
@@ -222,7 +223,7 @@ bool VoiceClient::close_connection(const system_clock::time_point &timeout) {
             while(this->state == DISCONNECTING_FLUSHING) {
                 if(system_clock::now() > timeout){
                     auto write_queue_flushed = this->connection->wait_empty_write_and_prepare_queue(timeout);
-                    auto acknowledge_received = connection->acknowledge_handler.awaiting_acknowledge() == 0;
+                    auto acknowledge_received = connection->packet_encoder().acknowledge_manager().awaiting_acknowledge() == 0;
 
                     if(write_queue_flushed && acknowledge_received)
                         break;
@@ -233,7 +234,7 @@ bool VoiceClient::close_connection(const system_clock::time_point &timeout) {
                 if(!this->connection->wait_empty_write_and_prepare_queue(timeout))
                     continue;
 
-                if(connection->acknowledge_handler.awaiting_acknowledge() > 0) {
+                if(connection->packet_encoder().acknowledge_manager().awaiting_acknowledge() > 0) {
                     usleep(5000);
                     continue;
                 }
@@ -296,7 +297,7 @@ void VoiceClient::send_voice_whisper_packet(const pipes::buffer_view &voice_buff
 }
 
 float VoiceClient::current_ping_deviation() {
-    return this->connection->getAcknowledgeManager().current_rttvar();
+    return this->connection->packet_encoder().acknowledge_manager().current_rttvar();
 }
 
 float VoiceClient::current_packet_loss() const {

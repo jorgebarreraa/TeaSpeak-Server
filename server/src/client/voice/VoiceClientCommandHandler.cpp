@@ -57,7 +57,7 @@ inline bool calculate_security_level(int& result, ecc_key* pubKey, size_t offset
 
 command_result VoiceClient::handleCommandClientInit(Command &cmd) {
     this->crypto.client_init = true;
-    this->connection->acknowledge_handler.reset();
+    this->connection->packet_encoder().acknowledge_manager().reset();
 
     if(this->getType() == ClientType::CLIENT_TEAMSPEAK) {
         int securityLevel;

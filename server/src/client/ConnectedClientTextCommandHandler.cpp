@@ -639,19 +639,19 @@ bool ConnectedClient::handle_text_command(
                     protocol::PacketTypeInfo::Ping,
                     protocol::PacketTypeInfo::Pong}) {
 
-                auto id = vc->getConnection()->getPacketIdManager().currentPacketId(type);
-                auto gen = vc->getConnection()->getPacketIdManager().generationId(type);
-                auto& genestis = vc->getConnection()->get_incoming_generation_estimators();
+                //auto id = vc->getConnection()->getPacketIdManager().currentPacketId(type);
+                //auto gen = vc->getConnection()->getPacketIdManager().generationId(type);
+                //auto& genestis = vc->getConnection()->get_incoming_generation_estimators();
 
-                send_message(_this.lock(), " OUT " + type.name() + " => generation: " + to_string(gen) + " id: " + to_string(id));
-                send_message(_this.lock(), " IN  " + type.name() + " => generation: " + to_string(genestis[type.type()].generation()) + " id: " + to_string(genestis[type.type()].current_packet_id()));
+                //send_message(_this.lock(), " OUT " + type.name() + " => generation: " + to_string(gen) + " id: " + to_string(id));
+                //send_message(_this.lock(), " IN  " + type.name() + " => generation: " + to_string(genestis[type.type()].generation()) + " id: " + to_string(genestis[type.type()].current_packet_id()));
             }
             return true;
         } else if(TARG(0, "ping")) {
             auto vc = dynamic_pointer_cast<VoiceClient>(_this.lock());
             if(!vc) return false;
 
-            auto& ack = vc->connection->getAcknowledgeManager();
+            auto& ack = vc->connection->packet_encoder().acknowledge_manager();
             send_message(_this.lock(), "Command retransmission values:");
             send_message(_this.lock(), " RTO   : " + std::to_string(ack.current_rto()));
             send_message(_this.lock(), " RTTVAR: " + std::to_string(ack.current_rttvar()));
@@ -668,12 +668,14 @@ bool ConnectedClient::handle_text_command(
                 auto vc = dynamic_pointer_cast<VoiceClient>(_this.lock());
                 if(!vc) return false;
 
+                /*
                 auto& genestis = vc->getConnection()->get_incoming_generation_estimators();
                 if(type >= genestis.size()) {
                     send_message(_this.lock(), "Invalid type");
                     return true;
                 }
                 genestis[type].set_last_state(pid, generation);
+                */
             } catch(std::exception& ex) {
                 send_message(_this.lock(), "Failed to parse argument");
                 return true;

@@ -152,7 +152,7 @@ void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &no
     for(const auto& client : connections) {
         auto connection = client->getConnection();
         sassert(connection); /* its not possible that a client hasn't a connection! */
-        connection->execute_resend(now, next);
+        connection->packet_encoder().execute_resend(now, next);
     }
 }
 
@@ -425,7 +425,7 @@ inline ssize_t write_datagram(IOData<MHS>& io, const sockaddr_storage& address, 
 }
 
 void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) {
-    using WBufferPopResult = connection::VoiceClientConnection::WBufferPopResult;
+    using WBufferPopResult = server::udp::PacketEncoder::BufferPopResult;
     auto event_handle = (io::IOEventLoopEntry*) _event_handle;
     auto voice_server = event_handle->voice_server;
 
@@ -453,7 +453,7 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
 
             while(system_clock::now() <= write_timeout) {
                 packet = nullptr;
-                client_wbuffer_state = client->connection->pop_write_buffer(packet);
+                client_wbuffer_state = client->connection->packet_encoder().pop_write_buffer(packet);
                 if(!packet) {
                     assert(client_wbuffer_state == WBufferPopResult::DRAINED);
                     break;

@@ -16,6 +16,8 @@
 #include "protocol/AcknowledgeManager.h"
 #include <protocol/generation.h>
 #include "./PacketStatistics.h"
+#include "./PacketDecoder.h"
+#include "./PacketEncoder.h"
 
 //#define LOG_ACK_SYSTEM
 #ifdef LOG_ACK_SYSTEM
@@ -38,33 +40,12 @@ namespace ts {
                 friend class server::VoiceServer;
                 friend class server::VoiceClient;
                 friend class server::POWHandler;
+
+                using PacketDecoder = server::server::udp::PacketDecoder;
+                using PacketEncoder = server::server::udp::PacketEncoder;
+                using ReassembledCommand = server::server::udp::ReassembledCommand;
+                using StatisticsCategory = stats::ConnectionStatistics::category;
             public:
-                enum struct WBufferPopResult {
-                    DRAINED,
-                    MORE_AVAILABLE
-                };
-
-                struct CommandFragment {
-                    uint16_t packet_id{0};
-                    uint16_t packet_generation{0};
-
-                    uint8_t packet_flags{0};
-                    uint32_t payload_length : 24;
-                    pipes::buffer payload{};
-
-                    CommandFragment() { this->payload_length = 0; }
-                    CommandFragment(uint16_t packetId, uint16_t packetGeneration, uint8_t packetFlags, uint32_t payloadLength, pipes::buffer payload) : packet_id{packetId}, packet_generation{packetGeneration}, packet_flags{packetFlags},
-                                                                                                                                                               payload_length{payloadLength}, payload{std::move(payload)} {}
-
-                    CommandFragment& operator=(const CommandFragment&) = default;
-                    CommandFragment(const CommandFragment& other) = default;
-                    CommandFragment(CommandFragment&&) = default;
-                };
-                static_assert(sizeof(CommandFragment) == 8 + sizeof(pipes::buffer));
-
-                typedef protocol::PacketRingBuffer<CommandFragment, 32, CommandFragment> command_fragment_buffer_t;
-                typedef std::array<command_fragment_buffer_t, 2> command_packet_reassembler;
-
                 explicit VoiceClientConnection(server::VoiceClient*);
                 virtual ~VoiceClientConnection();
 
@@ -77,26 +58,15 @@ namespace ts {
 
                 server::VoiceClient* getClient(){ return client; }
 
-#ifdef VC_USE_READ_QUEUE
-                bool handleNextDatagram();
-#endif
-                /* if the result is true, ownership has been transferred */
-                WBufferPopResult pop_write_buffer(protocol::OutgoingServerPacket*& /* packet */);
-                void execute_resend(const std::chrono::system_clock::time_point &now, std::chrono::system_clock::time_point &next);
-
-                void encrypt_write_queue();
                 bool wait_empty_write_and_prepare_queue(std::chrono::time_point<std::chrono::system_clock> until = std::chrono::time_point<std::chrono::system_clock>());
 
-                protocol::PacketIdManager& getPacketIdManager() { return this->packet_id_manager; }
-                AcknowledgeManager& getAcknowledgeManager() { return this->acknowledge_handler; }
-                inline auto& get_incoming_generation_estimators() { return this->incoming_generation_estimators; }
                 void reset();
 
                 void force_insert_command(const pipes::buffer_view& /* payload */);
-                void register_initiv_packet();
 
                 [[nodiscard]] inline auto& packet_statistics() { return this->packet_statistics_; }
-                //buffer::SortedBufferQueue<protocol::ClientPacket>** getReadQueue() { return this->readTypedQueue; }
+                [[nodiscard]] inline auto& packet_decoder() { return this->packet_decoder_; }
+                [[nodiscard]] inline auto& packet_encoder() { return this->packet_encoder_; }
             protected:
                 void handle_incoming_datagram(const pipes::buffer_view &buffer);
                 bool verify_encryption(const pipes::buffer_view& /* full packet */);
@@ -105,44 +75,28 @@ namespace ts {
             private:
                 server::VoiceClient* client = nullptr;
 
-                //Decryption / encryption stuff
                 CryptHandler crypt_handler; /* access to CryptHandler is thread save */
-                CompressionHandler compress_handler;
-                AcknowledgeManager acknowledge_handler;
-
-                std::atomic_bool should_reassembled_reschedule{}; /* this get checked as soon the command handle lock has been released so trylock will succeed */
-
-                //Handle stuff
-                void execute_handle_command_packets(const std::chrono::system_clock::time_point& /* scheduled */);
-                bool next_reassembled_command(std::unique_lock<std::recursive_timed_mutex> &buffer_execute_lock /* packet channel execute lock */, pipes::buffer & /* buffer*/, uint16_t& /* packet id */);
-
-
-                /* ---------- Write ---------- */
-                spin_mutex write_queue_mutex{};
-                protocol::OutgoingServerPacket* resend_queue_head{nullptr};
-                protocol::OutgoingServerPacket** resend_queue_tail{&resend_queue_head};
-
-                protocol::OutgoingServerPacket* write_queue_head{nullptr};
-                protocol::OutgoingServerPacket** write_queue_tail{&write_queue_head};
-
-                /* ---------- Processing ---------- */
-                /* automatically locked because packets of the same kind should be lock their "work_lock" from their WritePreprocessQueue object */
-                protocol::PacketIdManager packet_id_manager;
-                spin_mutex packet_id_mutex{};
-
-                /* this function is thread save :) */
-                std::atomic<uint8_t> prepare_process_count{0}; /* current thread count preparing a packet */
-                bool prepare_outgoing_packet(protocol::OutgoingServerPacket* /* packet */);
-
-                std::array<protocol::generation_estimator, 9> incoming_generation_estimators{}; /* implementation is thread save */
-                std::recursive_mutex packet_buffer_lock;
-                command_packet_reassembler _command_fragment_buffers;
-
-                static inline uint8_t command_fragment_buffer_index(uint8_t packet_index) {
-                    return packet_index & 0x1U; /* use 0 for command and 1 for command low */
-                }
-
                 server::client::PacketStatistics packet_statistics_{};
+
+                PacketDecoder packet_decoder_;
+                PacketEncoder packet_encoder_;
+
+                spin_mutex pending_commands_lock{};
+                ReassembledCommand* pending_commands_head{nullptr};
+                ReassembledCommand** pending_commands_tail{&pending_commands_head};
+                bool has_command_handling_scheduled{false}; /* locked by pending_commands_lock */
+
+                void enqueue_command_execution(ReassembledCommand*);
+                void execute_handle_command_packets(const std::chrono::system_clock::time_point& /* scheduled */);
+
+                static void callback_packet_decoded(void*, const protocol::ClientPacketParser&);
+                static void callback_command_decoded(void*, ReassembledCommand*&);
+                static void callback_send_acknowledge(void*, uint16_t, bool);
+                static void callback_request_write(void*);
+                static void callback_encode_crypt_error(void*, const PacketEncoder::CryptError&, const std::string&);
+                static void callback_resend_failed(void*, const std::shared_ptr<AcknowledgeManager::Entry>&);
+                static void callback_resend_statistics(void*, size_t);
+                static void callback_outgoing_connection_statistics(void*, StatisticsCategory::value, size_t /* bytes */);
         };
     }
 }
