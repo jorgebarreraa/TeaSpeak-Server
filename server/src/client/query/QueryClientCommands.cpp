@@ -864,6 +864,15 @@ command_result QueryClient::handleCommandServerSnapshotDeploy(Command& cmd) {
     }
 
     unique_lock server_create_lock(serverInstance->getVoiceServerManager()->server_create_lock);
+    {
+        auto instances = serverInstance->getVoiceServerManager()->serverInstances();
+        if(config::server::max_virtual_server != -1 && instances.size() > config::server::max_virtual_server)
+            return command_result{error::server_max_vs_reached, "You reached the via config.yml enabled virtual server limit."};
+
+        if(instances.size() >= 65535)
+            return command_result{error::server_max_vs_reached, "You cant create anymore virtual servers. (Software limit reached)"};
+    }
+
     if(port == 0)
         port = serverInstance->getVoiceServerManager()->next_available_port(host);
     auto result = serverInstance->getVoiceServerManager()->createServerFromSnapshot(this->server, host, port, cmd, error);
@@ -911,6 +920,16 @@ command_result QueryClient::handleCommandServerSnapshotDeployNew(const ts::comma
     std::string error{};
     unique_lock server_create_lock(serverInstance->getVoiceServerManager()->server_create_lock);
     //TODO: Create a server if no exists
+
+    { /* TODO: Only check if we're creating a new server */
+        auto instances = serverInstance->getVoiceServerManager()->serverInstances();
+        if(config::server::max_virtual_server != -1 && instances.size() > config::server::max_virtual_server)
+            return command_result{error::server_max_vs_reached, "You reached the via config.yml enabled virtual server limit."};
+
+        if(instances.size() >= 65535)
+            return command_result{error::server_max_vs_reached, "You cant create anymore virtual servers. (Software limit reached)"};
+    }
+
     server_create_lock.unlock();
 
     //TODO: Stop the server completely

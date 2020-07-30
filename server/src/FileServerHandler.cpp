@@ -151,6 +151,9 @@ void FileServerHandler::callback_transfer_statistics(const std::shared_ptr<trans
         client->getConnectionStatistics()->logFileTransferOut(statistics.delta_file_bytes_transferred);
     }
 
+    if(client->getType() == ClientType::CLIENT_TEAMSPEAK)
+        return; /* TS3 does not know this notify */
+
     ts::command_builder notify{"notifyfiletransferprogress"};
     notify.put_unchecked(0, "clientftfid", transfer->client_transfer_id);
 
