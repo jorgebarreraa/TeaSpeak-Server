@@ -332,7 +332,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
                     auto command = "dummy_ipchange old_ip=" + old_address + " new_ip=" + new_address;
                     client->server_command_executor().force_insert_command(pipes::buffer_view{command.data(), command.length()});
                     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
-                    io::DatagramPacket::extract_info(message, client->address_info);
+                    io::DatagramPacket::extract_info(message, client->connection->remote_address_info_);
                 }
             } else {
                 continue; /* we've no clue */
@@ -459,7 +459,7 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
                     break;
                 }
 
-                ssize_t res = write_datagram(io, client->remote_address, &client->address_info, packet->packet_length(), packet->packet_data());
+                ssize_t res = write_datagram(io, client->remote_address, &client->connection->remote_address_info_, packet->packet_length(), packet->packet_data());
                 if(res != packet->packet_length()) {
                     if(errno == EAGAIN) {
                         logCritical(voice_server->server->getServerId(), "Failed to write datagram packet for client {} (EAGAIN).", client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()));
@@ -477,7 +477,7 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
                                 res,
                                 fd,
                                 event_handle->file_descriptor,
-                                voice_client->socket,
+                                voice_client->connection->socket_id(),
                                 event_handle->socket_id,
                                 voice_server->io->resolve_file_descriptor(voice_client),
                                 voice_client->isAddressV4() ? "v4" : voice_client->isAddressV6() ? "v6" : "v?",

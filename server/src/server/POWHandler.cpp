@@ -298,9 +298,9 @@ shared_ptr<VoiceClient> POWHandler::register_verified_client(const std::shared_p
         voice_client->_this = voice_client;
         voice_client->initialize();
 
-        voice_client->socket = client->socket;
+        voice_client->connection->socket_id_ = client->socket;
         voice_client->state = ConnectionState::INIT_LOW;
-        memcpy(&voice_client->address_info, &client->address_info, sizeof(client->address_info));
+        memcpy(&voice_client->connection->remote_address_info_, &client->address_info, sizeof(client->address_info));
 
         {
             lock_guard lock(this->server->connectionLock);

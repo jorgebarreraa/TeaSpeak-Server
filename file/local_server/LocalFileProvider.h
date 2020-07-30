@@ -261,6 +261,7 @@ namespace ts::server::file {
             size_t flush_network_buffer();
             void flush_disk_buffer();
 
+            [[nodiscard]] bool buffers_flushed();
             [[nodiscard]] inline std::string log_prefix() const { return "[" + net::to_string(this->networking.address) + "]"; }
         };
 

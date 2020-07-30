@@ -49,7 +49,6 @@ void LocalFileTransfer::disconnect_client(const std::shared_ptr<FileClient> &cli
 
         del_ev_noblock(client->networking.event_read);
 
-        /* max flush 10 seconds */
         client->networking.disconnect_timeout = std::chrono::system_clock::now() + network_flush_time;
         debugMessage(LOG_FT, "{} Disconnecting client. Flushing pending bytes (max {} seconds)", client->log_prefix(), std::chrono::floor<std::chrono::seconds>(network_flush_time).count());
 
@@ -70,20 +69,16 @@ void LocalFileTransfer::test_disconnecting_state(const std::shared_ptr<FileClien
     if(client->state != FileClient::STATE_DISCONNECTING)
         return;
 
-    {
-        std::lock_guard db_lock{client->disk_buffer.mutex};
-        std::lock_guard nb_lock{client->network_buffer.mutex};
+    if(!client->buffers_flushed())
+        return;
 
-        if(client->disk_buffer.bytes > 0)
-            return;
-
-        if(client->network_buffer.bytes > 0)
-            return;
+    if(client->networking.protocol != FileClient::PROTOCOL_TS_V1) {
+        debugMessage(LOG_FT, "{} Disk and network buffers are flushed. Closing connection.", client->log_prefix());
+        std::unique_lock s_lock{client->state_mutex};
+        this->disconnect_client(client, s_lock, false);
+    } else {
+        debugMessage(LOG_FT, "{} Disk and network buffers are flushed. Awaiting client disconnect.", client->log_prefix());
     }
-
-    debugMessage(LOG_FT, "{} Disk and network buffers are flushed.", client->log_prefix());
-    std::unique_lock s_lock{client->state_mutex};
-    this->disconnect_client(client, s_lock, false);
 }
 
 void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
@@ -106,9 +101,16 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                     case FileClient::STATE_TRANSFERRING:
                         break;
                     case FileClient::STATE_DISCONNECTING:
-                        if(transfer->transfer && transfer->transfer->direction == Transfer::DIRECTION_DOWNLOAD)
-                            break; /* we're still transferring (sending data) */
-                        continue;
+                        if(!transfer->transfer)
+                            continue;
+
+                        if(transfer->transfer->direction != Transfer::DIRECTION_DOWNLOAD)
+                            continue;
+
+                        if(transfer->buffers_flushed())
+                            continue;
+
+                        break; /* we're still transferring (sending data) */
                     case FileClient::STATE_AWAITING_KEY:
                     case FileClient::STATE_DISCONNECTED:
                     default:
@@ -183,7 +185,10 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                         provider->invoke_aborted_callback(client, { TransferError::TRANSFER_TIMEOUT, "" });
                         break;
                     case FileClient::STATE_DISCONNECTING:
-                        logMessage(LOG_FT, "{} Failed to flush connection. Dropping client", client->log_prefix());
+                        if(!client->buffers_flushed())
+                            logMessage(LOG_FT, "{} Failed to flush connection. Dropping client", client->log_prefix());
+                        else
+                            ; /* we just awaited a client disconnect */
                         break;
                     case FileClient::STATE_DISCONNECTED:
                     default:

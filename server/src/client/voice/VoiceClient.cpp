@@ -65,7 +65,6 @@ void VoiceClient::tick(const std::chrono::system_clock::time_point &time) {
             this->connection->ping_handler().tick(time);
             this->connection->packet_statistics().tick();
         } else if(this->state == ConnectionState::INIT_LOW || this->state == ConnectionState::INIT_HIGH) {
-            /* FIXME: Handshake timeout */
             auto last_command = this->connection->crypt_setup_handler().last_handled_command();
             if(last_command.time_since_epoch().count() != 0) {
                 if(time - last_command > seconds(5)) {

@@ -55,7 +55,7 @@ namespace ts {
                 friend class server::udp::CryptSetupHandler;
                 using ServerCommandExecutor = ts::server::server::udp::ServerCommandExecutor;
             public:
-                VoiceClient(const std::shared_ptr<VoiceServer>& server,const sockaddr_storage*);
+                VoiceClient(const std::shared_ptr<VoiceServer>& server, const sockaddr_storage*);
                 ~VoiceClient() override;
 
                 bool close_connection(const std::chrono::system_clock::time_point &timeout) override;
@@ -95,9 +95,6 @@ namespace ts {
             protected:
                 virtual command_result handleCommand(Command &command) override;
             private:
-                int socket = 0;
-                io::pktinfo_storage address_info;
-
                 void finalDisconnect();
                 bool final_disconnected = false;
 

@@ -694,8 +694,8 @@ bool ConnectedClient::handle_text_command(
             if(!vc) return false;
 
             send_message(_this.lock(), "I lost your IP address. I'm so dump :)");
+            vc->connection->reset_remote_address();
             memset(&vc->remote_address, 0, sizeof(vc->remote_address));
-            memset(&vc->address_info, 0, sizeof(vc->address_info));
             send_message(_this.lock(), "Hey, we got the address back");
             return true;
         } else if(TARG(0, "fb")) {

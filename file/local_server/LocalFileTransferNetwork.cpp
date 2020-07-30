@@ -588,6 +588,9 @@ void LocalFileTransfer::callback_transfer_network_read(int fd, short events, voi
                             break;
                         }
                         case FileClient::STATE_DISCONNECTING:
+                            logMessage(LOG_FT, "{} Remote client closed connection. Finalizing disconnect.", transfer->log_prefix());
+                            break;
+
                         case FileClient::STATE_DISCONNECTED:
                         default:
                             break;

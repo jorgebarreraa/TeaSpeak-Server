@@ -1,11 +1,12 @@
 #include <algorithm>
 #include <log/LogUtils.h>
-#include "../../server/VoiceServer.h"
 #include <misc/memtracker.h>
 #include <protocol/Packet.h>
 #include <ThreadPool/Timer.h>
-#include "VoiceClientConnection.h"
-#include "VoiceClient.h"
+
+#include "../../server/VoiceServer.h"
+#include "./VoiceClientConnection.h"
+#include "./VoiceClient.h"
 
 
 //#define LOG_AUTO_ACK_AUTORESPONSE
@@ -74,12 +75,6 @@ void VoiceClientConnection::triggerWrite() {
         this->current_client->voice_server->triggerWrite(dynamic_pointer_cast<VoiceClient>(this->current_client->_this.lock()));
 }
 
-#ifdef CLIENT_LOG_PREFIX
-    #undef CLIENT_LOG_PREFIX
-#endif
-#define CLIENT_LOG_PREFIX "[" << this->client->getPeerIp() << ":" << this->client->getPeerPort() << " | " << this->client->getDisplayName() << "]"
-
-//Message handle methods
 void VoiceClientConnection::handle_incoming_datagram(const pipes::buffer_view& buffer) {
     ClientPacketParser packet_parser{buffer};
     if(!packet_parser.valid())
@@ -216,6 +211,11 @@ void VoiceClientConnection::reset() {
     this->packet_encoder_.reset();
 }
 
+void VoiceClientConnection::reset_remote_address() {
+    memset(&this->remote_address_, 0, sizeof(this->remote_address_));
+    memset(&this->remote_address_info_, 0, sizeof(this->remote_address_info_));
+}
+
 void VoiceClientConnection::send_packet(protocol::PacketType type, protocol::PacketFlag::PacketFlags flag, const void *payload, size_t payload_size) {
     this->packet_encoder_.send_packet(type, flag, payload, payload_size);
 }
@@ -300,5 +300,6 @@ void VoiceClientConnection::callback_ping_send_recovery(void *ptr_this) {
 }
 
 void VoiceClientConnection::callback_ping_timeout(void *ptr_this) {
+    (void) ptr_this;
     /* doing nothing a packet resend failed will cause the client to disconnect */
 }

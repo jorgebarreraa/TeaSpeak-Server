@@ -217,7 +217,7 @@ int IOServerHandler::resolve_file_descriptor(const std::shared_ptr<ts::server::V
     if(this->event_loop_events.empty())
         return -1;
 
-    auto socket = client->socket;
+    auto socket = client->connection->socket_id();
     auto event_loop = this->event_loop_events[this->event_loop_index++ % this->event_loop_events.size()];
     if(socket < 0 || socket > event_loop->events.size())
         return -1;
@@ -229,7 +229,7 @@ void IOServerHandler::invoke_write(const std::shared_ptr<ts::server::VoiceClient
     if(this->event_loop_events.empty())
         return; /* TODO any kind of error or warning? */
 
-    auto socket = client->socket;
+    auto socket = client->connection->socket_id();
     auto event_loop = this->event_loop_events[this->event_loop_index++ % this->event_loop_events.size()];
     if(socket < 0 || socket > event_loop->events.size())
         return; /* TODO any kind of error or warning? */
