@@ -1,12 +1,15 @@
 #pragma once
 
 #include <cstdint>
+#include <Definitions.h>
 #include <query/command3.h>
 
 namespace ts::server::snapshots {
     enum struct type {
         TEAMSPEAK,
-        TEASPEAK
+        TEASPEAK,
+
+        UNKNOWN
     };
 
     typedef int32_t version_t;
@@ -43,4 +46,14 @@ namespace ts::server::snapshots {
             const type type_;
             const version_t version_;
     };
+
+    struct snapshot_data;
+
+    extern bool parse_snapshot(snapshot_data& /* result */, std::string& /* error */, ServerId /* target server id */, const ts::command_parser& /* command */);
+
+    extern bool parse_snapshot_ts3(snapshot_data& /* result */, std::string& /* error */, ServerId /* target server id */, const command_parser& /* source */);
+    extern bool parse_snapshot_teaspeak(snapshot_data& /* result */, std::string& /* error */, ServerId /* target server id */, const command_parser& /* source */);
+
+    extern bool parse_snapshot_raw(snapshot_data& /* result */, std::string& /* error */, ServerId /* target server id */, const command_parser& /* source */, const std::string& /* hash */, size_t /* offset */, snapshots::type /* type */, snapshots::version_t /* version */);
+
 }

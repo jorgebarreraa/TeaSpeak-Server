@@ -1,11 +1,10 @@
 #include <log/LogUtils.h>
-#include <src/client/voice/VoiceClient.h>
 #include <misc/sassert.h>
 #include <misc/hex.h>
-#include "DataClient.h"
-#include "ConnectedClient.h"
-#include "src/InstanceHandler.h"
-#include "misc/base64.h"
+#include <misc/base64.h>
+
+#include "./DataClient.h"
+#include "../InstanceHandler.h"
 
 using namespace std;
 using namespace ts;
@@ -22,52 +21,78 @@ DataClient::~DataClient() {
     this->_properties = nullptr;
 }
 
-bool DataClient::loadDataForCurrentServer() { //TODO for query
-    if(this->getUid().empty()) return false;
+constexpr static std::string_view kClientLoadCommand{R"(
+    SELECT
+        `client_database_id`,
+        `client_created`,
+
+        `client_last_connected`,
+        `client_total_connections`,
+
+        `client_month_upload`,
+        `client_month_download`,
+
+        `client_total_upload`,
+        `client_total_download`
+    FROM `clients_server` WHERE `server_id` = :sid AND `client_unique_id` = :uid
+)"};
+
+bool DataClient::loadDataForCurrentServer() {
+    auto uniqueId = this->getUid();
+    if(uniqueId.empty())
+        return false;
+
     auto ref_server = this->server;
     auto server_id = ref_server ? ref_server->getServerId() : 0;
 
     properties()[property::CLIENT_DATABASE_ID] = 0;
-    properties()[property::CLIENT_CREATED] = 0;
-    properties()[property::CLIENT_TOTALCONNECTIONS] = 0;
+    this->clientPermissions = std::make_shared<permission::v2::PermissionManager>();
 
+    auto properties = this->properties();
+    sql::command{this->sql, std::string{kClientLoadCommand}, variable{":uid", uniqueId}, variable{":sid", server_id}}.query([&](int length, std::string* values, std::string* names) {
+        auto index{0};
 
-    ClientDbId client_db_id = 0;
-    sql::command(this->sql, "SELECT `cldbid`,`firstConnect`,`connections` FROM `clients` WHERE `serverId` = :sid AND `clientUid` = :uid LIMIT 1",
-            variable{":sid", server_id},
-            variable{":uid", this->getUid()}
-    ).query([&](DataClient* cl, int length, string* values, string* names){
-        for (int index = 0; index < length; index++) {
-            try {
-                if (names[index] == "cldbid") {
-                    client_db_id = stoull(values[index]);
-                } else if (names[index] == "firstConnect") {
-                    cl->properties()[property::CLIENT_CREATED] = values[index];
-                } else if (names[index] == "connections") {
-                    cl->properties()[property::CLIENT_TOTALCONNECTIONS] = values[index];
-                } else {
-                    logWarning(LOG_INSTANCE, "Received unknown column with name {} within client list", names[index]);
-                }
-            } catch(const std::exception& ex) {
-                logError(server_id, "Failed to load client {} base properties from database. Colum parsing for column {} failed. Value: {}. Message: {}",
-                   this->getUid(),
-                   names[index],
-                   values[index],
-                   ex.what()
-                );
-                return 0;
-            }
+        try {
+            assert(names[index] == "client_database_id");
+            properties[property::CLIENT_DATABASE_ID] = std::stoull(values[index++]);
+
+            assert(names[index] == "client_created");
+            properties[property::CLIENT_CREATED] = std::stoull(values[index++]);
+
+            assert(names[index] == "client_last_connected");
+            properties[property::CLIENT_LASTCONNECTED] = std::stoull(values[index++]);
+
+            assert(names[index] == "client_total_connections");
+            properties[property::CLIENT_TOTALCONNECTIONS] = std::stoull(values[index++]);
+
+            assert(names[index] == "client_month_upload");
+            properties[property::CLIENT_MONTH_BYTES_UPLOADED] = std::stoull(values[index++]);
+
+            assert(names[index] == "client_month_download");
+            properties[property::CLIENT_MONTH_BYTES_DOWNLOADED] = std::stoull(values[index++]);
+
+            assert(names[index] == "client_total_upload");
+            properties[property::CLIENT_TOTAL_BYTES_UPLOADED] = std::stoull(values[index++]);
+
+            assert(names[index] == "client_total_download");
+            properties[property::CLIENT_TOTAL_BYTES_DOWNLOADED] = std::stoull(values[index++]);
+
+            assert(index == length);
+        } catch (std::exception& ex) {
+            logError(server_id, "Failed to load client {} base properties from database: {} (Index {})",
+                     this->getUid(),
+                     ex.what(),
+                     index - 1
+            );
+            properties[property::CLIENT_DATABASE_ID] = 0;
         }
-        return 0;
-    }, this);
+    });
 
-    if(client_db_id == 0)
+    if(this->properties()[property::CLIENT_DATABASE_ID].as<ClientDbId>() == 0)
         return false;
 
-    this->properties()[property::CLIENT_DATABASE_ID] = client_db_id; /* do this before the property saving (it saved the cldbid as well!)*/
-
     //Load general properties
-    deque<ts::PropertyWrapper> copied;
+    std::deque<ts::PropertyWrapper> copied;
     for(const auto& prop : this->_properties->list_properties()){
         if((prop.type().flags & property::FLAG_GLOBAL) == 0) continue;
         if(prop.type().default_value == prop.value()) continue;
@@ -80,28 +105,7 @@ bool DataClient::loadDataForCurrentServer() { //TODO for query
         return false;
     }
 
-    auto client_type = this->getType();
-    if(client_type == CLIENT_TEAMSPEAK || ref_server) {
-        this->_properties = serverInstance->databaseHelper()->loadClientProperties(ref_server, this->getClientDatabaseId(), client_type);
-    } else {
-        this->_properties = DatabaseHelper::default_properties_client(nullptr, client_type);
-
-        this->_properties->registerNotifyHandler([&, server_id, client_db_id](Property& prop){
-            std::string query;
-            if(prop.type() == property::CLIENT_TOTALCONNECTIONS)
-                query = "UPDATE `clients` SET `connections` = :value WHERE `serverId` = :sid AND `cldbid` = :cldbid";
-            else if(prop.type() == property::CLIENT_NICKNAME)
-                query = "UPDATE `clients` SET `lastName` = :value WHERE `serverId` = :sid AND `cldbid` = :cldbid";
-            else if(prop.type() == property::CLIENT_LASTCONNECTED)
-                query = "UPDATE `clients` SET `lastConnect` = :value WHERE `serverId` = :sid AND `cldbid` = :cldbid";
-            else
-                return;
-
-            debugMessage(server_id, "[Property] Updating general client table property for client {}. Key: {} Value: {}", client_db_id, prop.type().name, prop.value());
-            sql::command(this->sql, query, variable{":sid", 0}, variable{":cldbid", client_db_id}, variable{":value", prop.value()}).executeLater()
-            .waitAndGetLater(LOG_SQL_CMD, {1, "failed to update general client properties"});
-        });
-    }
+    this->_properties = serverInstance->databaseHelper()->loadClientProperties(ref_server, this->getClientDatabaseId(), this->getType());
 
     this->_properties->toggleSave(false);
     for(const auto& e : copied) {

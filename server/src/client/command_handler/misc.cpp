@@ -714,7 +714,7 @@ command_result ConnectedClient::handleCommandBanAdd(Command &cmd) {
             return command_result{permission::b_client_ban_create};
     }
 
-    auto max_ban_time = server->calculate_permission(permission::i_client_ban_max_bantime, this->getClientDatabaseId(), this->getType(), 0);
+    auto max_ban_time = this->calculate_permission(permission::i_client_ban_max_bantime, this->getClientDatabaseId(), this->getType(), 0);
     if(!max_ban_time.has_value) return command_result{permission::i_client_ban_max_bantime};
     if (!max_ban_time.has_infinite_power()) {
         if (max_ban_time.value < time)
@@ -1884,10 +1884,10 @@ command_result ConnectedClient::handleCommandComplainList(Command &cmd) {
         result[index]["timestamp"] = chrono::duration_cast<chrono::seconds>(elm->created.time_since_epoch()).count();
 
         for (const auto &e : dbInfo) {
-            if (e->cldbid == elm->target)
-                result[index]["tname"] = e->lastName;
-            if (e->cldbid == elm->invoker)
-                result[index]["fname"] = e->lastName;
+            if (e->client_database_id == elm->target)
+                result[index]["tname"] = e->client_nickname;
+            if (e->client_database_id == elm->invoker)
+                result[index]["fname"] = e->client_nickname;
         }
         index++;
     }
@@ -2351,7 +2351,7 @@ command_result ConnectedClient::handleCommandQueryCreate(ts::Command &cmd) {
         auto info = serverInstance->databaseHelper()->queryDatabaseInfo(server, {cmd["cldbid"].as<ClientDbId>()});
         if(info.empty())
             return command_result{error::database_empty_result};
-        uid = info[0]->uniqueId;
+        uid = info[0]->client_unique_id;
     } else {
         if(server) {
             if(!permission::v2::permission_granted(1, server->calculate_permission(permission::b_client_query_create_own, this->getClientDatabaseId(), this->getType(), 0)))

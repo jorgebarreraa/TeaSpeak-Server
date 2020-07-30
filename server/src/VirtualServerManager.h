@@ -28,6 +28,16 @@ namespace ts::server {
                 STOPPING
             };
 
+            enum struct SnapshotDeployResult {
+                SUCCESS,
+
+                REACHED_SOFTWARE_SERVER_LIMIT,
+                REACHED_CONFIG_SERVER_LIMIT,
+                REACHED_SERVER_ID_LIMIT,
+
+                CUSTOM_ERROR /* error message set */
+            };
+
             explicit VirtualServerManager(InstanceHandler*);
             ~VirtualServerManager();
 
@@ -57,7 +67,9 @@ namespace ts::server {
             //Dotn use shared_ptr references to keep sure that they be hold in memory
             bool createServerSnapshot(Command &cmd, std::shared_ptr<VirtualServer> server, int version, std::string &error);
             std::shared_ptr<VirtualServer> createServerFromSnapshot(std::shared_ptr<VirtualServer> old, std::string, uint16_t, const ts::Command &, std::string &);
-            bool deploy_snapshot(std::string& /* error */, ServerId /* target server id */, const command_parser& /* source */);
+
+            //Dotn use shared_ptr references to keep sure that they be hold in memory
+            SnapshotDeployResult deploy_snapshot(std::string& /* error */, std::shared_ptr<VirtualServer> /* target server */, const command_parser& /* source */);
 
             udp::PuzzleManager* rsaPuzzles() { return this->puzzles; }
 
@@ -74,6 +86,7 @@ namespace ts::server {
             }
             io::VoiceIOManager* ioManager(){ return this->_ioManager; }
 
+            /* This must be recursive */
             threads::Mutex server_create_lock;
 
             State getState() { return this->state; }
@@ -97,12 +110,9 @@ namespace ts::server {
 
             void tickHandshakeClients();
 
-            void delete_server_in_db(ServerId /* server id */);
+            void delete_server_in_db(ServerId /* server id */, bool /* data only */);
+            void change_server_id_in_db(ServerId /* old id */, ServerId /* new id */);
 
-            /* methods used to preprocess a snapshot */
-            bool deploy_ts3_snapshot(std::string& /* error */, ServerId /* target server id */, const command_parser& /* source */);
-            bool deploy_teaspeak_snapshot(std::string& /* error */, ServerId /* target server id */, const command_parser& /* source */);
-            /* actual deploy method */
-            bool deploy_raw_snapshot(std::string& /* error */, ServerId /* target server id */, const command_parser& /* source */, const std::string& /* hash */, size_t /* offset */, snapshots::type /* type */, snapshots::version_t /* version */);
+            bool try_deploy_snapshot(std::string& /* error */, ServerId /* target server id */, ServerId /* logging server id */, const command_parser& /* source */);
     };
 }

@@ -391,8 +391,8 @@ bool ConnectedClient::handle_text_command(
                 for(const auto& song : bot_playlist->list_songs()) {
                     string invoker = "unknown";
                     for(const auto& e : dbinfo) {
-                        if(e->cldbid == song->invoker) {
-                            invoker = "[URL=client://0/" + e->uniqueId + "~" + e->lastName + "]" + e->lastName + "[/URL]";
+                        if(e->client_database_id == song->invoker) {
+                            invoker = "[URL=client://0/" + e->client_unique_id + "~" + e->client_nickname + "]" + e->client_nickname + "[/URL]";
                             break;
                         }
                     }

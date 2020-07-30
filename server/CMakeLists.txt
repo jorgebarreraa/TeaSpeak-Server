@@ -139,6 +139,8 @@ set(SERVER_SOURCE_FILES
         src/snapshots/server.cpp
         src/snapshots/groups.cpp
         src/snapshots/deploy.cpp
+        src/snapshots/music.cpp
+        src/snapshots/parser.cpp
 
         src/manager/ActionLogger.cpp
         src/manager/ActionLoggerImpl.cpp

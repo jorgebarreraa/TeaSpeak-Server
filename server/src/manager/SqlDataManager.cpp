@@ -44,7 +44,7 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
-#define CURRENT_DATABASE_VERSION 12
+#define CURRENT_DATABASE_VERSION 14
 #define CURRENT_PERMISSION_VERSION 4
 
 #define CLIENT_UID_LENGTH "64"
@@ -78,6 +78,25 @@ do { \
         return false; \
     } \
 } while(0)
+
+template <typename T, size_t N>
+inline bool execute_commands(sql::SqlManager* sql, std::string& error, const std::array<T, N>& commands) {
+    std::string insert_or_ignore{sql->getType() == sql::TYPE_SQLITE ? "INSERT OR IGNORE" : "INSERT IGNORE"};
+    for(const auto& cmd : commands) {
+        std::string command{cmd};
+
+        if(command.starts_with("[INSERT_OR_IGNORE]"))
+            command = insert_or_ignore + command.substr(18);
+
+        auto result = sql::command(sql, command).execute();
+        if(!result) {
+            error = result.fmtStr();
+            return false;
+        }
+    }
+
+    return true;
+}
 
 bool SqlDataManager::initialize(std::string& error) {
     if(ts::config::database::url.find("sqlite://") == 0)
@@ -333,10 +352,8 @@ bool SqlDataManager::update_database(std::string &error) {
                         return false;
                     }
 
-                    if(manager->getType() == sql::TYPE_SQLITE) {
-                        DROP_INDEX("permissions", "serverId");
-                        DROP_INDEX2R("permissions", "serverId", "channelId");
-                    }
+                    DROP_INDEX("permissions", "serverId");
+                    DROP_INDEX2R("permissions", "serverId", "channelId");
                     CREATE_INDEX("permissions", "serverId");
                     CREATE_INDEX2R("permissions", "serverId", "channelId");
 
@@ -362,10 +379,9 @@ bool SqlDataManager::update_database(std::string &error) {
                         error = "Failed to insert unique properties (" + result.fmtStr() + ")";
                         return false;
                     }
-                    if(manager->getType() == sql::TYPE_SQLITE) {
-                        DROP_INDEX("properties", "serverId");
-                        DROP_INDEX2R("properties", "serverId", "id");
-                    }
+
+                    DROP_INDEX("properties", "serverId");
+                    DROP_INDEX2R("properties", "serverId", "id");
                     CREATE_INDEX("properties", "serverId");
                     CREATE_INDEX2R("properties", "serverId", "id");
 
@@ -412,71 +428,6 @@ bool SqlDataManager::update_database(std::string &error) {
                 CREATE_INDEX2R("conversation_blocks", "server_id", "conversation_id");
                 db_version(11);
 
-#if 0 /* not yet needed */
-            case 11:
-                /* update the group table */
-                {
-                    result = sql::command(this->sql(), "CREATE TABLE `groups_v2` (`serverId` INT NOT NULL, `groupId` INTEGER AUTO_INCREMENT NOT NULL PRIMARY KEY, `target` INT, `type` INT, `displayName` VARCHAR(128));").execute();
-                    if(!result) {
-                        error = "failed to create new groups table (" + result.fmtStr() + ")";
-                        return false;
-                    }
-                    result = sql::command(this->sql(), "INSERT INTO `groups_v2`(`serverId`, `groupId`, `target`, `type`, `displayName`) SELECT `serverId`, `groupId`, `target`, `type`, `displayName` FROM `groups`;").execute();
-                    if(!result) {
-                        sql::command(this->sql(), "DROP TABLE `groups_v2`;").execute();
-                        error = "failed to insert data into the new groups table (" + result.fmtStr() + ")";
-                        return false;
-                    }
-                    result = sql::command(this->sql(), "DROP TABLE `groups`;").execute();
-                    if(!result) {
-                        error = "failed to delete old groups table (" + result.fmtStr() + ")";
-                        return false;
-                    }
-                    result = sql::command(this->sql(), "ALTER TABLE `groups_v2` RENAME TO groups;").execute();
-                    if(!result) {
-                        error = "failed to rename new groups table to the old groups table (" + result.fmtStr() + ")";
-                        return false;
-                    }
-
-                    CREATE_INDEX2R("groups", "serverId", "groupId");
-                    CREATE_INDEX("groups", "serverId");
-                    result = sql::command(this->sql(), "ALTER TABLE `groups` ADD COLUMN `original_id` INTEGER DEFAULT 0;").execute();
-                    if(!result) {
-                        error = "Failed to alter groups table";
-                        return false;
-                    }
-                }
-
-                /* update the client table */
-                {
-                    result = sql::command(this->sql(), "CREATE TABLE `clients_v2` (`serverId` INT NOT NULL, `cldbid` INTEGER, `original_client_id` INTEGER DEFAULT 0, `clientUid` VARCHAR(64) NOT NULL, `firstConnect` BIGINT DEFAULT 0, `lastConnect` BIGINT DEFAULT 0, `connections` INT DEFAULT 0, `lastName` VARCHAR(128) DEFAULT '', UNIQUE(`serverId`, `clientUid`));").execute();
-                    if(!result) {
-                        error = "failed to create new clients table (" + result.fmtStr() + ")";
-                        return false;
-                    }
-                    result = sql::command(this->sql(), "INSERT INTO `clients_v2` (`serverId`, `cldbid`, `clientUid`, `firstConnect`, `lastConnect`, `connections`, `lastName`) SELECT `serverId`, `cldbid`, `clientUid`, `firstConnect`, `lastConnect`, `connections`, `lastName` FROM `clients`;").execute();
-                    if(!result) {
-                        sql::command(this->sql(), "DROP TABLE `groups_v2`;").execute();
-                        error = "failed to insert data into the new clients table (" + result.fmtStr() + ")";
-                        return false;
-                    }
-                    result = sql::command(this->sql(), "DROP TABLE `clients`;").execute();
-                    if(!result) {
-                        error = "failed to delete old clients table (" + result.fmtStr() + ")";
-                        return false;
-                    }
-                    result = sql::command(this->sql(), "ALTER TABLE `clients_v2` RENAME TO clients;").execute();
-                    if(!result) {
-                        error = "failed to rename new clients table to the old clients table (" + result.fmtStr() + ")";
-                        return false;
-                    }
-
-                    CREATE_INDEX("clients", "serverId");
-                    CREATE_INDEX2R("clients", "serverId", "clientUid");
-                    CREATE_INDEX2R("clients", "serverId", "cldbid");
-                }
-                db_version(12);
-#endif
             case 11:
                 result = sql::command(this->sql(), "UPDATE `letters` SET `created` = 0 WHERE 1;").execute();
                 if(!result) {
@@ -485,6 +436,87 @@ bool SqlDataManager::update_database(std::string &error) {
                 }
 
                 db_version(12);
+
+            case 12: {
+                constexpr static std::string_view kCreateClientsV2{R"(
+                    CREATE TABLE `clients_v2` (
+                        `client_database_id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                        `client_unique_id` VARCHAR(40) UNIQUE,
+                        `client_created` BIGINT,
+                        `client_login_name` VARCHAR(20) UNIQUE
+                    );
+                )"};
+
+                constexpr static std::string_view kCreateClientsServer{R"(
+                    CREATE TABLE `clients_server` (
+                        `server_id` INTEGER,
+                        `client_unique_id` VARCHAR(40) NOT NULL,
+                        `client_database_id` INTEGER NOT NULL,
+
+                        `client_nickname` VARCHAR(128),
+                        `client_ip` VARCHAR(64),
+
+                        `client_login_password` VARCHAR(40),
+
+                        `client_last_connected` BIGINT DEFAULT 0,
+                        `client_created` BIGINT,
+                        `client_total_connections` BIGINT DEFAULT 0,
+
+                        `client_month_upload` BIGINT DEFAULT 0,
+                        `client_month_download` BIGINT DEFAULT 0,
+                        `client_total_upload` BIGINT DEFAULT 0,
+                        `client_total_download` BIGINT DEFAULT 0,
+
+                        `original_client_id` BIGINT DEFAULT 0,
+                        PRIMARY KEY(`server_id`, `client_database_id`)
+                    );
+                )"};
+                constexpr static std::string_view kInsertClientsGlobal{"[INSERT_OR_IGNORE] INTO `clients_v2` (`client_database_id`, `client_unique_id`, `client_created`) SELECT `cldbid`, `clientUid`, `firstConnect` FROM `clients` WHERE `serverId` = 0;"};
+                constexpr static std::string_view kInsertClientsServer{R"(
+                    [INSERT_OR_IGNORE] INTO `clients_server` (`server_id`, `client_unique_id`, `client_database_id`, `client_nickname`, `client_created`, `client_last_connected`, `client_total_connections`)
+	                    SELECT `serverId`, `clientUid`, `cldbid`, `lastName`, `firstConnect`, `lastConnect`, `connections` FROM `clients`;
+                )"};
+
+                constexpr static std::array<std::string_view, 11> kUpdateCommands{
+                        kCreateClientsV2,
+                        kCreateClientsServer,
+                        kInsertClientsGlobal,
+                        kInsertClientsServer,
+                        "CREATE INDEX `idx_clients_unique_id` ON `clients_v2` (`client_unique_id`);",
+                        "CREATE INDEX `idx_clients_database_id` ON `clients_v2` (`client_database_id`);",
+                        "CREATE INDEX `idx_clients_login` ON `clients_v2` (`client_login_name`);",
+
+                        "CREATE INDEX `idx_clients_server_server_unique` ON `clients_server` (`server_id`, `client_unique_id`);",
+                        "CREATE INDEX `idx_clients_server_server_database` ON `clients_server` (`server_id`, `client_database_id`);",
+
+                        "DROP TABLE `clients`;",
+                        "ALTER TABLE `clients_v2` RENAME TO `clients`;",
+                };
+
+                if(!execute_commands(this->sql(), error, kUpdateCommands))
+                    return false;
+
+                db_version(13);
+            }
+
+            case 13: {
+                constexpr static std::array<std::string_view, 7> kUpdateCommands{
+                    "CREATE INDEX `idx_properties_serverid_id_value` ON `properties` (`serverId`, `id`, `key`);",
+
+                    "CREATE TABLE `groups_v2` (`serverId` INT NOT NULL, `groupId` INTEGER AUTO_INCREMENT NOT NULL PRIMARY KEY, `target` INT, `type` INT, `displayName` VARCHAR(128), `original_group_id` INTEGER);",
+                    "INSERT INTO `groups_v2` (`serverId`, `groupId`, `target`, `type`, `displayName`) SELECT `serverId`, `groupId`, `target`, `type`, `displayName` FROM `groups`;",
+                    "DROP TABLE `groups`;",
+                    "ALTER TABLE `groups_v2` RENAME TO groups;",
+
+                    "CREATE INDEX `idx_groups_serverId_groupId` ON `groups` (`server_id`);",
+                    "CREATE INDEX `idx_groups_serverid` ON `groups` (`server_id`, `groupId`);"
+                };
+
+                if(!execute_commands(this->sql(), error, kUpdateCommands))
+                    return false;
+
+                db_version(14);
+            }
             default:
                 break;
         }

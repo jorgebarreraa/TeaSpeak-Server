@@ -256,6 +256,7 @@ uint16_t VirtualServerManager::next_available_port(const std::string& host_strin
 
 ts::ServerId VirtualServerManager::next_available_server_id(bool& success) {
     auto server_id_base = this->handle->properties()[property::SERVERINSTANCE_VIRTUAL_SERVER_ID_INDEX].as<ServerId>();
+    /* ensure we're not using 0xFFFF (This is the snapshot server) */
     if(server_id_base > 65530) {
         success = false;
         return 0;
@@ -340,7 +341,7 @@ shared_ptr<VirtualServer> VirtualServerManager::create_server(std::string hosts,
     if(!sid_success)
         return nullptr;
 
-    this->delete_server_in_db(serverId); /* just to ensure */
+    this->delete_server_in_db(serverId, true); /* just to ensure */
     sql::command(this->handle->getSql(), "INSERT INTO `servers` (`serverId`, `host`, `port`) VALUES (:sid, :host, :port)", variable{":sid", serverId}, variable{":host", hosts}, variable{":port", port}).executeLater().waitAndGetLater(LOG_SQL_CMD, {1, "future failed"});
 
     auto prop_copy = sql::command(this->handle->getSql(), "INSERT INTO `properties` (`serverId`, `type`, `id`, `key`, `value`) SELECT :target_sid AS `serverId`, `type`, `id`, `key`, `value` FROM `properties` WHERE `type` = :type AND `id` = 0 AND `serverId` = 0;",
@@ -418,7 +419,7 @@ bool VirtualServerManager::deleteServer(shared_ptr<VirtualServer> server) {
     }
 
     this->handle->properties()[property::SERVERINSTANCE_SPOKEN_TIME_DELETED] += server->properties()[property::VIRTUALSERVER_SPOKEN_TIME].as<uint64_t>();
-    this->delete_server_in_db(server->serverId);
+    this->delete_server_in_db(server->serverId, true);
 
     if(auto file_vs = file::server()->find_virtual_server(server->getServerId()); file_vs) {
         using ErrorType = file::filesystem::ServerCommandErrorType;
@@ -480,7 +481,7 @@ void VirtualServerManager::tickHandshakeClients() {
     }
 }
 
-void VirtualServerManager::delete_server_in_db(ts::ServerId server_id) {
+void VirtualServerManager::delete_server_in_db(ts::ServerId server_id, bool data_only) {
 #define execute_delete(statement) \
 result = sql::command(this->handle->getSql(), statement, variable{":sid", server_id}).execute(); \
 if(!result) { \
@@ -490,21 +491,60 @@ if(!result) { \
 
     sql::result result{};
 
+    if(!data_only) {
+        execute_delete("DELETE FROM `servers` WHERE `serverId` = :sid");
+    }
+
     execute_delete("DELETE FROM `tokens` WHERE `serverId` = :sid");
     execute_delete("DELETE FROM `properties` WHERE `serverId` = :sid");
     execute_delete("DELETE FROM `permissions` WHERE `serverId` = :sid");
-    execute_delete("DELETE FROM `clients` WHERE `serverId` = :sid");
     execute_delete("DELETE FROM `channels` WHERE `serverId` = :sid");
     execute_delete("DELETE FROM `bannedClients` WHERE `serverId` = :sid");
-    execute_delete("DELETE FROM `ban_trigger` WHERE `server_id` = :sid");
     execute_delete("DELETE FROM `groups` WHERE `serverId` = :sid");
     execute_delete("DELETE FROM `assignedGroups` WHERE `serverId` = :sid");
-    execute_delete("DELETE FROM `servers` WHERE `serverId` = :sid");
+    execute_delete("DELETE FROM `complains` WHERE `serverId` = :sid");
+    execute_delete("DELETE FROM `letters` WHERE `serverId` = :sid");
 
     execute_delete("DELETE FROM `musicbots` WHERE `serverId` = :sid");
-    execute_delete("DELETE FROM `conversations` WHERE `server_id` = :sid");
-    execute_delete("DELETE FROM `conversation_blocks` WHERE `server_id` = :sid");
 
     execute_delete("DELETE FROM `playlists` WHERE `serverId` = :sid");
     execute_delete("DELETE FROM `playlist_songs` WHERE `serverId` = :sid");
+
+    execute_delete("DELETE FROM `conversations` WHERE `server_id` = :sid");
+    execute_delete("DELETE FROM `conversation_blocks` WHERE `server_id` = :sid");
+    execute_delete("DELETE FROM `ban_trigger` WHERE `server_id` = :sid");
+    execute_delete("DELETE FROM `clients_server` WHERE `server_id` = :sid");
+}
+
+#define execute_change(table, column) \
+result = sql::command(this->handle->getSql(), "UPDATE TABLE `" table "` SET `" column "` = :nsid WHERE `" column "` = :osid;", \
+                        variable{":osid", old_id}, variable{":nsid", new_id}).execute(); \
+if(!result) { \
+    logWarning(LOG_INSTANCE, "Failed to execute server id change on table {} (column {}): {}", table, column, result.fmtStr()); \
+    result = sql::result{}; \
+}
+
+void VirtualServerManager::change_server_id_in_db(ts::ServerId old_id, ts::ServerId new_id) {
+    sql::result result{};
+
+
+    execute_change("tokens", "serverId");
+    execute_change("properties", "serverId");
+    execute_change("permissions", "serverId");
+    execute_change("channels", "serverId");
+    execute_change("bannedClients", "serverId");
+    execute_change("groups", "serverId");
+    execute_change("assignedGroups", "serverId");
+    execute_change("complains", "serverId");
+    execute_change("letters", "serverId");
+    execute_change("musicbots", "serverId");
+    execute_change("playlists", "serverId");
+    execute_change("playlist_songs", "serverId");
+
+    execute_change("conversations", "server_id");
+    execute_change("conversation_blocks", "server_id");
+    execute_change("ban_trigger", "server_id");
+    execute_change("clients_server", "server_id");
+
+    execute_change("servers", "serverId");
 }
