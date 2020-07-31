@@ -30,7 +30,7 @@ bool TokenManager::loadTokens() {
 }
 
 int TokenManager::loadTokenFromDb(int length, char **values, char **columns) {
-    std::string token, description = "";
+    std::string token, description;
     auto type = static_cast<TokenType>(0xFF);
     GroupId group = 0;
     ChannelId chId = 0;

@@ -43,21 +43,28 @@ bool relation_parser::parse(std::string &error, group_relations &result, size_t 
 
     bool key_found;
     while(offset < *relation_end) {
+        ChannelId channel_id;
         auto begin_bulk = this->command.bulk(offset);
-        if(!begin_bulk.has_key("iid")) {
-            error = "missing iid at character " + std::to_string(begin_bulk.command_character_index());
-            return false;
+        if(begin_bulk.has_key("iid")) {
+            channel_id = begin_bulk.value_as<ChannelId>("iid");
+        } else {
+            /* may be the case for the global assignments (iid may be not send in the first few generations) */
+            channel_id = 0;
         }
 
-        auto& relations = result[begin_bulk.value_as<ChannelId>("iid")];
+        auto& relations = result[channel_id];
         auto next_iid = this->command.next_bulk_containing("iid", offset + 1);
 
-        if(next_iid.has_value() && *next_iid < relation_end)
+        size_t end_index;
+        if(next_iid.has_value() && *next_iid < relation_end) {
+            end_index = *next_iid;
             relations.reserve(*next_iid - offset);
-        else
+        } else {
+            end_index = *relation_end;
             relations.reserve(*relation_end - offset);
+        }
 
-        while(offset < *next_iid) {
+        while(offset < end_index) {
             auto relation_data = this->command.bulk(offset++);
             auto& relation = relations.emplace_back();
 

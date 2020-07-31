@@ -4,11 +4,8 @@
 #include "PacketEncoder.h"
 
 #include <protocol/buffers.h>
-#include <protocol/AcknowledgeManager.h>
 #include <protocol/CompressionHandler.h>
 #include <protocol/CryptHandler.cpp>
-
-#include "../../ConnectionStatistics.h"
 
 using namespace ts;
 using namespace ts::server::server::udp;
@@ -164,34 +161,40 @@ void PacketEncoder::send_command(const std::string_view &command, bool low, std:
         packets_tail = &packet->next;
     }
 
-
     {
         std::lock_guard id_lock{this->packet_id_mutex};
-        uint32_t full_id;
-        auto head = packets_head;
-        while(head) {
-            full_id = this->packet_id_manager.generate_full_id(ptype);
+        {
+            uint32_t full_id;
+            auto head = packets_head;
+            while(head) {
+                full_id = this->packet_id_manager.generate_full_id(ptype);
 
-            head->set_packet_id(full_id & 0xFFFFU);
-            head->generation = full_id >> 16U;
-            head = head->next;
+                head->set_packet_id(full_id & 0xFFFFU);
+                head->generation = full_id >> 16U;
+
+                /* loss stats (In order required so we're using the this->packet_id_mutex) */
+                this->packet_statistics_->send_command(head->packet_type(), full_id);
+
+                head = head->next;
+            }
         }
     }
     packets_head->type_and_flags |= head_pflags;
 
     /* general stats */
-    auto head = packets_head;
-    while(head) {
-        this->callback_connection_stats(this->callback_data, StatisticsCategory::COMMAND, head->packet_length() + 96); /* 96 for the UDP overhead */
-        head = head->next;
+    {
+        auto head = packets_head;
+        while(head) {
+            this->callback_connection_stats(this->callback_data, StatisticsCategory::COMMAND, head->packet_length() + 96); /* 96 for the UDP overhead */
+            head = head->next;
+        }
     }
 
-    /* loss stats */
+    /* ack handler */
     {
         auto head = packets_head;
         while(head) {
             auto full_packet_id = (uint32_t) (head->generation << 16U) | head->packet_id();
-            this->packet_statistics_->send_command(head->packet_type(), full_packet_id);
 
             /* increase a reference for the ack handler */
             head->ref();
@@ -230,9 +233,18 @@ void PacketEncoder::encrypt_pending_packets() {
         return;
 
     auto packet = packets_head;
+    auto packet_tail = packet;
     while(packet) {
         this->prepare_outgoing_packet(packet);
         packet = packet->next;
+        if(packet)
+            packet_tail = packet;
+    }
+
+    {
+        std::lock_guard wlock{this->write_queue_mutex};
+        *this->resend_queue_tail = packets_head;
+        this->resend_queue_tail = &packet_tail->next;
     }
 }
 
@@ -267,7 +279,7 @@ bool PacketEncoder::prepare_outgoing_packet(ts::protocol::OutgoingServerPacket *
 }
 
 PacketEncoder::BufferPopResult PacketEncoder::pop_write_buffer(protocol::OutgoingServerPacket *&result) {
-    bool need_prepare_packet{false}, more_packets{false};
+    bool need_prepare_packet{false}, more_packets;
     {
         std::lock_guard wlock{this->write_queue_mutex};
         if(this->resend_queue_head) {

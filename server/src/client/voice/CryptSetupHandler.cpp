@@ -71,7 +71,7 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
 
     std::unique_lock state_lock{client->state_lock};
     if(client->connectionState() == ConnectionState::CONNECTED) { /* we've a reconnect */
-        auto lastPingResponse = this->connection->ping_handler().last_ping_response();
+        auto lastPingResponse = std::max(this->connection->ping_handler().last_ping_response(), this->connection->ping_handler().last_command_acknowledged());
         if(std::chrono::system_clock::now() - lastPingResponse < std::chrono::seconds(5)) {
             logMessage(this->connection->virtual_server_id(), "{} Client initialized session reconnect, but last ping response is not older then 5 seconds ({}). Ignoring attempt",
                        this->connection->log_prefix(),
@@ -162,6 +162,11 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
         this->seed_server = std::string{beta, server_seed_length};
     }
 
+    auto server_public_key = client->getServer()->publicServerKey();
+    if(server_public_key.empty()) {
+        return ts::command_result{error::vs_critical, "failed to export server public key"};
+    }
+
     if(this->new_protocol) {
         //Pre setup
         //Generate chain
@@ -193,7 +198,7 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
         answer.put_unchecked(0, "time", std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
         answer.put_unchecked(0, "l", base64::encode(crypto_chain));
         answer.put_unchecked(0, "beta", base64::encode(this->seed_server));
-        answer.put_unchecked(0, "omega", client->getServer()->publicServerKey());
+        answer.put_unchecked(0, "omega", server_public_key);
         answer.put_unchecked(0, "proof", base64::encode((const char*) sign_buffer, sign_buffer_size));
         answer.put_unchecked(0, "tvd", "");
         answer.put_unchecked(0, "root", base64::encode((char*) this->chain_data->public_key, 32));
@@ -205,11 +210,6 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
         return CommandHandleResult::CONSUME_COMMAND; /* we don't want to send an error id=0 msg=ok */
     } else {
         debugMessage(this->connection->virtual_server_id(), "{} Got non client 3.1 protocol with build timestamp {}", this->connection->log_prefix(), this->client_protocol_time_, this->client_protocol_time_);
-
-        auto server_public_key = client->getServer()->publicServerKey();
-        if(server_public_key.empty()) {
-            return ts::command_result{error::vs_critical, "failed to export server public key"};
-        }
 
         {
             ts::command_builder answer{"initivexpand"};

@@ -1,6 +1,7 @@
 #include "Properties.h"
 #include "query/Command.h"
 #include <algorithm>
+#include <zstd.h>
 #include <src/server/QueryServer.h>
 #include <src/VirtualServerManager.h>
 #include <src/InstanceHandler.h>
@@ -834,6 +835,7 @@ command_result QueryClient::handleCommandBindingList(Command& cmd) {
 
 //TODO with mapping!
 command_result QueryClient::handleCommandServerSnapshotDeploy(Command& cmd) {
+#if 0
     CMD_RESET_IDLE;
 
     auto start = system_clock::now();
@@ -903,20 +905,23 @@ command_result QueryClient::handleCommandServerSnapshotDeploy(Command& cmd) {
     res["time"] = duration_cast<milliseconds>(end - start).count();
     this->sendCommand(res);
     return command_result{error::ok};
+#else
+    return command_result{error::command_not_found};
+#endif
 }
 
 command_result QueryClient::handleCommandServerSnapshotDeployNew(const ts::command_parser &command) {
     CMD_RESET_IDLE;
 
     if(this->server) {
-        return command_result{error::not_implemented};
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_snapshot_deploy, 1);
     } else {
         ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_virtualserver_snapshot_deploy, 1);
     }
 
     std::string error{};
-    auto result = serverInstance->getVoiceServerManager()->deploy_snapshot(error, this->server, command);
+    auto server = this->server;
+    auto result = serverInstance->getVoiceServerManager()->deploy_snapshot(error, server, command);
 
     using SnapshotDeployResult = VirtualServerManager::SnapshotDeployResult;
     switch (result) {
@@ -935,6 +940,12 @@ command_result QueryClient::handleCommandServerSnapshotDeployNew(const ts::comma
         case SnapshotDeployResult::CUSTOM_ERROR:
             return command_result{error::vs_critical, error};
     }
+
+    ts::command_builder notify{""};
+    notify.put_unchecked(0, "virtualserver_port", server->properties()[property::VIRTUALSERVER_PORT].value());
+    notify.put_unchecked(0, "sid", server->getServerId());
+    this->sendCommand(notify, false);
+
     return command_result{error::ok};
 }
 
@@ -943,22 +954,50 @@ command_result QueryClient::handleCommandServerSnapshotCreate(Command& cmd) {
     CMD_RESET_IDLE;
     CMD_REQ_SERVER;
 
-    Command result("");
+    Command snapshot_command("");
     string error;
 
     int version = cmd[0].has("version") ? cmd[0]["version"] : -1;
-    if(version == -1 && (cmd.hasParm("lagacy") || cmd.hasParm("legacy")))
+    if(version == -1 && (cmd.hasParm("lagacy") || cmd.hasParm("legacy"))) {
         version = 0;
-    if(!serverInstance->getVoiceServerManager()->createServerSnapshot(result, this->server, version, error))
+    }
+
+    if(!serverInstance->getVoiceServerManager()->createServerSnapshot(snapshot_command, this->server, version, error)) {
         return command_result{error::vs_critical, error};
+    }
 
-    string data = result.build();
-    auto buildHash = base64::encode(digest::sha1(data));
+    if(version == -1 || version >= 3) {
+        auto build_version = snapshot_command[0]["snapshot_version"].as<int>();
+        snapshot_command.pop_bulk();
 
-    result.push_bulk_front();
-    result[0]["hash"] = buildHash;
+        auto snapshot_data = snapshot_command.build();
+        auto max_compressed_size = ZSTD_compressBound(snapshot_data.size());
+        if(ZSTD_isError(max_compressed_size)) {
+            return command_result{error::vs_critical, "failed to calculate compressed size: " + std::string{ZSTD_getErrorName(max_compressed_size)}};
+        }
 
-    this->sendCommand(result);
+        std::string buffer{};
+        buffer.resize(max_compressed_size);
+
+        auto compressed_size = ZSTD_compress(buffer.data(), buffer.size(), snapshot_data.data(), snapshot_data.length(), 1);
+        if(ZSTD_isError(compressed_size)) {
+            return command_result{error::vs_critical, "failed to compressed snapshot: " + std::string{ZSTD_getErrorName(compressed_size)}};
+        }
+
+        ts::command_builder result{""};
+        result.bulk(0).reserve(100 + compressed_size * 4/3);
+        result.put_unchecked(0, "snapshot_version", build_version);
+        result.put_unchecked(0, "data", base64::encode(std::string_view{buffer.data(), compressed_size}));
+        this->sendCommand(result, false);
+    } else {
+        auto data = snapshot_command.build();
+        auto buildHash = base64::encode(digest::sha1(data));
+
+        snapshot_command.push_bulk_front();
+        snapshot_command[0]["hash"] = buildHash;
+
+        this->sendCommand(snapshot_command);
+    }
     return command_result{error::ok};
 }
 

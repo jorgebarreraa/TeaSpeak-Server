@@ -11,7 +11,7 @@ namespace ts::server::snapshots {
         ClientDbId database_id{0};
 
         std::string unique_id{};
-        std::string bot_owner_id{};
+        ClientDbId bot_owner_id{};
 
         Properties properties{};
     };

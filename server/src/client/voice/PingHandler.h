@@ -18,13 +18,14 @@ namespace ts::server::server::udp {
 
             [[nodiscard]] inline std::chrono::milliseconds current_ping() const { return this->current_ping_; }
             [[nodiscard]] inline std::chrono::system_clock::time_point last_ping_response() const { return this->last_response_; }
+            [[nodiscard]] inline std::chrono::system_clock::time_point last_command_acknowledged() const { return this->last_command_acknowledge_; }
 
             void* callback_argument{nullptr};
             callback_send_ping_t callback_send_ping{nullptr};
             callback_send_recovery_command_t callback_send_recovery_command{nullptr};
             callback_time_outed_t callback_time_outed{nullptr};
         private:
-            constexpr static std::chrono::milliseconds kPingRequestInterval{2500};
+            constexpr static std::chrono::milliseconds kPingRequestInterval{1000};
             constexpr static std::chrono::milliseconds kPingTimeout{15 * 1000};
 
             constexpr static std::chrono::milliseconds kRecoveryRequestInterval{1000};

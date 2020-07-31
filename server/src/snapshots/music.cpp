@@ -9,6 +9,8 @@ using namespace ts::server::snapshots;
 bool music_bot_parser::parse(std::string &error, music_bot_entry &entry, size_t &index) {
     auto data = this->command[index];
 
+    entry.properties.register_property_type<property::ClientProperties>();
+
     size_t entry_index{0};
     std::string_view key{};
     std::string value{};
@@ -23,7 +25,12 @@ bool music_bot_parser::parse(std::string &error, music_bot_entry &entry, size_t 
         } else if(key == "bot_unique_id") {
             entry.unique_id = value;
         } else if(key == "bot_owner_id") {
-            entry.bot_owner_id = value;
+            char* end_ptr{nullptr};
+            entry.bot_owner_id = strtoull(value.c_str(), &end_ptr, 10);
+            if (*end_ptr) {
+                error = "failed to parse bot owner database id at character " + std::to_string(data.key_command_character_index(key) + key.length());
+                return false;
+            }
         } else if(key == "end_bots") {
             continue;
         } else {
@@ -51,6 +58,8 @@ bool music_bot_parser::parse(std::string &error, music_bot_entry &entry, size_t 
 
 bool playlist_parser::parse(std::string &error, playlist_entry &entry, size_t &index) {
     auto data = this->command[index];
+
+    entry.properties.register_property_type<property::PlaylistProperties>();
 
     size_t entry_index{0};
     std::string_view key{};
@@ -82,7 +91,7 @@ bool playlist_parser::parse(std::string &error, playlist_entry &entry, size_t &i
         return false;
     }
 
-    return false;
+    return true;
 }
 
 bool playlist_song_parser::parse(std::string &error, playlist_song_entry &entry, size_t &index) {

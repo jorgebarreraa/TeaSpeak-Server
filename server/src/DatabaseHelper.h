@@ -25,26 +25,6 @@ namespace ts::server {
         uint32_t client_total_connections;
     };
 
-    struct CachedPermissionManager {
-        ServerId sid;
-        ClientDbId cldbid;
-        std::weak_ptr<permission::v2::PermissionManager> manager;
-        std::shared_ptr<permission::v2::PermissionManager> ownLock;
-        std::chrono::time_point<std::chrono::system_clock> lastAccess;
-    };
-
-    struct CachedProperties {
-        ServerId sid;
-        ClientDbId cldbid;
-        std::weak_ptr<Properties> properties;
-        std::shared_ptr<Properties> ownLock;
-        std::chrono::time_point<std::chrono::system_clock> lastAccess;
-    };
-
-    /*
-    CREATE_TABLE("properties", "`serverId` INTEGER DEFAULT -1, `type` INTEGER, `id` INTEGER, `key` VARCHAR(" UNKNOWN_KEY_LENGTH "), `value` TEXT", command_append_utf8);
-    CREATE_TABLE("permissions", "`serverId` INT NOT NULL, `type` INT, `id` INT, `channelId` INT, `permId` VARCHAR(" UNKNOWN_KEY_LENGTH "), `value` INT, `grant` INT", command_append_utf8);
-     */
     struct StartupPermissionEntry {
         permission::PermissionSqlType type = permission::SQL_PERM_CHANNEL;
         uint64_t id = 0;
@@ -64,11 +44,19 @@ namespace ts::server {
         std::string value;
     };
 
-    struct StartupCacheEntry {
-        ServerId sid;
+    struct DatabaseClient {
+        ClientDbId client_database_id;
+        std::string client_unique_id;
 
-        std::deque<std::unique_ptr<StartupPermissionEntry>> permissions;
-        std::deque<std::unique_ptr<StartupPropertyEntry>> properties;
+        std::string client_nickname;
+        std::string client_ip;
+
+        std::string client_created; /* seconds since epoch */
+        std::string client_last_connected; /* seconds since epoch */
+        std::string client_total_connections;
+
+        std::string client_login_name;
+        std::string client_description; /* optional and only given sometimes */
     };
 
     struct FastPropertyEntry {
@@ -76,6 +64,8 @@ namespace ts::server {
         std::string value;
     };
 
+    struct CachedPermissionManager;
+    struct StartupCacheEntry;
     class DatabaseHelper {
         public:
             static std::shared_ptr<Properties> default_properties_client(std::shared_ptr<Properties> /* properties */, ClientType /* type */);
@@ -87,6 +77,15 @@ namespace ts::server {
             void loadStartupCache();
             size_t cacheBinarySize();
             void clearStartupCache(ServerId sid = 0);
+
+            void handleServerDelete(ServerId /* server id */);
+
+            void listDatabaseClients(
+                    ServerId /* server id */,
+                    const std::optional<int64_t>& offset,
+                    const std::optional<int64_t>& limit,
+                    void(* /* callback */)(void* /* user argument */, const DatabaseClient& /* client */),
+                    void* /* user argument */);
 
             void deleteClient(const std::shared_ptr<VirtualServer>&,ClientDbId);
             bool validClientDatabaseId(const std::shared_ptr<VirtualServer>&, ClientDbId);
@@ -125,9 +124,11 @@ namespace ts::server {
             std::deque<std::shared_ptr<StartupCacheEntry>> startup_entries;
 
             sql::SqlManager* sql = nullptr;
-            threads::Mutex permManagerLock;
-            std::deque<CachedPermissionManager*> cachedPermissionManagers;
-            threads::Mutex propsLock;
-            std::deque<CachedProperties*> cachedProperties;
+
+            threads::Mutex cached_permission_manager_lock;
+            std::deque<std::unique_ptr<CachedPermissionManager>> cached_permission_managers;
+
+            /* Attention: cached_permission_manager_lock should be locked! */
+            [[nodiscard]] inline std::shared_ptr<permission::v2::PermissionManager> find_cached_permission_manager(ServerId /* server id */, ClientDbId /* client id */);
     };
 }

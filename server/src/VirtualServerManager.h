@@ -64,12 +64,9 @@ namespace ts::server {
             void executeAutostart();
             void shutdownAll(const std::string&);
 
-            //Dotn use shared_ptr references to keep sure that they be hold in memory
+            //Don't use shared_ptr references to keep sure that they be hold in memory
             bool createServerSnapshot(Command &cmd, std::shared_ptr<VirtualServer> server, int version, std::string &error);
-            std::shared_ptr<VirtualServer> createServerFromSnapshot(std::shared_ptr<VirtualServer> old, std::string, uint16_t, const ts::Command &, std::string &);
-
-            //Dotn use shared_ptr references to keep sure that they be hold in memory
-            SnapshotDeployResult deploy_snapshot(std::string& /* error */, std::shared_ptr<VirtualServer> /* target server */, const command_parser& /* source */);
+            SnapshotDeployResult deploy_snapshot(std::string& /* error */, std::shared_ptr<VirtualServer>& /* target server */, const command_parser& /* source */);
 
             udp::PuzzleManager* rsaPuzzles() { return this->puzzles; }
 

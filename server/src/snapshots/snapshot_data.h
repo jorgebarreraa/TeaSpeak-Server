@@ -29,4 +29,28 @@ namespace ts::server::snapshots {
         std::deque<snapshots::playlist_entry> playlists{};
         std::deque<snapshots::playlist_song_entry> playlist_songs{};
     };
+
+    struct snapshot_mappings {
+        ServerId new_server_id{};
+
+        std::map<ClientDbId, ClientDbId> client_id{};
+        std::map<ChannelId, ChannelId> channel_id{};
+        std::map<ChannelId, ChannelId> channel_group_id{};
+        std::map<ChannelId, ChannelId> server_group_id{};
+        std::map<PlaylistId, PlaylistId> playlist_id{};
+    };
+
+    struct snapshot_deploy_timings {
+        std::chrono::system_clock::time_point initial_timestamp{};
+        std::chrono::system_clock::time_point decode_timestamp{}; /* end decode */
+        std::chrono::system_clock::time_point parse_timestamp{}; /* end parse */
+        std::chrono::system_clock::time_point deploy_timestamp{}; /* else deploy */
+        std::chrono::system_clock::time_point startup_timestamp{}; /* end startup */
+    };
+
+    struct snapshot_deploy {
+        snapshot_deploy_timings timings{};
+        snapshot_mappings mappings{};
+        snapshot_data data{};
+    };
 }

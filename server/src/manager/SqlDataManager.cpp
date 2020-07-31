@@ -170,9 +170,16 @@ bool SqlDataManager::initialize(std::string& error) {
         } else {
             res = sql::command(this->sql(), "UPDATE `general` SET `value`= :value WHERE `key`= :key;", variable{":key", "lock_test"}, variable{":value", "TeaSpeak created by WolverinDEV <3"}).execute();
         }
+
         if(!res) {
             if(res.msg().find("database is locked") != string::npos) error = "database is locked";
             else error = "Failed to execute lock test! Command result: " + res.fmtStr();
+            return false;
+        }
+
+        res = sql::command{this->sql(), "DELETE FROM `general` WHERE `key` = :key ORDER BY `key` LIMIT -1 OFFSET 1;", variable{":key", "lock_test"}}.execute();
+        if(!res) {
+            error = res.fmtStr();
             return false;
         }
     }
@@ -500,16 +507,17 @@ bool SqlDataManager::update_database(std::string &error) {
             }
 
             case 13: {
-                constexpr static std::array<std::string_view, 7> kUpdateCommands{
+                constexpr static std::array<std::string_view, 8> kUpdateCommands{
                     "CREATE INDEX `idx_properties_serverid_id_value` ON `properties` (`serverId`, `id`, `key`);",
+                    "CREATE INDEX `idx_properties_serverid_id_type` ON `properties` (`serverId`, `id`, `type`);",
 
-                    "CREATE TABLE `groups_v2` (`serverId` INT NOT NULL, `groupId` INTEGER AUTO_INCREMENT NOT NULL PRIMARY KEY, `target` INT, `type` INT, `displayName` VARCHAR(128), `original_group_id` INTEGER);",
+                    "CREATE TABLE `groups_v2` (`serverId` INT NOT NULL, `groupId` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, `target` INT, `type` INT, `displayName` VARCHAR(128), `original_group_id` INTEGER);",
                     "INSERT INTO `groups_v2` (`serverId`, `groupId`, `target`, `type`, `displayName`) SELECT `serverId`, `groupId`, `target`, `type`, `displayName` FROM `groups`;",
                     "DROP TABLE `groups`;",
                     "ALTER TABLE `groups_v2` RENAME TO groups;",
 
-                    "CREATE INDEX `idx_groups_serverId_groupId` ON `groups` (`server_id`);",
-                    "CREATE INDEX `idx_groups_serverid` ON `groups` (`server_id`, `groupId`);"
+                    "CREATE INDEX `idx_groups_serverId_groupId` ON `groups` (`serverId`);",
+                    "CREATE INDEX `idx_groups_serverid` ON `groups` (`serverId`, `groupId`);"
                 };
 
                 if(!execute_commands(this->sql(), error, kUpdateCommands))

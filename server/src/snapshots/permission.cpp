@@ -143,7 +143,7 @@ bool permission_parser::parse_entry_teaspeak_v1(std::string &error, std::vector<
         return false;
     }
 
-    permission::PermissionValue value{};
+    permission::PermissionValue value;
     {
         auto value_string = data.value("value", key_found);
         if(!key_found) {
@@ -159,7 +159,7 @@ bool permission_parser::parse_entry_teaspeak_v1(std::string &error, std::vector<
         }
     }
 
-    permission::PermissionValue granted{};
+    permission::PermissionValue granted;
     {
         auto value_string = data.value("grant", key_found);
         if(!key_found) {
