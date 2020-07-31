@@ -1028,7 +1028,7 @@ std::shared_ptr<Properties> DatabaseHelper::loadClientProperties(const std::shar
             prop.value(),
             column
         );
-        sql::command(this->sql, "UPDATE `clients_server` SET `" + column + "` = :value WHERE `server_id` = :server_id AND `client_database_id` = :cldbid",
+        sql::command(this->sql, "UPDATE `clients_server` SET `" + column + "` = :value WHERE `server_id` = :serverId AND `client_database_id` = :cldbid",
                 variable{":serverId", server ? server->getServerId() : 0},
                 variable{":cldbid", cldbid},
                 variable{":value", prop.value()}
