@@ -3,38 +3,41 @@
 #include <query/Command.h>
 #include <Error.h>
 
-namespace terminal {
-    namespace chandler {
-        struct TerminalCommand {
-            std::string line;
+namespace terminal::chandler {
+    struct TerminalCommand {
+        std::string line;
 
-            std::string command;
-            std::string lcommand;
+        std::string command;
+        std::string lcommand;
 
-            std::vector<variable> arguments;
-            std::vector<std::string> larguments;
-        };
+        std::vector<variable> arguments;
+        std::vector<std::string> larguments;
+    };
 
-        extern void handleCommand(std::string);
+    struct CommandHandle {
+        std::string command{};
+        std::deque<std::string> response{};
+    };
 
-        extern bool handleCommandDummyCrash(TerminalCommand&);
-        extern bool handleCommandDummyFdFlood(TerminalCommand&);
+    extern bool handleCommand(CommandHandle& /* command */);
 
-        extern bool handleCommandHelp(TerminalCommand&);
-        extern bool handleCommandEnd(TerminalCommand&);
-        extern bool handleCommandInfo(TerminalCommand&);
-        extern bool handleCommandChat(TerminalCommand&);
+    extern bool handleCommandDummyCrash(CommandHandle& /* handle */, TerminalCommand&);
+    extern bool handleCommandDummyFdFlood(CommandHandle& /* handle */, TerminalCommand&);
 
-        extern bool handleCommandPermGrant(TerminalCommand&);
+    extern bool handleCommandHelp(CommandHandle& /* handle */, TerminalCommand&);
+    extern bool handleCommandEnd(CommandHandle& /* handle */, TerminalCommand&);
+    extern bool handleCommandInfo(CommandHandle& /* handle */, TerminalCommand&);
+    extern bool handleCommandChat(CommandHandle& /* handle */, TerminalCommand&);
 
-        extern bool handleCommandMemFlush(TerminalCommand&);
-        extern bool handleCommandMemInfo(TerminalCommand&);
-        extern bool handleCommandSpoken(TerminalCommand&);
+    extern bool handleCommandPermGrant(CommandHandle& /* handle */, TerminalCommand&);
 
-        extern bool handleCommandPasswd(TerminalCommand&);
+    extern bool handleCommandMemFlush(CommandHandle& /* handle */, TerminalCommand&);
+    extern bool handleCommandMemInfo(CommandHandle& /* handle */, TerminalCommand&);
+    extern bool handleCommandSpoken(CommandHandle& /* handle */, TerminalCommand&);
 
-        extern bool handleCommandStatsReset(TerminalCommand&);
+    extern bool handleCommandPasswd(CommandHandle& /* handle */, TerminalCommand&);
 
-        extern bool handleCommandReload(TerminalCommand&);
-    }
+    extern bool handleCommandStatsReset(CommandHandle& /* handle */, TerminalCommand&);
+
+    extern bool handleCommandReload(CommandHandle& /* handle */, TerminalCommand&);
 }

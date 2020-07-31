@@ -155,6 +155,8 @@ set(SERVER_SOURCE_FILES
         src/client/voice/PingHandler.cpp
         src/client/voice/CryptSetupHandler.cpp
 
+        src/terminal/PipedTerminal.cpp
+
 )
 if (COMPILE_WEB_CLIENT)
     add_definitions(-DCOMPILE_WEB_CLIENT)

@@ -21,7 +21,7 @@ void PingHandler::received_pong(uint16_t ping_id) {
     if(this->last_ping_id != ping_id) return;
 
     auto now = std::chrono::system_clock::now();
-    this->current_ping_ = std::chrono::floor<std::chrono::milliseconds>(this->last_request_ - now);
+    this->current_ping_ = std::chrono::floor<std::chrono::milliseconds>(now - this->last_request_);
 
     this->last_response_ = now;
     this->last_command_acknowledge_ = now; /* That's here for purpose!*/
