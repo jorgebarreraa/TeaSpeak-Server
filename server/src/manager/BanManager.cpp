@@ -179,7 +179,7 @@ std::shared_ptr<BanRecord> BanManager::findBanExact(ts::ServerId server_id, cons
 }
 
 std::deque<std::shared_ptr<BanRecord>> BanManager::listBans(ServerId sid) {
-    auto command = sql::command(this->sql, "SELECT `bannedClients`.*, clients.`clientUid` AS `invUid`, clients.`lastName` AS `invName` FROM `bannedClients` INNER JOIN clients ON clients.cldbid = bannedClients.invokerDbId AND clients.serverId = bannedClients.serverId WHERE bannedClients.`serverId` = :sid" UNTIL_SQL,
+    auto command = sql::command(this->sql, "SELECT `bannedClients`.*, clients_server.`client_unique_id` AS `invUid`, clients_server.`client_nickname` AS `invName` FROM `bannedClients` INNER JOIN clients_server ON clients_server.client_database_id = bannedClients.invokerDbId AND clients_server.server_id = :sid WHERE bannedClients.`serverId` = :sid" UNTIL_SQL,
                                 variable{":time", duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count()},
                                 variable{":sid", sid});
     return resolveBansByQuery(command);

@@ -133,7 +133,7 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
 
     std::string clientOmega = base64::decode(cmd.value("omega")); //The identity public key
     std::string ip = cmd.value("ip");
-    bool ot = cmd.has_key("ot") ? cmd.value_as<bool>("ot") : false;
+    bool ot = cmd.has_key("ot") && cmd.value_as<bool>("ot");
 
     {
         this->remote_key = std::shared_ptr<ecc_key>(new ecc_key{}, [](ecc_key* key){
