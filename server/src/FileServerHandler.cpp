@@ -92,7 +92,6 @@ void FileServerHandler::callback_transfer_aborted(const std::shared_ptr<transfer
             client->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED] += -bytes_left;
         }
 
-
         ts::command_builder notify{"notifystatusfiletransfer"};
 
         notify.put_unchecked(0, "clientftfid", transfer->client_transfer_id);
@@ -190,6 +189,10 @@ void FileServerHandler::callback_transfer_finished(const std::shared_ptr<transfe
 
     auto client = server->find_client_by_id(transfer->client_id);
     if(!client || client->getUid() != transfer->client_unique_id) return;
+
+
+    if(client->getType() == ClientType::CLIENT_TEAMSPEAK)
+        return;
 
     ts::command_builder notify{"notifystatusfiletransfer"};
 
