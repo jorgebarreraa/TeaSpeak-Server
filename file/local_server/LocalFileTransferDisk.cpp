@@ -483,7 +483,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
 
         if(buffer_left_size > 0) {
             this->enqueue_disk_io(client);
-        } else if(client->state == FileClient::STATE_DISCONNECTING) {
+        } else if(client->state == FileClient::STATE_FLUSHING) {
             this->test_disconnecting_state(client);
         }
 
@@ -493,7 +493,7 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
             client->add_network_read_event(false);
         }
     } else if(client->transfer->direction == Transfer::DIRECTION_DOWNLOAD) {
-        if(client->state == FileClient::STATE_DISCONNECTING) {
+        if(client->state == FileClient::STATE_FLUSHING) {
             client->flush_disk_buffer(); /* just in case, file download usually don't write to the disk */
             return;
         }

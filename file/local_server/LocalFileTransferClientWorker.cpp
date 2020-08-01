@@ -36,16 +36,16 @@ void LocalFileTransfer::shutdown_client_worker() {
 void LocalFileTransfer::disconnect_client(const std::shared_ptr<FileClient> &client, std::unique_lock<std::shared_mutex>& state_lock, bool flush) {
     assert(state_lock.owns_lock());
 
-    if(client->state == FileClient::STATE_DISCONNECTED || (client->state == FileClient::STATE_DISCONNECTING && flush)) {
+    if(client->state == FileClient::STATE_DISCONNECTED || (client->state == FileClient::STATE_FLUSHING && flush)) {
         return; /* shall NOT happen */
     }
 
 #define del_ev_noblock(event) if(event) event_del_noblock(event)
 
-    client->state = flush ? FileClient::STATE_DISCONNECTING : FileClient::STATE_DISCONNECTED;
+    client->state = flush ? FileClient::STATE_FLUSHING : FileClient::STATE_DISCONNECTED;
     client->timings.disconnecting = std::chrono::system_clock::now();
     if(flush) {
-        const auto network_flush_time = client->networking.client_throttle.expected_writing_time(client->network_buffer.bytes) + std::chrono::seconds{10};
+        const auto network_flush_time = client->networking.throttle.expected_writing_time(client->network_buffer.bytes) + std::chrono::seconds{10};
 
         del_ev_noblock(client->networking.event_read);
 
@@ -66,19 +66,15 @@ void LocalFileTransfer::disconnect_client(const std::shared_ptr<FileClient> &cli
 }
 
 void LocalFileTransfer::test_disconnecting_state(const std::shared_ptr<FileClient> &client) {
-    if(client->state != FileClient::STATE_DISCONNECTING)
+    if(client->state != FileClient::STATE_FLUSHING)
         return;
 
     if(!client->buffers_flushed())
         return;
 
-    if(client->networking.protocol != FileClient::PROTOCOL_TS_V1) {
-        debugMessage(LOG_FT, "{} Disk and network buffers are flushed. Closing connection.", client->log_prefix());
-        std::unique_lock s_lock{client->state_mutex};
-        this->disconnect_client(client, s_lock, false);
-    } else {
-        debugMessage(LOG_FT, "{} Disk and network buffers are flushed. Awaiting client disconnect.", client->log_prefix());
-    }
+    debugMessage(LOG_FT, "{} Disk and network buffers are flushed. Closing connection.", client->log_prefix());
+    std::unique_lock s_lock{client->state_mutex};
+    this->disconnect_client(client, s_lock, false);
 }
 
 void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
@@ -100,7 +96,7 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                 switch(transfer->state) {
                     case FileClient::STATE_TRANSFERRING:
                         break;
-                    case FileClient::STATE_DISCONNECTING:
+                    case FileClient::STATE_FLUSHING:
                         if(!transfer->transfer)
                             continue;
 
@@ -163,7 +159,7 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                         } else if(t->transfer->direction == Transfer::DIRECTION_DOWNLOAD) {
                             return t->timings.last_write + std::chrono::seconds{5} < now;
                         }
-                    } else if(t->state == FileClient::STATE_DISCONNECTING) {
+                    } else if(t->state == FileClient::STATE_FLUSHING) {
                         if(t->networking.disconnect_timeout.time_since_epoch().count() > 0)
                             return t->networking.disconnect_timeout + std::chrono::seconds{5} < now;
                         return t->timings.disconnecting + std::chrono::seconds{30} < now;
@@ -184,7 +180,7 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                         logMessage(LOG_FT, "{} Networking timeout. Dropping client", client->log_prefix());
                         provider->invoke_aborted_callback(client, { TransferError::TRANSFER_TIMEOUT, "" });
                         break;
-                    case FileClient::STATE_DISCONNECTING:
+                    case FileClient::STATE_FLUSHING:
                         if(!client->buffers_flushed())
                             logMessage(LOG_FT, "{} Failed to flush connection. Dropping client", client->log_prefix());
                         else

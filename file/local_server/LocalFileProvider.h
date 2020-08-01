@@ -137,7 +137,7 @@ namespace ts::server::file {
             enum {
                 STATE_AWAITING_KEY, /* includes SSL/HTTP init */
                 STATE_TRANSFERRING,
-                STATE_DISCONNECTING,
+                STATE_FLUSHING,
                 STATE_DISCONNECTED
             } state{STATE_AWAITING_KEY};
 
