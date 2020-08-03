@@ -107,7 +107,7 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
         client->state = ConnectionState::INIT_HIGH;
     } else if(client->state == ConnectionState::INIT_HIGH) {
         logTrace(client->getServerId(), "{} Received a duplicated initiv. It seems like our initivexpand2 hasn't yet reached the client. The acknowledge handler should handle this issue for us.", CLIENT_STR_LOG_PREFIX_(client));
-        return command_result{error::ok};
+        return CommandHandleResult::CONSUME_COMMAND; /* we don't want to send an error id=0 msg=ok */
     } else {
         client->state = ConnectionState::INIT_HIGH;
     }

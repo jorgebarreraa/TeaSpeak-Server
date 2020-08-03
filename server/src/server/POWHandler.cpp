@@ -72,7 +72,7 @@ void POWHandler::handle_datagram(int socket, const sockaddr_storage &address,msg
         client->socket = socket;
         client->client_version = be2le32(&buffer[MAC_SIZE + CLIENT_HEADER_SIZE]);
         memcpy(&client->address, &address, sizeof(client->address));
-        io::DatagramPacket::extract_info(info, client->address_info);
+        udp::DatagramPacket::extract_info(info, client->address_info);
 
         client->state = LowHandshakeState::COOKIE_GET;
     }
@@ -126,7 +126,7 @@ void POWHandler::handle_datagram(int socket, const sockaddr_storage &address,msg
 }
 
 void POWHandler::send_data(const std::shared_ptr<ts::server::POWHandler::Client> &client, const pipes::buffer_view &buffer) {
-    auto datagram = io::DatagramPacket::create(client->address, client->address_info, buffer.length() + MAC_SIZE + SERVER_HEADER_SIZE, nullptr);
+    auto datagram = udp::DatagramPacket::create(client->address, client->address_info, buffer.length() + MAC_SIZE + SERVER_HEADER_SIZE, nullptr);
     if(!datagram) return; //Should never happen
 
     /* first 8 bytes mac */

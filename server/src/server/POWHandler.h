@@ -27,7 +27,7 @@ namespace ts::server {
                 struct Client {
                     int socket;
                     sockaddr_storage address;
-                    io::pktinfo_storage address_info;
+                    udp::pktinfo_storage address_info;
 
                     std::timed_mutex handle_lock;
                     std::chrono::system_clock::time_point last_packet;

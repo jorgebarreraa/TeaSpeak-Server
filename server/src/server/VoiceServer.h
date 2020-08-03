@@ -9,6 +9,7 @@
 #include <misc/net.h>
 #include <protocol/ringbuffer.h>
 #include "VoiceIOManager.h"
+#include "./voice/DatagramPacket.h"
 
 namespace ts {
     namespace protocol {
@@ -25,8 +26,8 @@ namespace ts {
             sockaddr_storage address{};
             int file_descriptor = 0;
 
-            inline std::string address_string() { return net::to_string(address); }
-            inline uint16_t address_port() { return net::port(address); }
+            [[nodiscard]] inline std::string address_string() const { return net::to_string(address); }
+            [[nodiscard]] inline uint16_t address_port() const { return net::port(address); }
         };
 
         class VoiceServer {
@@ -70,25 +71,18 @@ namespace ts {
 
                 std::recursive_mutex connectionLock;
                 std::deque<std::shared_ptr<VoiceClient>> activeConnections;
-            public: //lib event
+            public:
                 void triggerWrite(const std::shared_ptr<VoiceClient> &);
                 void schedule_command_handling(VoiceClient const *client);
 
                 void tickHandshakingClients();
                 void execute_resend(const std::chrono::system_clock::time_point& /* now */, std::chrono::system_clock::time_point& /* next resend */);
-                void send_datagram(int /* socket */, io::datagram_packet_t /* packet */);
+                void send_datagram(int /* socket */, udp::DatagramPacket* /* packet */);
 
                 std::shared_ptr<io::IOServerHandler> io;
             private:
                 static void handleMessageRead(int, short, void *);
                 static void handleMessageWrite(int, short, void *);
-
-                /* execute loop */
-                /* TODO
-                std::mutex execute_list_lock;
-                protocol::RingBuffer<ClientId, 128, uint8_t> execute_list;
-                void run_execute_clients();
-                 */
         };
     }
 }

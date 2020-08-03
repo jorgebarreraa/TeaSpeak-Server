@@ -242,7 +242,7 @@ void IOServerHandler::invoke_write(const std::shared_ptr<ts::server::VoiceClient
     event_add(event->event_write, nullptr);
 }
 
-void IOServerHandler::send_datagram(ts::io::datagram_packet_t datagram, int socket) {
+void IOServerHandler::send_datagram(server::udp::DatagramPacket* datagram, int socket) {
     if(this->event_loop_events.empty())
         return; /* TODO any kind of error or warning? */
 
@@ -330,30 +330,4 @@ void VoiceIOManager::dispatchBase(shared_ptr<IOEventLoop> self) {
 
         this->ioExecutorNotify.notify_all(); /* let everybody know we're done */
     }
-}
-
-
-DatagramPacket* DatagramPacket::create(const sockaddr_storage &address, const pktinfo_storage& address_info, size_t length, const uint8_t *data) {
-    auto membuf = buffer::allocate_buffer(sizeof(DatagramPacket) + length);
-    auto instance = membuf.data_ptr<DatagramPacket>();
-    new (&instance->self_buffer) pipes::buffer;
-
-    instance->next_packet = nullptr;
-    instance->self_buffer = membuf;
-    memcpy(&instance->address, &address, sizeof(address));
-    if(address.ss_family == AF_INET6) {
-        memcpy(&instance->address_info, &address_info, sizeof(in6_pktinfo));
-    } else {
-        memcpy(&instance->address_info, &address_info, sizeof(in_pktinfo));
-    }
-
-    instance->data_length = length;
-    if(data)
-        memcpy(&instance->data, data, length);
-
-    return instance;
-}
-
-void DatagramPacket::destory(ts::io::datagram_packet_t packet) {
-    packet->self_buffer.~buffer();
 }

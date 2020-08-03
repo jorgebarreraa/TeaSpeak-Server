@@ -91,7 +91,7 @@ namespace ts {
 
                 int socket_id_{0};
                 sockaddr_storage remote_address_{};
-                io::pktinfo_storage remote_address_info_{};
+                server::udp::pktinfo_storage remote_address_info_{};
 
                 CryptHandler crypt_handler; /* access to CryptHandler is thread save */
                 server::client::PacketStatistics packet_statistics_{};

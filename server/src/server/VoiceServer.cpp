@@ -239,21 +239,6 @@ static union {
     uint64_t integral;
 } TS3INIT;
 
-int io::DatagramPacket::extract_info(msghdr &message, pktinfo_storage &info) {
-    for (cmsghdr* cmsg = CMSG_FIRSTHDR(&message); cmsg != nullptr; cmsg = CMSG_NXTHDR(&message, cmsg)) { // iterate through all the control headers
-        if(cmsg->cmsg_type != IP_PKTINFO && cmsg->cmsg_type != IPV6_PKTINFO) continue;
-
-        if(cmsg->cmsg_level == IPPROTO_IP) {
-            memcpy(&info, (void*) CMSG_DATA(cmsg), sizeof(in_pktinfo));
-            return 4;
-        } else if(cmsg->cmsg_level == IPPROTO_IPV6) {
-            memcpy(&info, (void*) CMSG_DATA(cmsg), sizeof(in6_pktinfo));
-            return 6;
-        }
-    }
-    return 0;
-}
-
 void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
     auto event_handle = (io::IOEventLoopEntry*) _event_handle;
     auto voice_server = event_handle->voice_server;
@@ -332,7 +317,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
                     auto command = "dummy_ipchange old_ip=" + old_address + " new_ip=" + new_address;
                     client->server_command_executor().force_insert_command(pipes::buffer_view{command.data(), command.length()});
                     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
-                    io::DatagramPacket::extract_info(message, client->connection->remote_address_info_);
+                    udp::DatagramPacket::extract_info(message, client->connection->remote_address_info_);
                 }
             } else {
                 continue; /* we've no clue */
@@ -382,7 +367,7 @@ struct IOData {
 };
 
 template <int MHS>
-inline ssize_t write_datagram(IOData<MHS>& io, const sockaddr_storage& address, io::pktinfo_storage* info, size_t length, const void* buffer) {
+inline ssize_t write_datagram(IOData<MHS>& io, const sockaddr_storage& address, udp::pktinfo_storage* info, size_t length, const void* buffer) {
     io.message.msg_flags = 0;
     io.message.msg_name = (void*) &address;
     io.message.msg_namelen = address.ss_family == AF_INET ? sizeof(sockaddr_in) : sizeof(sockaddr_in6);
@@ -514,21 +499,21 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
     /* write all manually specified datagram packets */
     {
         auto write_timeout = system_clock::now() + microseconds(2500); /* read 2.5ms long at a time or 'till nothing more is there */
-        io::datagram_packet_t packet;
+        udp::DatagramPacket* packet;
 
         while(system_clock::now() <= write_timeout && (packet = event_handle->pop_dg_write_queue())) {
-            ssize_t res = write_datagram(io, packet->address, &packet->address_info, packet->data_length, packet->data);
+            ssize_t res = write_datagram(io, packet->address, &packet->pktinfo, packet->data_length, packet->data);
             if(res != packet->data_length) {
                 if(errno == EAGAIN) {
                     event_handle->push_dg_write_queue(packet);
                 } else
-                    io::DatagramPacket::destory(packet);
+                    udp::DatagramPacket::destroy(packet);
 
                 logError(voice_server->server->getServerId(), "Failed to send datagram. Wrote {} out of {}. {}/{}", res, packet->data_length, errno, strerror(errno));
                 retrigger = false;
                 break;
             }
-            io::DatagramPacket::destory(packet);
+            udp::DatagramPacket::destroy(packet);
         }
 
         retrigger |= packet != nullptr; /* memory stored at packet is not accessible anymore. But anyways pop_dg_write_queue returns 0 if there is nothing more */
@@ -537,6 +522,6 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
         event_add(event_handle->event_write, nullptr);
 }
 
-void VoiceServer::send_datagram(int socket, io::datagram_packet_t packet) {
+void VoiceServer::send_datagram(int socket, udp::DatagramPacket* packet) {
     this->io->send_datagram(packet, socket);
 }

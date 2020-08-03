@@ -47,19 +47,19 @@ void MusicBotManager::cleanup_client_bots(ts::ClientDbId clientid) {
             this->deleteBot(bot);
 }
 
-std::deque<std::shared_ptr<server::MusicClient>> MusicBotManager::available_bots() {
+std::deque<std::shared_ptr<ts::server::MusicClient>> MusicBotManager::available_bots() {
     lock_guard lock(music_bots_lock);
     return this->music_bots;
 }
 
-std::shared_ptr<server::MusicClient> MusicBotManager::find_bot_by_playlist(const std::shared_ptr<ts::music::PlayablePlaylist> &playlist) {
+std::shared_ptr<ts::server::MusicClient> MusicBotManager::find_bot_by_playlist(const std::shared_ptr<ts::music::PlayablePlaylist> &playlist) {
     for(const auto& bot : this->available_bots())
         if(bot->playlist() == playlist)
             return bot;
     return nullptr;
 }
 
-std::deque<std::shared_ptr<server::MusicClient>> MusicBotManager::listBots(ClientDbId clid) {
+std::deque<std::shared_ptr<ts::server::MusicClient>> MusicBotManager::listBots(ClientDbId clid) {
     lock_guard lock(music_bots_lock);
     std::deque<std::shared_ptr<server::MusicClient>> res;
     for(const auto& bot : this->music_bots)

@@ -157,7 +157,10 @@ set(SERVER_SOURCE_FILES
 
         src/terminal/PipedTerminal.cpp
 
+        src/server/voice/UDPVoiceServer.cpp
+        src/server/voice/DatagramPacket.cpp
 )
+
 if (COMPILE_WEB_CLIENT)
     add_definitions(-DCOMPILE_WEB_CLIENT)
 

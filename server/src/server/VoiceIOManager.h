@@ -7,6 +7,7 @@
 #include <pipes/buffer.h>
 #include <misc/spin_mutex.h>
 #include <ThreadPool/Mutex.h>
+#include <src/server/voice/DatagramPacket.h>
 
 namespace ts {
     namespace server {
@@ -15,38 +16,6 @@ namespace ts {
         class VoiceClient;
     }
     namespace io {
-        union pktinfo_storage {
-            in_pktinfo v4;
-            in6_pktinfo v6;
-        };
-
-        struct DatagramPacket;
-
-        typedef DatagramPacket* datagram_packet_t;
-        struct DatagramPacket {
-            private:
-                pipes::buffer self_buffer;
-
-            public:
-                datagram_packet_t next_packet;
-
-                sockaddr_storage address;
-                pktinfo_storage address_info;
-
-                size_t data_length;
-                uint8_t data[0];
-
-                static void destory(datagram_packet_t);
-                static datagram_packet_t create(const sockaddr_storage& address, const pktinfo_storage& address_info, size_t length, const uint8_t* data);
-                static int extract_info(msghdr& /* header */, pktinfo_storage& /* info */);
-
-                DatagramPacket() = delete;
-                DatagramPacket(const DatagramPacket&) = delete;
-                DatagramPacket(DatagramPacket&&) = delete;
-
-                ~DatagramPacket() = delete;
-        };
-
         class VoiceIOManager;
         class IOServerHandler;
         struct IOEventLoopEntry;
@@ -81,12 +50,12 @@ namespace ts {
             ::event* event_write = nullptr;
 
             spin_mutex write_queue_lock;
-            datagram_packet_t dg_write_queue_head = nullptr;
-            datagram_packet_t dg_write_queue_tail = nullptr;
+            server::udp::DatagramPacket* dg_write_queue_head = nullptr;
+            server::udp::DatagramPacket* dg_write_queue_tail = nullptr;
 
             std::deque<std::weak_ptr<server::VoiceClient>> voice_write_queue;
 
-            inline datagram_packet_t pop_dg_write_queue() {
+            inline server::udp::DatagramPacket* pop_dg_write_queue() {
                 std::lock_guard lock(this->write_queue_lock);
                 if(!this->dg_write_queue_head)
                     return nullptr;
@@ -102,7 +71,7 @@ namespace ts {
                 return packet;
             }
 
-            inline void push_dg_write_queue(datagram_packet_t packet) {
+            inline void push_dg_write_queue(server::udp::DatagramPacket* packet) {
                 std::lock_guard lock(this->write_queue_lock);
                 if(this->dg_write_queue_tail) {
                     this->dg_write_queue_tail->next_packet = packet;
@@ -193,7 +162,7 @@ namespace ts {
 
                 void invoke_write(const std::shared_ptr<server::VoiceClient>& /* client */);
                 int resolve_file_descriptor(const std::shared_ptr<server::VoiceClient>& /* client */);
-                void send_datagram(datagram_packet_t /* packet */, int /* socket */);
+                void send_datagram(server::udp::DatagramPacket* /* packet */, int /* socket */);
             private:
                 std::shared_ptr<IOEventLoopEvents> create_event_loop_events(const std::shared_ptr<IOEventLoop> &);
 
