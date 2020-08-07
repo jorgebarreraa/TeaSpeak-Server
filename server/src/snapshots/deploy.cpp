@@ -34,11 +34,13 @@ VirtualServerManager::SnapshotDeployResult VirtualServerManager::deploy_snapshot
         return SnapshotDeployResult::REACHED_SERVER_ID_LIMIT;
     }
 
+    std::string server_host{server ? server->properties()[property::VIRTUALSERVER_HOST].value() : config::binding::DefaultVoiceHost};
+    uint16_t server_port{server ? server->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>() : this->next_available_port(server_host)};
     this->delete_server_in_db(kSnapshotServerId, false);
     auto result = sql::command{this->handle->getSql(), "INSERT INTO `servers` (`serverId`, `host`, `port`) VALUES (:sid, :host, :port)"}
             .value(":sid", kSnapshotServerId)
-            .value(":host", server ? server->properties()[property::VIRTUALSERVER_HOST].value() : config::binding::DefaultVoiceHost)
-            .value(":port", server ? server->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>() : config::voice::default_voice_port)
+            .value(":host", server_host)
+            .value(":port", server_port)
             .execute();
 
     if(!result) {
@@ -63,6 +65,8 @@ VirtualServerManager::SnapshotDeployResult VirtualServerManager::deploy_snapshot
     if(!server->initialize(true)) {
         //FIXME error handling
     }
+    server->properties()[property::VIRTUALSERVER_HOST] = server_host;
+    server->properties()[property::VIRTUALSERVER_PORT] = server_port;
 
     server->properties()[property::VIRTUALSERVER_ASK_FOR_PRIVILEGEKEY] = false;
     {

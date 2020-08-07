@@ -714,8 +714,9 @@ command_result ConnectedClient::handleCommandBanAdd(Command &cmd) {
             return command_result{permission::b_client_ban_create};
     }
 
-    auto max_ban_time = this->calculate_permission(permission::i_client_ban_max_bantime, this->getClientDatabaseId(), this->getType(), 0);
-    if(!max_ban_time.has_value) return command_result{permission::i_client_ban_max_bantime};
+    auto max_ban_time = this->calculate_permission(permission::i_client_ban_max_bantime, this->getClientDatabaseId());
+    if(!max_ban_time.has_value)
+        return command_result{permission::i_client_ban_max_bantime};
     if (!max_ban_time.has_infinite_power()) {
         if (max_ban_time.value < time)
             return command_result{permission::i_client_ban_max_bantime};
