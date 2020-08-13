@@ -79,9 +79,19 @@ do { \
     } \
 } while(0)
 
+std::string replace_all(std::string str, const std::string& from, const std::string& to) {
+    size_t start_pos = 0;
+    while((start_pos = str.find(from, start_pos)) != std::string::npos) {
+        str.replace(start_pos, from.length(), to);
+        start_pos += to.length();
+    }
+    return str;
+}
+
 template <typename T, size_t N>
 inline bool execute_commands(sql::SqlManager* sql, std::string& error, const std::array<T, N>& commands) {
     std::string insert_or_ignore{sql->getType() == sql::TYPE_SQLITE ? "INSERT OR IGNORE" : "INSERT IGNORE"};
+    std::string auto_increment{sql->getType() == sql::TYPE_SQLITE ? "AUTOINCREMENT" : "AUTO_INCREMENT"};
     for(const auto& cmd : commands) {
         std::string command{cmd};
 
@@ -89,8 +99,8 @@ inline bool execute_commands(sql::SqlManager* sql, std::string& error, const std
             return !std::isspace(ch);
         }));
 
-        if(command.starts_with("[INSERT_OR_IGNORE]"))
-            command = insert_or_ignore + command.substr(18);
+        command = replace_all(command, "[INSERT_OR_IGNORE]", insert_or_ignore);
+        command = replace_all(command, "[AUTO_INCREMENT]", auto_increment);
 
         auto result = sql::command(sql, command).execute();
         if(!result) {
@@ -451,7 +461,7 @@ bool SqlDataManager::update_database(std::string &error) {
             case 12: {
                 constexpr static std::string_view kCreateClientsV2{R"(
                     CREATE TABLE `clients_v2` (
-                        `client_database_id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                        `client_database_id` INTEGER NOT NULL PRIMARY KEY [AUTO_INCREMENT],
                         `client_unique_id` VARCHAR(40) UNIQUE,
                         `client_created` BIGINT,
                         `client_login_name` VARCHAR(20) UNIQUE
@@ -515,7 +525,7 @@ bool SqlDataManager::update_database(std::string &error) {
                     "CREATE INDEX `idx_properties_serverid_id_value` ON `properties` (`serverId`, `id`, `key`);",
                     "CREATE INDEX `idx_properties_serverid_id_type` ON `properties` (`serverId`, `id`, `type`);",
 
-                    "CREATE TABLE `groups_v2` (`serverId` INT NOT NULL, `groupId` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, `target` INT, `type` INT, `displayName` VARCHAR(128), `original_group_id` INTEGER);",
+                    "CREATE TABLE `groups_v2` (`serverId` INT NOT NULL, `groupId` INTEGER NOT NULL PRIMARY KEY [AUTO_INCREMENT], `target` INT, `type` INT, `displayName` VARCHAR(128), `original_group_id` INTEGER);",
                     "INSERT INTO `groups_v2` (`serverId`, `groupId`, `target`, `type`, `displayName`) SELECT `serverId`, `groupId`, `target`, `type`, `displayName` FROM `groups`;",
                     "DROP TABLE `groups`;",
                     "ALTER TABLE `groups_v2` RENAME TO groups;",

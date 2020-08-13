@@ -375,6 +375,8 @@ namespace ts {
                 std::weak_ptr<MusicClient> subscribed_bot;
                 std::weak_ptr<ts::music::Playlist> _subscribed_playlist{};
 
+                bool loadDataForCurrentServer() override;
+
                 virtual void tick(const std::chrono::system_clock::time_point &time);
                 //Locked by everything who has something todo with command handling
                 threads::Mutex command_lock; /* Note: This mutex must be recursive! */

@@ -156,22 +156,29 @@ void WebClient::sendJson(const Json::Value& json) {
 }
 
 void WebClient::sendCommand(const ts::Command &command, bool low) {
-    Json::Value value = command.buildJson();
-    value["type"] = "command";
-    this->sendJson(value);
+    if(this->allow_raw_commands) {
+        Json::Value value{};
+        value["type"] = "command-raw";
+        value["payload"] = command.build();
+        this->sendJson(value);
+    } else {
+        Json::Value value = command.buildJson();
+        value["type"] = "command";
+        this->sendJson(value);
+    }
 }
 
 void WebClient::sendCommand(const ts::command_builder &command, bool low) {
-#if false
-    Json::Value value{};
-    value["type"] = "command2";
-    value["payload"] = command.build();
-    this->sendJson(value);
-#else
-    auto data = command.build();
-    Command parsed_command = Command::parse(pipes::buffer_view{data.data(), data.length()}, true, false);
-    this->sendCommand(parsed_command, low);
-#endif
+    if(this->allow_raw_commands) {
+        Json::Value value{};
+        value["type"] = "command-raw";
+        value["payload"] = command.build();
+        this->sendJson(value);
+    } else {
+        auto data = command.build();
+        Command parsed_command = Command::parse(pipes::buffer_view{data.data(), data.length()}, true, false);
+        this->sendCommand(parsed_command, low);
+    }
 }
 
 bool WebClient::close_connection(const std::chrono::system_clock::time_point& timeout) {
@@ -418,7 +425,7 @@ void WebClient::disconnectFinal() {
     this->handle->unregisterConnection(static_pointer_cast<WebClient>(self_lock));
 }
 
-Json::CharReaderBuilder json_reader_builder = []{
+Json::CharReaderBuilder json_reader_builder = []() noexcept {
     Json::CharReaderBuilder reader_builder;
 
     return reader_builder;
@@ -432,7 +439,8 @@ void WebClient::handleMessage(const std::string &message) {
         unique_ptr<Json::CharReader> reader{json_reader_builder.newCharReader()};
 
         string error_message;
-        if(!reader->parse(message.data(),message.data() + message.length(), &val, &error_message)) throw Json::Exception("Could not parse payload! (" + error_message + ")");
+        if(!reader->parse(message.data(),message.data() + message.length(), &val, &error_message))
+            throw Json::Exception("Could not parse payload! (" + error_message + ")");
     } catch (const std::exception& ex) {
         logError(this->server->getServerId(), "Could not parse web message! Message: " + string(ex.what()));
         logTrace(this->server->getServerId(), "Payload: " + message);
@@ -458,7 +466,7 @@ void WebClient::handleMessage(const std::string &message) {
         } else if(val["type"].asString() == "WebRTC") {
             auto subType = val["request"].asString();
             if(subType == "create") {
-                unique_lock voice_bridge_lock(this->voice_bridge_lock);
+                std::unique_lock voice_bridge_lock_{this->voice_bridge_lock};
                 if(this->voice_bridge) {
                     logError(this->server->getServerId(), "[{}] Tried to register a WebRTC channel twice!", CLIENT_STR_LOG_PREFIX_(this));
 
@@ -467,13 +475,18 @@ void WebClient::handleMessage(const std::string &message) {
                         lock = nullptr;
                     }).detach();
                 }
-                //TODO test if bridge already exists!
-                this->voice_bridge = make_unique<web::VoiceBridge>(dynamic_pointer_cast<WebClient>(_this.lock())); //FIXME Add config
+
+                this->voice_bridge = make_unique<web::VoiceBridge>(dynamic_pointer_cast<WebClient>(this->ref())); //FIXME Add config
 
                 this->voice_bridge->callback_voice_data = [&](const pipes::buffer_view& buffer, bool a, bool b) {
                     /* may somehow get the "real" packet size? */
                     this->connectionStatistics->logIncomingPacket(stats::ConnectionStatistics::category::VOICE, buffer.length());
                     this->handlePacketVoice(buffer, a, b);
+                };
+                this->voice_bridge->callback_voice_whisper_data = [&](const pipes::buffer_view& buffer, bool a) {
+                    /* may somehow get the "real" packet size? */
+                    this->connectionStatistics->logIncomingPacket(stats::ConnectionStatistics::category::VOICE, buffer.length());
+                    this->handlePacketVoiceWhisper(buffer, a);
                 };
                 this->voice_bridge->callback_initialized = [&](){
                     debugMessage(this->getServerId(), "{} Voice bridge initialized!", CLIENT_STR_LOG_PREFIX);
@@ -521,7 +534,7 @@ void WebClient::handleMessage(const std::string &message) {
                 };
 
                 auto vbp = &*this->voice_bridge;
-                voice_bridge_lock.unlock();
+                voice_bridge_lock_.unlock();
                 shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
 
                 if(vbp != &*this->voice_bridge) {
@@ -628,6 +641,8 @@ void WebClient::handleMessage(const std::string &message) {
             }
             this->js_ping.last_response = system_clock::now();
             this->js_ping.value = duration_cast<nanoseconds>(this->js_ping.last_response - this->js_ping.last_request);
+        } else if(val["type"].asString() == "enable-raw-commands") {
+            this->allow_raw_commands = true;
         }
     } catch (const std::exception& ex) {
         logError(this->server->getServerId(), "Could not handle json packet! Message {}", ex.what());
@@ -664,21 +679,18 @@ command_result WebClient::handleCommandClientInit(Command &command) {
 bool WebClient::shouldReceiveVoice(const std::shared_ptr<ConnectedClient> &sender) {
     shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
     if(!this->voice_bridge || !this->voice_bridge->voice_channel()) return false;
+
     return SpeakingClient::shouldReceiveVoice(sender);
 }
 
-void WebClient::handlePacketVoiceWhisper(const pipes::buffer_view &string, bool flag) {
-    shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
-    if(!this->voice_bridge || !this->voice_bridge->voice_channel()) return;
-    SpeakingClient::handlePacketVoiceWhisper(string, flag);
-}
-
 void WebClient::send_voice_packet(const pipes::buffer_view &view, const SpeakingClient::VoicePacketFlags &flags) {
-    shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
+    std::shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
     if(this->voice_bridge) {
         auto channel = this->voice_bridge->voice_channel();
         if(channel) {
             channel->send(view);
+            read_voice_bridge_lock.unlock();
+
             /* may somehow get the "real" packet size? */
             this->connectionStatistics->logOutgoingPacket(stats::ConnectionStatistics::category::VOICE, view.length());
         }
@@ -686,6 +698,15 @@ void WebClient::send_voice_packet(const pipes::buffer_view &view, const Speaking
 }
 
 void WebClient::send_voice_whisper_packet(const pipes::buffer_view &view, const SpeakingClient::VoicePacketFlags &flags) {
-    logError(this->server->getServerId(), "Web client got whisper packet");
-    //As well log the data!
+    std::shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
+    if(this->voice_bridge) {
+        auto channel = this->voice_bridge->voice_whisper_channel();
+        if(channel) {
+            channel->send(view);
+            read_voice_bridge_lock.unlock();
+
+            /* may somehow get the "real" packet size? */
+            this->connectionStatistics->logOutgoingPacket(stats::ConnectionStatistics::category::VOICE, view.length());
+        }
+    }
 }

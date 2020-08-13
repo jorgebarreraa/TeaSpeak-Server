@@ -124,7 +124,7 @@ enum WhisperType {
     CHANNEL_COMMANDER = 2,
     ALL = 3,
 
-    ECHO_TEXT = 0x10,
+    ECHO = 0x10,
 };
 
 enum WhisperTarget {
@@ -184,7 +184,7 @@ void SpeakingClient::handlePacketVoiceWhisper(const pipes::buffer_view& data, bo
 #endif
 
         deque<shared_ptr<SpeakingClient>> available_clients;
-        if(type == WhisperType::ECHO_TEXT) {
+        if(type == WhisperType::ECHO) {
             available_clients.push_back(dynamic_pointer_cast<SpeakingClient>(this->ref()));
         } else {
             for(const auto& client : this->server->getClients()) {
@@ -269,21 +269,22 @@ void SpeakingClient::handlePacketVoiceWhisper(const pipes::buffer_view& data, bo
                 auto speakingClient = dynamic_pointer_cast<SpeakingClient>(cl);
                 return !speakingClient->shouldReceiveVoiceWhisper(self_lock);
             }), available_clients.end());
-        }
 
-        if(available_clients.empty()) {
-            if(update_whisper_error(this->speak_last_no_whisper_target)) {
-                command_result result{error::whisper_no_targets};
-                this->notifyError(result);
+            if(available_clients.empty()) {
+                if(update_whisper_error(this->speak_last_no_whisper_target)) {
+                    command_result result{error::whisper_no_targets};
+                    this->notifyError(result);
+                }
+                return;
             }
-            return;
-        }
-        if(available_clients.size() > this->server->properties()[property::VIRTUALSERVER_MIN_CLIENTS_IN_CHANNEL_BEFORE_FORCED_SILENCE].as_save<size_t>()) {
-            if(update_whisper_error(this->speak_last_too_many_whisper_targets)) {
-                command_result result{error::whisper_too_many_targets};
-                this->notifyError(result);
+
+            if(available_clients.size() > this->server->properties()[property::VIRTUALSERVER_MIN_CLIENTS_IN_CHANNEL_BEFORE_FORCED_SILENCE].as_save<size_t>()) {
+                if(update_whisper_error(this->speak_last_too_many_whisper_targets)) {
+                    command_result result{error::whisper_too_many_targets};
+                    this->notifyError(result);
+                }
+                return;
             }
-            return;
         }
 
         //Create the packet data

@@ -475,6 +475,22 @@ bool QueryClient::handleMessage(const pipes::buffer_view& message) {
         return true;
     }
 
+    if(auto non_escape{command.find_first_not_of('\r')}; non_escape == std::string::npos) {
+        logTrace(LOG_QUERY, "[{}:{}] Got query idle command (\\r)", this->getLoggingPeerIp(), this->getPeerPort());
+        CMD_RESET_IDLE; //if idle time over 5 min than connection drop
+        return true;
+    } else {
+        command = command.substr(non_escape);
+    }
+
+    if(auto non_escape{command.find_first_not_of('\n')}; non_escape == std::string::npos) {
+        logTrace(LOG_QUERY, "[{}:{}] Got query idle command (\\n)", this->getLoggingPeerIp(), this->getPeerPort());
+        CMD_RESET_IDLE; //if idle time over 5 min than connection drop
+        return true;
+    } else {
+        command = command.substr(non_escape);
+    }
+
     if((uint8_t) command[0] == 255) {
         string commands{};
 

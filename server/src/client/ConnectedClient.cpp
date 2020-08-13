@@ -36,6 +36,14 @@ ConnectedClient::~ConnectedClient() {
     memtrack::freed<ConnectedClient>(this);
 }
 
+bool ConnectedClient::loadDataForCurrentServer() {
+    auto result = DataClient::loadDataForCurrentServer();
+    if(!result) return false;
+
+    this->properties()[property::CONNECTION_CLIENT_IP] = this->getLoggingPeerIp();
+    return true;
+}
+
 std::shared_ptr<ConnectionInfoData> ConnectedClient::request_connection_info(const std::shared_ptr<ConnectedClient> &receiver, bool& send_temp) {
     auto& info = this->connection_info;
 

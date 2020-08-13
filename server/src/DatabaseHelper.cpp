@@ -994,6 +994,10 @@ std::shared_ptr<Properties> DatabaseHelper::loadClientProperties(const std::shar
                 column = "client_nickname";
                 break;
 
+            case property::CONNECTION_CLIENT_IP:
+                column = "client_ip";
+                break;
+
             case property::CLIENT_LASTCONNECTED:
                 column = "client_last_connected";
                 break;
@@ -1326,10 +1330,10 @@ void DatabaseHelper::listDatabaseClients(
             client.client_ip = values[index++];
 
             assert(names[index] == "client_created");
-            client.client_last_connected = values[index++];
+            client.client_created = values[index++];
 
             assert(names[index] == "client_last_connected");
-            client.client_created = values[index++];
+            client.client_last_connected = values[index++];
 
             assert(names[index] == "client_total_connections");
             client.client_total_connections = values[index++];

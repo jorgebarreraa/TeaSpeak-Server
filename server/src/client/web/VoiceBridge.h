@@ -12,12 +12,14 @@ namespace ts {
         class VoiceBridge {
             public:
                 typedef std::function<void(const pipes::buffer_view&, bool, bool)> cb_voice_data;
+                typedef std::function<void(const pipes::buffer_view&, bool)> cb_voice_whisper_data;
                 typedef std::function<void(const rtc::IceCandidate&)> cb_ice_candidate;
                 typedef std::function<void(const std::string& /* sdpMid */, int /* sdpMLineIndex */)> cb_ice_candidate_finish;
                 typedef std::function<void()> cb_initialized;
                 typedef std::function<void()> cb_failed;
 
-                std::shared_ptr<rtc::DataChannel> voice_channel() { return this->_voice_channel; }
+                std::shared_ptr<rtc::DataChannel> voice_channel() { return this->voice_channel_; }
+                std::shared_ptr<rtc::DataChannel> voice_whisper_channel() { return this->voice_whisper_channel_; }
 
                 explicit VoiceBridge(const std::shared_ptr<server::WebClient>&);
                 virtual ~VoiceBridge();
@@ -31,6 +33,7 @@ namespace ts {
                 cb_ice_candidate callback_ice_candidate;
                 cb_ice_candidate_finish callback_ice_candidate_finished;
                 cb_voice_data callback_voice_data;
+                cb_voice_whisper_data callback_voice_whisper_data;
                 cb_initialized callback_initialized;
                 cb_failed callback_failed;
 
@@ -48,7 +51,10 @@ namespace ts {
                 std::weak_ptr<server::WebClient> _owner;
                 std::chrono::system_clock::time_point offer_timestamp;
                 std::unique_ptr<rtc::PeerConnection> connection;
-                std::shared_ptr<rtc::DataChannel> _voice_channel;
+
+                std::shared_ptr<rtc::DataChannel> voice_channel_;
+                std::shared_ptr<rtc::DataChannel> voice_whisper_channel_;
+
                 std::weak_ptr<rtc::AudioChannel> _audio_channel;
                 struct {
                     uint16_t packet_id = 0;

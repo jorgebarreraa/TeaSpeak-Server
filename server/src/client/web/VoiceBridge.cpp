@@ -145,7 +145,7 @@ std::string VoiceBridge::generate_answer() {
 }
 
 void VoiceBridge::execute_tick() {
-    if(!this->_voice_channel) {
+    if(!this->voice_channel_) {
         if(this->offer_timestamp.time_since_epoch().count() > 0 && this->offer_timestamp + chrono::seconds{20} < chrono::system_clock::now()) {
             this->offer_timestamp = chrono::system_clock::time_point();
             this->connection->callback_setup_fail(rtc::PeerConnection::ConnectionComponent::BASE, "setup timeout");
@@ -182,26 +182,47 @@ void VoiceBridge::handle_media_stream(const std::shared_ptr<rtc::Channel> &undef
 }
 
 void VoiceBridge::handle_data_channel(const std::shared_ptr<rtc::DataChannel> &channel) {
-    if(channel->lable() == "main") {
-        this->_voice_channel = channel;
+    if(channel->lable() == "main" || channel->lable() == "voice") {
+        this->voice_channel_ = channel;
         debugMessage(this->server_id(), "{} Got voice channel!", CLIENT_STR_LOG_PREFIX_(this->owner()));
         this->callback_initialized();
+
+        weak_ptr<rtc::DataChannel> weak_channel = channel;
+        channel->callback_binary = [&, weak_channel](const pipes::buffer_view& buffer) {
+            if(buffer.length() < 2)
+                return;
+
+            this->callback_voice_data(buffer.view(2), buffer[0] == 1, buffer[1] == 1); /* buffer.substr(2), buffer[0] == 1, buffer[1] == 1 */
+        };
+
+        channel->callback_close = [&, weak_channel] {
+            auto channel_ref = weak_channel.lock();
+            if(channel_ref == this->voice_channel_)    {
+                this->voice_channel_ = nullptr;
+                //TODO may callback?
+                debugMessage(this->server_id(), "{} Voice channel disconnected!", CLIENT_STR_LOG_PREFIX_(this->owner()));
+            }
+        };
+    } else if(channel->lable() == "voice-whisper") {
+        this->voice_whisper_channel_ = channel;
+        debugMessage(this->server_id(), "{} Got voice whisper channel", CLIENT_STR_LOG_PREFIX_(this->owner()));
+
+        weak_ptr<rtc::DataChannel> weak_channel = channel;
+        channel->callback_binary = [&, weak_channel](const pipes::buffer_view& buffer) {
+            if(buffer.length() < 1)
+                return;
+
+            this->callback_voice_whisper_data(buffer.view(2), buffer[0] == 1);
+        };
+
+        channel->callback_close = [&, weak_channel] {
+            auto channel_ref = weak_channel.lock();
+            if(channel_ref == this->voice_whisper_channel_)    {
+                this->voice_whisper_channel_ = nullptr;
+                debugMessage(this->server_id(), "{} Voice whisper channel has been closed.", CLIENT_STR_LOG_PREFIX_(this->owner()));
+            }
+        };
     }
-
-    weak_ptr<rtc::DataChannel> weak_channel = channel;
-    channel->callback_binary = [&, weak_channel](const pipes::buffer_view& buffer) {
-        if(buffer.length() < 2)
-            return;
-        this->callback_voice_data(buffer.view(2), buffer[0] == 1, buffer[1] == 1); /* buffer.substr(2), buffer[0] == 1, buffer[1] == 1 */
-    };
-
-    channel->callback_close = [&, channel] {
-        if(channel == this->_voice_channel)    {
-            this->_voice_channel = nullptr;
-            //TODO may callback?
-            debugMessage(this->server_id(), "{} Voice channel disconnected!", CLIENT_STR_LOG_PREFIX_(this->owner()));
-        }
-    };
 }
 
 void VoiceBridge::handle_audio_data(const std::shared_ptr<rtc::MediaChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) {
