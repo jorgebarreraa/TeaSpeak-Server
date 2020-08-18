@@ -496,10 +496,10 @@ command_result SpeakingClient::handleCommandClientInit(Command& cmd) {
                     return command_result{error::client_hacked};
                 }
         } else if(key == "client_talk_request_msg") {
-            if(cmd["client_talk_request_msg"].string().length() > 50)
+            if(cmd["client_talk_request_msg"].string().length() > ts::config::server::limits::talk_power_request_message_length)
                 return command_result{error::parameter_invalid_size, "client_talk_request_msg"};
         } else if(key == "client_away_message") {
-            if(cmd["client_away_message"].string().length() > ts::kMaxAfkMessageLength)
+            if(cmd["client_away_message"].string().length() > ts::config::server::limits::afk_message_length)
                 return command_result{error::parameter_invalid_size, "client_away_message"};
         }
 

@@ -74,6 +74,11 @@ VirtualServerManager::SnapshotDeployResult VirtualServerManager::deploy_snapshot
         this->instances.push_back(server);
     }
     this->adjust_executor_threads();
+
+    if(!server->start(error)) {
+        logWarning(server->getServerId(), "Failed to auto start server after snapshot deployment: {}", error);
+        error = "";
+    }
     return SnapshotDeployResult::SUCCESS;
 }
 
@@ -161,16 +166,30 @@ bool VirtualServerManager::try_deploy_snapshot(std::string &error, ts::ServerId 
             channel.properties[property::CHANNEL_ID] = new_id;
         }
 
-        /* Update channel parents */
+        /* Update channel parents and order id */
         for(auto& channel : snapshot_data.parsed_channels) {
-            auto pid = channel.properties[property::CHANNEL_PID].as<ChannelId>();
-            if(pid > 0) {
-                auto new_id = mappings.channel_id.find(pid);
-                if(new_id == mappings.channel_id.end()) {
-                    error = "failed to remap channel parent id for channel \"" + channel.properties[property::CHANNEL_NAME].value() + "\" (snapshot/channel tree broken?)";
-                    return false;
+            {
+                auto pid = channel.properties[property::CHANNEL_PID].as<ChannelId>();
+                if(pid > 0) {
+                    auto new_id = mappings.channel_id.find(pid);
+                    if(new_id == mappings.channel_id.end()) {
+                        error = "failed to remap channel parent id for channel \"" + channel.properties[property::CHANNEL_NAME].value() + "\" (snapshot/channel tree broken?)";
+                        return false;
+                    }
+                    channel.properties[property::CHANNEL_PID] = new_id->second;
                 }
-                channel.properties[property::CHANNEL_PID] = new_id->second;
+            }
+
+            {
+                auto oid = channel.properties[property::CHANNEL_ORDER].as<ChannelId>();
+                if(oid > 0) {
+                    auto new_id = mappings.channel_id.find(oid);
+                    if(new_id == mappings.channel_id.end()) {
+                        error = "failed to remap channel order id for channel \"" + channel.properties[property::CHANNEL_NAME].value() + "\" (snapshot/channel tree broken?)";
+                        return false;
+                    }
+                    channel.properties[property::CHANNEL_ORDER] = new_id->second;
+                }
             }
         }
 

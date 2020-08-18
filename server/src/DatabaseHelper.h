@@ -109,7 +109,7 @@ namespace ts::server {
             std::shared_ptr<Properties> loadChannelProperties(const std::shared_ptr<VirtualServer>&, ChannelId); //Read and write
             std::shared_ptr<Properties> loadClientProperties(const std::shared_ptr<VirtualServer>&, ClientDbId, ClientType);
 
-            bool deleteGroupPermissions(const std::shared_ptr<VirtualServer>&, GroupId);
+            void deleteGroupArtifacts(ServerId, GroupId);
             bool deleteChannelPermissions(const std::shared_ptr<VirtualServer>&, ChannelId);
             bool deletePlaylist(const std::shared_ptr<VirtualServer>&, PlaylistId /* playlist id */);
             std::deque<std::unique_ptr<FastPropertyEntry>> query_properties(ServerId /* server */, property::PropertyType /* type */, uint64_t /* id */); /* required for server snapshots */

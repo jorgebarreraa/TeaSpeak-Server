@@ -44,7 +44,7 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
-#define CURRENT_DATABASE_VERSION 14
+#define CURRENT_DATABASE_VERSION 15
 #define CURRENT_PERMISSION_VERSION 4
 
 #define CLIENT_UID_LENGTH "64"
@@ -191,7 +191,7 @@ bool SqlDataManager::initialize(std::string& error) {
             return false;
         }
 
-        res = sql::command{this->sql(), "DELETE FROM `general` WHERE `key` = :key ORDER BY `key` LIMIT -1 OFFSET 1;", variable{":key", "lock_test"}}.execute();
+        res = sql::command{this->sql(), "DELETE FROM `general` WHERE `id` IN (SELECT `id` FROM `general` WHERE `key` = :key ORDER BY `key` LIMIT -1 OFFSET 1);", variable{":key", "lock_test"}}.execute();
         if(!res) {
             error = res.fmtStr();
             return false;
@@ -539,6 +539,21 @@ bool SqlDataManager::update_database(std::string &error) {
 
                 db_version(14);
             }
+            case 14: {
+                constexpr static std::array<std::string_view, 5> kUpdateCommands{
+                        "CREATE TABLE general_dg_tmp(id INTEGER NOT NULL PRIMARY KEY [AUTO_INCREMENT], key VARCHAR(256), value TEXT);",
+                        "INSERT INTO general_dg_tmp(key, value) SELECT key, value FROM general;",
+                        "DROP TABLE general;",
+                        "ALTER TABLE general_dg_tmp rename TO general;",
+                        "CREATE UNIQUE INDEX general_id_uindex ON general (id);"
+                };
+
+                if(!execute_commands(this->sql(), error, kUpdateCommands))
+                    return false;
+
+                db_version(15);
+            }
+
             default:
                 break;
         }

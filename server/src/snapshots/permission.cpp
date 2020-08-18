@@ -70,7 +70,7 @@ bool permission_parser::parse_entry_teamspeak_v0(std::string &error, std::vector
         return false;
     }
 
-    permission::PermissionValue value{};
+    permission::PermissionValue value;
     {
         auto value_string = data.value("permvalue", key_found);
         if(!key_found) {
@@ -104,17 +104,22 @@ bool permission_parser::parse_entry_teamspeak_v0(std::string &error, std::vector
             continue;
 
         permission_entry* entry{nullptr};
-        for(auto& e : result)
+        for(auto& e : result) {
             if(e.type == type) {
                 entry = &e;
                 break;
             }
+        }
+
         if(!entry) {
             entry = &result.emplace_back();
             entry->type = type;
         }
-        entry->value = {value, true};
-        if(mapped != type->grant_name) {
+
+        if(mapped == type->grant_name) {
+            entry->granted = {value, true};
+        } else {
+            entry->value = {value, true};
             entry->flag_negate = flag_negate;
             entry->flag_skip = flag_skip;
         }
