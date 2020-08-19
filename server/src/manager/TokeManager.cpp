@@ -6,6 +6,7 @@
 #include <sqlite3.h>
 #include <iostream>
 #include <random>
+#include <utility>
 #include <misc/rnd.h>
 #include <log/LogUtils.h>
 #include "TokeManager.h"
@@ -21,11 +22,10 @@ TokenManager::TokenManager(server::VirtualServer* handle) : handle(handle) {
 
 }
 
-TokenManager::~TokenManager() {}
+TokenManager::~TokenManager() = default;
 
 bool TokenManager::loadTokens() {
-    auto fn = LOG_SQL_CMD;
-    fn(sql::command(handle->getSql(), "SELECT * FROM `tokens` WHERE `serverId` = :sid", variable{":sid", handle->getServerId()}).query(&TokenManager::loadTokenFromDb, this));
+    LOG_SQL_CMD(sql::command(handle->getSql(), "SELECT * FROM `tokens` WHERE `serverId` = :sid", variable{":sid", handle->getServerId()}).query(&TokenManager::loadTokenFromDb, this));
     return true;
 }
 
@@ -59,15 +59,22 @@ int TokenManager::loadTokenFromDb(int length, char **values, char **columns) {
     assert(group != 0);
     assert(created.time_since_epoch().count() != 0);
 
-    this->tokens.push_back(make_shared<TokenEntry>(token, type, group, chId, system_clock::now(), description));
+    auto token_entry = std::make_shared<TokenEntry>(token, type, group, chId, system_clock::now(), description);
+    {
+        std::lock_guard tlock{this->token_lock};
+        this->tokens.push_back(token_entry);
+    }
     return 0;
 }
 
-std::shared_ptr<TokenEntry> TokenManager::createToken(TokenType type, GroupId group, std::string description, ChannelId chid, std::string token) {
+std::shared_ptr<TokenEntry> TokenManager::createToken(TokenType type, GroupId group, const std::string& description, ChannelId chid, std::string token) {
     token = token.empty() ? rnd_string(20) : token;
 
     shared_ptr<TokenEntry> entry = make_shared<TokenEntry>(token, type, group, chid, system_clock::now(), description);
-    this->tokens.push_back(entry);
+    {
+        std::lock_guard tlock{this->token_lock};
+        this->tokens.push_back(entry);
+    }
 
     auto res = sql::command(handle->getSql(), "INSERT INTO `tokens` (`serverId`, `type`, `token`, `targetGroup`, `targetChannel`, `description`, `created`) VALUES (:sid, :type, :token, :targetGroup, :targetChannel, :desc, :created);",
                         variable{":sid", this->handle->getServerId()},
@@ -84,9 +91,16 @@ std::shared_ptr<TokenEntry> TokenManager::createToken(TokenType type, GroupId gr
     return entry;
 }
 bool TokenManager::deleteToke(const std::string& str) {
-    auto token = this->findToken(str);
-    if(!token) return false;
-    this->tokens.erase(std::find(this->tokens.begin(), this->tokens.end(), token));
+    std::shared_ptr<TokenEntry> token;
+    {
+        std::lock_guard tlock{this->token_lock};
+        auto it = std::find_if(this->tokens.begin(), this->tokens.end(), [&](const auto& token) { return token->token == str; });
+        if(it == this->tokens.end())
+            return false;
+
+        token = std::move(*it);
+        this->tokens.erase(it);
+    }
 
     auto res = sql::command(handle->getSql(), "DELETE FROM `tokens` WHERE `token` = :token", variable{":token", token->token}).execute();
     auto pf = LOG_SQL_CMD;
@@ -95,11 +109,20 @@ bool TokenManager::deleteToke(const std::string& str) {
     return true;
 }
 
-std::shared_ptr<TokenEntry> TokenManager::findToken(std::string str) {
-    for(auto& elm : this->tokens)
-        if(elm->token == str) return elm;
+void TokenManager::handleGroupDelete(GroupId group_id) {
+    std::lock_guard tlock{this->token_lock};
+    this->tokens.erase(std::remove_if(this->tokens.begin(), this->tokens.end(), [&](const std::shared_ptr<TokenEntry>& token) {
+        return token->groupId == group_id;
+    }), this->tokens.end());
+}
+
+std::shared_ptr<TokenEntry> TokenManager::findToken(const std::string& str) {
+    std::lock_guard tlock{this->token_lock};
+    for(const auto& elm : this->tokens)
+        if(elm->token == str)
+            return elm;
     return nullptr;
 }
 
-TokenEntry::TokenEntry(const string &token, TokenType type, GroupId groupId, ChannelId channelId, const time_point<system_clock> &created, const string &description) : token(token), type(type), groupId(groupId), channelId(channelId),
-                                                                                                                                                                        created(created), description(description) {}
+TokenEntry::TokenEntry(string token, TokenType type, GroupId groupId, ChannelId channelId, const time_point<system_clock> &created, string description) : token(std::move(token)), type(type), groupId(groupId), channelId(channelId),
+                                                                                                                                                                        created(created), description(std::move(description)) {}

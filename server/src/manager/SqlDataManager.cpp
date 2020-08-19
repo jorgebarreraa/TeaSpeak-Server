@@ -541,11 +541,11 @@ bool SqlDataManager::update_database(std::string &error) {
             }
             case 14: {
                 constexpr static std::array<std::string_view, 5> kUpdateCommands{
-                        "CREATE TABLE general_dg_tmp(id INTEGER NOT NULL PRIMARY KEY [AUTO_INCREMENT], key VARCHAR(256), value TEXT);",
-                        "INSERT INTO general_dg_tmp(key, value) SELECT key, value FROM general;",
-                        "DROP TABLE general;",
-                        "ALTER TABLE general_dg_tmp rename TO general;",
-                        "CREATE UNIQUE INDEX general_id_uindex ON general (id);"
+                        "CREATE TABLE general_dg_tmp(`id` INTEGER NOT NULL PRIMARY KEY [AUTO_INCREMENT], `key` VARCHAR(256), `value` TEXT);",
+                        "INSERT INTO general_dg_tmp(`key`, `value`) SELECT `key`, `value` FROM `general`;",
+                        "DROP TABLE `general`;",
+                        "ALTER TABLE `general_dg_tmp` RENAME TO `general`;",
+                        "CREATE UNIQUE INDEX `general_id_uindex` ON `general` (`id`);"
                 };
 
                 if(!execute_commands(this->sql(), error, kUpdateCommands))
