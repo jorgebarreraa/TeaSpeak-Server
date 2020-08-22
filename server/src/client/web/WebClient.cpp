@@ -86,8 +86,8 @@ void WebClient::initialize() {
             }
         };
 
-        this->ws_handler.on_connect = bind(&WebClient::onWSConnected, this);
-        this->ws_handler.on_disconnect = bind(&WebClient::onWSDisconnected, this, placeholders::_1);
+        this->ws_handler.on_connect = std::bind(&WebClient::onWSConnected, this);
+        this->ws_handler.on_disconnect = std::bind(&WebClient::onWSDisconnected, this, placeholders::_1);
 
         this->ws_handler.callback_data([&](const pipes::WSMessage& msg){
             this->onWSMessage(msg);
