@@ -57,33 +57,6 @@ bool file::initialize(std::string &error, const std::string& hostnames, uint16_t
                 continue;
         }
     }
-#if 0
-    {
-        auto query_bindings_string = this->properties()[property::SERVERINSTANCE_QUERY_HOST].as<string>();
-        auto query_port = this->properties()[property::SERVERINSTANCE_QUERY_PORT].as<uint16_t>();
-        auto query_bindings = net::resolve_bindings(query_bindings_string, query_port);
-        deque<shared_ptr<QueryServer::Binding>> bindings;
-
-        for(auto& binding : query_bindings) {
-            if(!get<2>(binding).empty()) {
-                logError(LOG_QUERY, "Failed to resolve binding for {}: {}", get<0>(binding), get<2>(binding));
-                continue;
-            }
-            auto entry = make_shared<QueryServer::Binding>();
-            memcpy(&entry->address, &get<1>(binding), sizeof(sockaddr_storage));
-
-            entry->file_descriptor = -1;
-            entry->event_accept = nullptr;
-            bindings.push_back(entry);
-        }
-
-        logMessage(LOG_QUERY, "Starting server on {}:{}", query_bindings_string, query_port);
-        if(!queryServer->start(bindings, errorMessage)) {
-            logCritical(LOG_QUERY, "Failed to start query server: {}", errorMessage);
-            return false;
-        }
-    }
-#endif
 
     return true;
 }
