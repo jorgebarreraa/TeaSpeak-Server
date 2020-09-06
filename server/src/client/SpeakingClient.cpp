@@ -20,6 +20,9 @@ using namespace ts::protocol;
 
 //#define PKT_LOG_VOICE
 //#define PKT_LOG_WHISPER
+constexpr static auto kMaxWhisperClientNameLength{30};
+constexpr static auto kWhisperClientUniqueIdLength{28}; /* base64 encoded SHA1 hash */
+constexpr static auto kWhisperMaxHeaderLength{2 + 2 + 1 + 2 + kWhisperClientUniqueIdLength + 1 + kMaxWhisperClientNameLength};
 
 bool SpeakingClient::shouldReceiveVoice(const std::shared_ptr<ConnectedClient> &sender) {
     //if(this->properties()[property::CLIENT_AWAY].as<bool>()) return false;
@@ -150,42 +153,35 @@ inline bool update_whisper_error(std::chrono::system_clock::time_point& last) {
 //Server group => type := SERVER_GROUP and target_id := <server group id>
 //Channel group => type := CHANNEL_GROUP and target_id := <channel group id>
 //Channel commander => type := CHANNEL_COMMANDER and target_id := 0
-void SpeakingClient::handlePacketVoiceWhisper(const pipes::buffer_view& data, bool new_packet) {
-    if(data.length() < 5) {
+void SpeakingClient::handlePacketVoiceWhisper(const pipes::buffer_view& payload, bool new_packet, bool head) {
+    if(payload.length() < 5) {
         this->disconnect("Invalid packet (Voice whisper)");
-        logMessage(this->getServerId(), "{} Tried to send a too short whisper packet. Length: {}", CLIENT_STR_LOG_PREFIX, data.length());
+        logMessage(this->getServerId(), "{} Tried to send a too short whisper packet. Length: {}", CLIENT_STR_LOG_PREFIX, payload.length());
         return;
     }
 
-    uint16_t offset = 0;
-    auto vpacketId = be2le16((char*) data.data_ptr(), offset, &offset);
-    auto codec = (uint8_t) data[offset++];
+    uint16_t payload_offset{0};
+    auto voice_packet_id = be2le16((char*) payload.data_ptr(), payload_offset, &payload_offset);
+    auto voice_codec = (uint8_t) payload[payload_offset++];
 
-    VoicePacketFlags flags{};
-    flags.head = false;
-    flags.fragmented = false;
-    flags.new_protocol = new_packet;
+    std::deque<std::shared_ptr<SpeakingClient>> target_clients;
 
     if(new_packet) {
-        if(data.length() < 7) {
+        if(payload.length() < 7) {
             this->disconnect("Invalid packet (Voice whisper | New)");
-            logMessage(this->getServerId(), "{} Tried to send a too short whisper packet. Length: {}", CLIENT_STR_LOG_PREFIX, data.length());
+            logMessage(this->getServerId(), "{} Tried to send a too short whisper packet. Length: {}", CLIENT_STR_LOG_PREFIX, payload.length());
             return;
         }
 
-        auto type = (WhisperType) data[offset++];
-        auto target = (WhisperTarget) data[offset++];
-        auto type_id = be2le64((char*) data.data_ptr(), offset, &offset);
-        this->resetIdleTime();
+        auto type = (WhisperType) payload[payload_offset++];
+        auto target = (WhisperTarget) payload[payload_offset++];
+        auto type_id = be2le64((char*) payload.data_ptr(), payload_offset, &payload_offset);
 
-        size_t data_length = data.length() - offset;
 #ifdef PKT_LOG_WHISPER
         logTrace(this->getServerId(), "{} Whisper data length: {}. Type: {}. Target: {}. Target ID: {}.", CLIENT_STR_LOG_PREFIX, data_length, type, target, type_id);
 #endif
-
-        deque<shared_ptr<SpeakingClient>> available_clients;
         if(type == WhisperType::ECHO) {
-            available_clients.push_back(dynamic_pointer_cast<SpeakingClient>(this->ref()));
+            target_clients.push_back(dynamic_pointer_cast<SpeakingClient>(this->ref()));
         } else {
             for(const auto& client : this->server->getClients()) {
                 auto speakingClient = dynamic_pointer_cast<SpeakingClient>(client);
@@ -193,84 +189,82 @@ void SpeakingClient::handlePacketVoiceWhisper(const pipes::buffer_view& data, bo
                 if(!speakingClient->currentChannel) continue;
 
                 if(type == WhisperType::ALL) {
-                    available_clients.push_back(speakingClient);
+                    target_clients.push_back(speakingClient);
                 } else if(type == WhisperType::SERVER_GROUP) {
                     if(type_id == 0)
-                        available_clients.push_back(speakingClient);
+                        target_clients.push_back(speakingClient);
                     else {
                         shared_lock client_lock(this->channel_lock);
                         for(const auto& id : client->cached_server_groups) {
                             if(id == type_id) {
-                                available_clients.push_back(speakingClient);
+                                target_clients.push_back(speakingClient);
                                 break;
                             }
                         }
                     }
                 } else if(type == WhisperType::CHANNEL_GROUP) {
                     if(client->cached_channel_group == type_id)
-                        available_clients.push_back(speakingClient);
+                        target_clients.push_back(speakingClient);
                 } else if(type == WhisperType::CHANNEL_COMMANDER) {
                     if(client->properties()[property::CLIENT_IS_CHANNEL_COMMANDER].as<bool>())
-                        available_clients.push_back(speakingClient);
+                        target_clients.push_back(speakingClient);
                 }
             }
 
-
-
             if(target == WhisperTarget::CHANNEL_CURRENT) {
-                available_clients.erase(std::remove_if(available_clients.begin(), available_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
+                target_clients.erase(std::remove_if(target_clients.begin(), target_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
                     return target->currentChannel != this->currentChannel;
-                }), available_clients.end());
+                }), target_clients.end());
             } else if(target == WhisperTarget::CHANNEL_PARENT) {
                 auto current_parent = this->currentChannel->parent();
                 if(!current_parent) return;
 
-                available_clients.erase(std::remove_if(available_clients.begin(), available_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
+                target_clients.erase(std::remove_if(target_clients.begin(), target_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
                     return target->currentChannel != current_parent;
-                }), available_clients.end());
+                }), target_clients.end());
             } else if(target == WhisperTarget::CHANNEL_ALL_PARENT) {
                 shared_ptr<BasicChannel> current_parent;
                 {
                     current_parent = this->currentChannel->parent();
                     if(!current_parent) return;
                 }
-                available_clients.erase(std::remove_if(available_clients.begin(), available_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
+                target_clients.erase(std::remove_if(target_clients.begin(), target_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
                     auto tmp_parent = current_parent;
                     while(tmp_parent && tmp_parent != target->currentChannel)
                         tmp_parent = tmp_parent->parent();
                     return target->currentChannel != tmp_parent;
-                }), available_clients.end());
+                }), target_clients.end());
             } else if(target == WhisperTarget::CHANNEL_FAMILY) {
                 shared_ptr<BasicChannel> current = this->currentChannel;
-                available_clients.erase(std::remove_if(available_clients.begin(), available_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
+                target_clients.erase(std::remove_if(target_clients.begin(), target_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
                     auto tmp_current = target->currentChannel;
                     while(tmp_current && tmp_current != current)
                         tmp_current = tmp_current->parent();
                     return current != tmp_current;
-                }), available_clients.end());
+                }), target_clients.end());
             } else if(target == WhisperTarget::CHANNEL_COMPLETE_FAMILY) {
                 shared_ptr<BasicChannel> current = this->currentChannel;
                 while(current && current->parent()) current = current->parent();
-                available_clients.erase(std::remove_if(available_clients.begin(), available_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
+                target_clients.erase(std::remove_if(target_clients.begin(), target_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
                     auto tmp_current = target->currentChannel;
                     while(tmp_current && tmp_current != current)
                         tmp_current = tmp_current->parent();
                     return current != tmp_current;
-                }), available_clients.end());
+                }), target_clients.end());
             } else if(target == WhisperTarget::CHANNEL_SUBCHANNELS) {
                 shared_ptr<BasicChannel> current = this->currentChannel;
-                available_clients.erase(std::remove_if(available_clients.begin(), available_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
+                target_clients.erase(std::remove_if(target_clients.begin(), target_clients.end(), [&](const shared_ptr<SpeakingClient>& target) {
                     return target->currentChannel->parent() != current;
-                }), available_clients.end());
+                }), target_clients.end());
             }
 
             auto self_lock = this->_this.lock();
-            available_clients.erase(std::remove_if(available_clients.begin(), available_clients.end(), [&](const std::shared_ptr<ConnectedClient>& cl) {
+            target_clients.erase(std::remove_if(target_clients.begin(), target_clients.end(), [&](const std::shared_ptr<ConnectedClient>& cl) {
                 auto speakingClient = dynamic_pointer_cast<SpeakingClient>(cl);
                 return !speakingClient->shouldReceiveVoiceWhisper(self_lock);
-            }), available_clients.end());
+            }), target_clients.end());
 
-            if(available_clients.empty()) {
+            if(target_clients.empty()) {
                 if(update_whisper_error(this->speak_last_no_whisper_target)) {
                     command_result result{error::whisper_no_targets};
                     this->notifyError(result);
@@ -278,7 +272,7 @@ void SpeakingClient::handlePacketVoiceWhisper(const pipes::buffer_view& data, bo
                 return;
             }
 
-            if(available_clients.size() > this->server->properties()[property::VIRTUALSERVER_MIN_CLIENTS_IN_CHANNEL_BEFORE_FORCED_SILENCE].as_save<size_t>()) {
+            if(target_clients.size() > this->server->properties()[property::VIRTUALSERVER_MIN_CLIENTS_IN_CHANNEL_BEFORE_FORCED_SILENCE].as_save<size_t>()) {
                 if(update_whisper_error(this->speak_last_too_many_whisper_targets)) {
                     command_result result{error::whisper_too_many_targets};
                     this->notifyError(result);
@@ -286,103 +280,143 @@ void SpeakingClient::handlePacketVoiceWhisper(const pipes::buffer_view& data, bo
                 return;
             }
         }
-
-        //Create the packet data
-        char packet_buffer[OUT_WHISPER_PKT_OFFSET + data_length];
-        if(offset < data.length())
-            memcpy(&packet_buffer[OUT_WHISPER_PKT_OFFSET], &data[offset], data_length);
-
-        le2be16(vpacketId, packet_buffer, 0);
-        le2be16(this->getClientId(), packet_buffer, 2);
-        packet_buffer[4] = codec;
-
-        VoicePacketFlags flags{};
-        auto data = pipes::buffer_view(packet_buffer, OUT_WHISPER_PKT_OFFSET + data_length);
-        for(const auto& cl : available_clients){
-            cl->send_voice_whisper_packet(data, flags);
-        }
-
-        this->updateSpeak(false, system_clock::now());
     } else {
-        auto clientCount = (uint8_t) data[offset++];
-        auto channelCount = (uint8_t) data[offset++];
-        if(data.length() < 5 + channelCount * 2 + clientCount * 8) {
-            logMessage(this->getServerId(), "{} Tried to send a too short whisper packet. Length: {} Required: {}", CLIENT_STR_LOG_PREFIX, data.length(), to_string(5 + channelCount * 2 + clientCount * 8));
+        auto channelCount = (uint8_t) payload[payload_offset++];
+        auto clientCount = (uint8_t) payload[payload_offset++];
+        if(payload.length() < 5 + clientCount * 2 + channelCount * 8) {
+            logMessage(this->getServerId(), "{} Tried to send a too short whisper packet. Length: {} Required: {}", CLIENT_STR_LOG_PREFIX, payload.length(), to_string(5 + channelCount * 2 + clientCount * 8));
             return;
         }
 
-        this->resetIdleTime();
-        ChannelId channelIds[clientCount];
-        ClientId clientIds[channelCount];
+        ChannelId channelIds[channelCount];
+        ClientId clientIds[clientCount];
 
-        for(uint8_t index = 0; index < clientCount; index++)
-            channelIds[index] = be2le64((char*) data.data_ptr(), offset, &offset);
-        for(uint8_t index = 0; index < channelCount; index++)
-            clientIds[index] = be2le16((char*) data.data_ptr(), offset, &offset);
-
-        auto available_clients = this->server->getClients();
-        available_clients.erase(std::remove_if(available_clients.begin(), available_clients.end(), [&](const std::shared_ptr<ConnectedClient>& cl) {
-            auto speakingClient = dynamic_pointer_cast<SpeakingClient>(cl);
-            if(!speakingClient || cl == this || !speakingClient->currentChannel) return true;
-
-            auto clientChannelId = cl->currentChannel->channelId();
-            auto clientId = cl->getClientId();
-
-            for(uint8_t index = 0; index < clientCount; index++)
-                if(channelIds[index] == clientChannelId) return false;
-
-            for(uint8_t index = 0; index < channelCount; index++)
-                if(clientIds[index] == clientId) return false;
-
-            return true;
-        }), available_clients.end());
-
-        auto self_lock = this->_this.lock();
-        available_clients.erase(std::remove_if(available_clients.begin(), available_clients.end(), [&](const std::shared_ptr<ConnectedClient>& cl) {
-            auto speakingClient = dynamic_pointer_cast<SpeakingClient>(cl);
-            return !speakingClient->shouldReceiveVoiceWhisper(self_lock);
-        }), available_clients.end());
-
-        if(available_clients.empty()) {
-            if(update_whisper_error(this->speak_last_no_whisper_target)) {
-                command_result result{error::whisper_no_targets};
-                this->notifyError(result);
-            }
-            return;
-        }
-        if(available_clients.size() > this->server->properties()[property::VIRTUALSERVER_MIN_CLIENTS_IN_CHANNEL_BEFORE_FORCED_SILENCE].as_save<size_t>()) {
-            if(update_whisper_error(this->speak_last_too_many_whisper_targets)) {
-                command_result result{error::whisper_too_many_targets};
-                this->notifyError(result);
-            }
-            return;
+        for(uint8_t index = 0; index < channelCount; index++) {
+            channelIds[index] = be2le64((char*) payload.data_ptr(), payload_offset, &payload_offset);
         }
 
-        size_t dataLength = data.length() - offset;
+        for(uint8_t index = 0; index < clientCount; index++) {
+            clientIds[index] = be2le16((char*) payload.data_ptr(), payload_offset, &payload_offset);
+        }
+
 #ifdef PKT_LOG_WHISPER
         logTrace(this->getServerId(), "{} Whisper data length: {}. Client count: {}. Channel count: {}.", CLIENT_STR_LOG_PREFIX, dataLength, clientCount, channelCount);
 #endif
+
+        for(const auto& client : this->server->getClients()) {
+            auto speaking_client = dynamic_pointer_cast<SpeakingClient>(client);
+            if(!speaking_client || client == this || !speaking_client->currentChannel)
+                continue;
+
+            auto clientChannelId = speaking_client->getChannelId();
+            auto clientId = speaking_client->getClientId();
+
+            for(uint8_t index = 0; index < channelCount; index++) {
+                if(channelIds[index] == clientChannelId) {
+                    goto add_client;
+                }
+            }
+
+            for(uint8_t index = 0; index < clientCount; index++) {
+                if(clientIds[index] == clientId) {
+                    goto add_client;
+                }
+            }
+
+            continue;
+
+            add_client:
+            if(!speaking_client->shouldReceiveVoiceWhisper(this->ref())) {
+                continue;
+            }
+
+            target_clients.push_back(speaking_client);
+        }
+    }
+
+    if(target_clients.empty()) {
+        if(update_whisper_error(this->speak_last_no_whisper_target)) {
+            command_result result{error::whisper_no_targets};
+            this->notifyError(result);
+        }
+        return;
+    }
+
+    if(target_clients.size() > this->server->properties()[property::VIRTUALSERVER_MIN_CLIENTS_IN_CHANNEL_BEFORE_FORCED_SILENCE].as_save<size_t>()) {
+        if(update_whisper_error(this->speak_last_too_many_whisper_targets)) {
+            command_result result{error::whisper_too_many_targets};
+            this->notifyError(result);
+        }
+        return;
+    }
+
+    /* send the packet */
+    {
+        size_t voice_payload_length = payload.length() - payload_offset;
+
         //Create the packet data
-        char packetBuffer[OUT_WHISPER_PKT_OFFSET + dataLength];
-        if(offset < data.length())
-            memcpy(&packetBuffer[OUT_WHISPER_PKT_OFFSET], &data[offset], dataLength);
+        char whisper_packet_buffer[kWhisperMaxHeaderLength + voice_payload_length];
+        size_t whisper_packet_offset{0};
+        size_t whisper_packet_teamspeak_offset{0};
 
-        le2be16(vpacketId, packetBuffer, 0);
-        le2be16(this->getClientId(), packetBuffer, 2);
-        packetBuffer[4] = codec;
+        /* writing the teaspeak header */
+        if(head) {
+            auto uniqueId = this->getUid();
+            auto nickname = this->getDisplayName();
 
-        VoicePacketFlags flags{};
-        auto data = pipes::buffer_view(packetBuffer, OUT_WHISPER_PKT_OFFSET + dataLength);
+            if(uniqueId.length() > kWhisperClientUniqueIdLength) {
+                logCritical(LOG_GENERAL, "Clients unique id is longer than the expected max length of {}. Unique length: {}", kWhisperClientUniqueIdLength, uniqueId.length());
+                return;
+            }
 
-        for(const auto& cl : available_clients){ //Faster?
-            auto speakingClient = dynamic_pointer_cast<SpeakingClient>(cl);
-            assert(speakingClient);
-            if(speakingClient->shouldReceiveVoiceWhisper(_this.lock()))
-                speakingClient->send_voice_whisper_packet(data, flags);
+            if(nickname.length() > kMaxWhisperClientNameLength) {
+                logCritical(LOG_GENERAL, "Clients name is longer than the expected max length of {}. Name length: {}", kMaxWhisperClientNameLength, nickname.length());
+                return;
+            }
+
+            memset(whisper_packet_buffer + whisper_packet_offset, 0, kWhisperClientUniqueIdLength);
+            memcpy(whisper_packet_buffer + whisper_packet_offset, uniqueId.data(), uniqueId.length());
+            whisper_packet_offset += kWhisperClientUniqueIdLength;
+
+            whisper_packet_buffer[whisper_packet_offset++] = nickname.length();
+            memcpy(whisper_packet_buffer + whisper_packet_offset, nickname.data(), nickname.length());
+            whisper_packet_offset += nickname.length();
         }
 
-        this->updateSpeak(false, system_clock::now());
+        /* writing the "normal" header and payload */
+        {
+            whisper_packet_teamspeak_offset = whisper_packet_offset;
+
+            *(uint16_t*) &whisper_packet_buffer[whisper_packet_offset] = htons(voice_packet_id);
+            whisper_packet_offset += 2;
+
+            *(uint16_t*) &whisper_packet_buffer[whisper_packet_offset] = htons(this->getClientId());
+            whisper_packet_offset += 2;
+
+            whisper_packet_buffer[whisper_packet_offset++] = voice_codec;
+
+            if(voice_payload_length > 0) {
+                memcpy(&whisper_packet_buffer[whisper_packet_offset], &payload[payload_offset], voice_payload_length);
+                whisper_packet_offset += voice_payload_length;
+            }
+        }
+
+        VoicePacketFlags flags{};
+        flags.head = head;
+
+        pipes::buffer_view teaspeak_packet{}, teamspeak_packet{};
+        teaspeak_packet = pipes::buffer_view{whisper_packet_buffer, whisper_packet_offset};
+        teamspeak_packet = pipes::buffer_view{whisper_packet_buffer + whisper_packet_teamspeak_offset, whisper_packet_offset - whisper_packet_teamspeak_offset};
+
+        for(const auto& cl : target_clients) {
+            if(cl->shouldReceiveVoiceWhisper(_this.lock())) {
+                cl->send_voice_whisper_packet(teamspeak_packet, teaspeak_packet, flags);
+            }
+        }
     }
+
+    this->resetIdleTime();
+    this->updateSpeak(false, std::chrono::system_clock::now());
 }
 
 #define TEST_PARM(type) \

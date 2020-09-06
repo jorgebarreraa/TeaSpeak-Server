@@ -90,7 +90,11 @@ namespace ts {
                 void handlePacketCommand(const pipes::buffer_view&);
             public:
                 void send_voice_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;
-                void send_voice_whisper_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;
+                void send_voice_whisper_packet(
+                        const pipes::buffer_view &/* teamspeak packet */,
+                        const pipes::buffer_view &/* teaspeak packet */,
+                        const VoicePacketFlags &flags
+                ) override;
 
             protected:
                 virtual command_result handleCommand(Command &command) override;

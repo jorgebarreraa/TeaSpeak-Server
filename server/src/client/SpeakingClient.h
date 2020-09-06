@@ -43,7 +43,7 @@ namespace ts::server {
 
             //Whisper
             bool shouldReceiveVoiceWhisper(const std::shared_ptr<ConnectedClient> &sender);
-            virtual void send_voice_whisper_packet(const pipes::buffer_view& /* voice packet data */, const VoicePacketFlags& /* flags */) = 0;
+            virtual void send_voice_whisper_packet(const pipes::buffer_view& /* teamspeak payload */, const pipes::buffer_view& /* teaspeak payload */, const VoicePacketFlags& /* flags */) = 0;
 
             inline std::chrono::milliseconds takeSpokenTime() {
                 auto time = this->speak_time;
@@ -62,7 +62,7 @@ namespace ts::server {
 
         public:
             void handlePacketVoice(const pipes::buffer_view&, bool head, bool fragmented);
-            virtual void handlePacketVoiceWhisper(const pipes::buffer_view&, bool /* new */);
+            virtual void handlePacketVoiceWhisper(const pipes::buffer_view&, bool /* new */, bool /* head */);
 
             void processJoin();
             void processLeave();

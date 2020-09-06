@@ -2819,6 +2819,7 @@ command_result ConnectedClient::handleCommandListFeatureSupport(ts::Command &cmd
     REGISTER_FEATURE("error-bulks", FeatureSupportMode::FULL, 1);
     REGISTER_FEATURE("advanced-channel-chat", FeatureSupportMode::FULL, 1);
     REGISTER_FEATURE("log-query", FeatureSupportMode::FULL, 1);
+    REGISTER_FEATURE("whisper-echo", FeatureSupportMode::FULL, 1);
 
     this->sendCommand(notify);
     return command_result{error::ok};

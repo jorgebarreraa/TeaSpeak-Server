@@ -257,14 +257,18 @@ void VoiceClient::send_voice_packet(const pipes::buffer_view &voice_buffer, cons
     this->connection->send_packet(PacketType::VOICE, packet_flags, voice_buffer.data_ptr<void>(), voice_buffer.length());
 }
 
-void VoiceClient::send_voice_whisper_packet(const pipes::buffer_view &voice_buffer, const SpeakingClient::VoicePacketFlags &flags) {
+void VoiceClient::send_voice_whisper_packet(const pipes::buffer_view &teamspeak_packet, const pipes::buffer_view &teaspeak_packet, const SpeakingClient::VoicePacketFlags &flags) {
     PacketFlag::PacketFlags packet_flags{PacketFlag::None};
     packet_flags |= flags.encrypted ? 0U : PacketFlag::Unencrypted;
     packet_flags |= flags.head ? PacketFlag::Compressed : 0U;
     packet_flags |= flags.fragmented ? PacketFlag::Fragmented : 0U;
     packet_flags |= flags.new_protocol ? PacketFlag::NewProtocol : 0U;
 
-    this->connection->send_packet(PacketType::VOICE_WHISPER, packet_flags, voice_buffer.data_ptr<void>(), voice_buffer.length());
+    if(this->getType() == ClientType::CLIENT_TEASPEAK) {
+        this->connection->send_packet(PacketType::VOICE_WHISPER, packet_flags, teaspeak_packet.data_ptr<void>(), teaspeak_packet.length());
+    } else {
+        this->connection->send_packet(PacketType::VOICE_WHISPER, packet_flags, teamspeak_packet.data_ptr<void>(), teamspeak_packet.length());
+    }
 }
 
 float VoiceClient::current_ping_deviation() {

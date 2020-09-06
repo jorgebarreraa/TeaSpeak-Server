@@ -220,7 +220,7 @@ bool WebClient::close_connection(const std::chrono::system_clock::time_point& ti
                 flag_flushed = true;
 
                 {
-                    lock_guard lock(self_lock->queue_lock);
+                    lock_guard lock(self_lock->queue_mutex);
                     flag_flushed &= self_lock->queue_read.empty();
                     flag_flushed &= self_lock->queue_write.empty();
                 }
@@ -264,6 +264,11 @@ command_result WebClient::handleCommand(Command &command) {
                 this->close_connection(system_clock::now() + seconds(1));
             return result;
         }
+    }
+    if(command.command() == "setwhispertarget") {
+        return this->handleCommandSetWhisperTarget(command);
+    } else if(command.command() == "clearwhispertarget") {
+        return this->handleCommandClearWhisperTarget(command);
     }
     return SpeakingClient::handleCommand(command);
 }
@@ -333,7 +338,7 @@ void WebClient::onWSDisconnected(const string& error) {
 
 void WebClient::onWSMessage(const pipes::WSMessage &message) {
     if(message.code == pipes::OpCode::TEXT)
-        this->handleMessage(message.data.string());
+        this->handleMessage(message.data);
     else if(message.code == pipes::OpCode::PING) {
         logTrace(this->getServerId(), "{} Received ping on web socket. Application data length: {}. Sending pong", CLIENT_STR_LOG_PREFIX, message.data.length());
         this->ws_handler.send({pipes::PONG, message.data});
@@ -374,7 +379,7 @@ void WebClient::disconnectFinal() {
     auto self_lock = this->_this.lock();
     {
         /* waiting to finish all executes */
-        lock_guard lock(this->execute_lock);
+        lock_guard lock(this->execute_mutex);
     }
 
     if(this->flush_thread.get_id() == this_thread::get_id())
@@ -431,22 +436,24 @@ Json::CharReaderBuilder json_reader_builder = []() noexcept {
     return reader_builder;
 }();
 
-void WebClient::handleMessage(const std::string &message) {
+void WebClient::handleMessage(const pipes::buffer_view &message) {
     /* Not really a need, this will directly be called via the ssl ws pipe, which has been triggered via progress message */
-    threads::MutexLock lock(this->execute_lock);
+    threads::MutexLock lock(this->execute_mutex);
     Json::Value val;
     try {
         unique_ptr<Json::CharReader> reader{json_reader_builder.newCharReader()};
 
         string error_message;
-        if(!reader->parse(message.data(),message.data() + message.length(), &val, &error_message))
+        if(!reader->parse(message.data_ptr<char>(),message.data_ptr<char>() + message.length(), &val, &error_message)) {
             throw Json::Exception("Could not parse payload! (" + error_message + ")");
+        }
     } catch (const std::exception& ex) {
-        logError(this->server->getServerId(), "Could not parse web message! Message: " + string(ex.what()));
-        logTrace(this->server->getServerId(), "Payload: " + message);
+        logError(this->server->getServerId(), "Could not parse web message! Message: {}", std::string{ex.what()});
+        logTrace(this->server->getServerId(), "Payload: {}", message.string());
         return;
     }
-    logTrace(this->server->getServerId(), "[{}] Read message {}", CLIENT_STR_LOG_PREFIX_(this), message);
+    logTrace(this->server->getServerId(), "[{}] Read message {}", CLIENT_STR_LOG_PREFIX_(this), std::string_view{message.data_ptr<char>(), message.length()});
+
     try {
         if(val["type"].isNull()) {
             logError(this->server->getServerId(), "[{}] Invalid web json package!");
@@ -478,15 +485,40 @@ void WebClient::handleMessage(const std::string &message) {
 
                 this->voice_bridge = make_unique<web::VoiceBridge>(dynamic_pointer_cast<WebClient>(this->ref())); //FIXME Add config
 
-                this->voice_bridge->callback_voice_data = [&](const pipes::buffer_view& buffer, bool a, bool b) {
+                this->voice_bridge->callback_voice_data = [&](const pipes::buffer_view& buffer, bool head) {
                     /* may somehow get the "real" packet size? */
                     this->connectionStatistics->logIncomingPacket(stats::ConnectionStatistics::category::VOICE, buffer.length());
-                    this->handlePacketVoice(buffer, a, b);
+                    this->handlePacketVoice(buffer, head, false);
                 };
-                this->voice_bridge->callback_voice_whisper_data = [&](const pipes::buffer_view& buffer, bool a) {
+                this->voice_bridge->callback_voice_whisper_data = [&](const pipes::buffer_view& buffer, bool head) {
                     /* may somehow get the "real" packet size? */
                     this->connectionStatistics->logIncomingPacket(stats::ConnectionStatistics::category::VOICE, buffer.length());
-                    this->handlePacketVoiceWhisper(buffer, a);
+
+                    constexpr static auto kTempBufferSize{2048};
+                    char temp_buffer[kTempBufferSize];
+                    size_t offset{0};
+
+                    /* copy the voice header */
+                    memcpy(temp_buffer, buffer.data_ptr(), 3);
+                    offset += 3;
+
+                    bool is_new;
+                    {
+                        std::lock_guard whisper_header_lock{this->whisper.mutex};
+                        if(!this->whisper.is_set) {
+                            return;
+                        }
+
+                        memcpy(temp_buffer + offset, this->whisper.target_header.data_ptr(), this->whisper.target_header.length());
+                        offset += this->whisper.target_header.length();
+
+                        is_new = this->whisper.is_new_header;
+                    }
+
+                    memcpy(temp_buffer + offset, buffer.data_ptr<char>() + 3, buffer.length() - 3);
+                    offset += buffer.length() - 3;
+
+                    this->handlePacketVoiceWhisper(pipes::buffer_view{temp_buffer, offset}, is_new, head);
                 };
                 this->voice_bridge->callback_initialized = [&](){
                     debugMessage(this->getServerId(), "{} Voice bridge initialized!", CLIENT_STR_LOG_PREFIX);
@@ -697,16 +729,116 @@ void WebClient::send_voice_packet(const pipes::buffer_view &view, const Speaking
     }
 }
 
-void WebClient::send_voice_whisper_packet(const pipes::buffer_view &view, const SpeakingClient::VoicePacketFlags &flags) {
-    std::shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
+void WebClient::send_voice_whisper_packet(const pipes::buffer_view &, const pipes::buffer_view &teaspeak_packet, const SpeakingClient::VoicePacketFlags &flags) {
+    std::shared_lock read_voice_bridge_lock{this->voice_bridge_lock};
     if(this->voice_bridge) {
         auto channel = this->voice_bridge->voice_whisper_channel();
         if(channel) {
-            channel->send(view);
+            uint8_t buffer[teaspeak_packet.length() + 1];
+            memcpy(buffer + 1, teaspeak_packet.data_ptr(), teaspeak_packet.length());
+            buffer[0] = 0;
+            if(flags.head) {
+                buffer[0] |= 0x1U;
+            }
+            channel->send(pipes::buffer{buffer, teaspeak_packet.length() + 1});
             read_voice_bridge_lock.unlock();
 
             /* may somehow get the "real" packet size? */
-            this->connectionStatistics->logOutgoingPacket(stats::ConnectionStatistics::category::VOICE, view.length());
+            this->connectionStatistics->logOutgoingPacket(stats::ConnectionStatistics::category::VOICE, teaspeak_packet.length());
         }
     }
+}
+
+command_result WebClient::handleCommandSetWhisperTarget(Command &command) {
+    auto server = this->getServer();
+    if(!server) {
+        return command_result{error::server_unbound};
+    }
+
+    if(command.hasParm("new")) {
+        auto type = command["type"].as<uint8_t>();
+        auto target = command["target"].as<uint8_t>();
+        auto target_id = command["id"].as<uint64_t>();
+
+        std::lock_guard whisper_buffer_lock{this->whisper.mutex};
+        this->whisper.is_set = true;
+        this->whisper.is_new_header = true;
+        this->whisper.target_header.resize(10);
+
+        this->whisper.target_header[0] = type;
+        this->whisper.target_header[1] = target;
+        le2be64(target_id, &this->whisper.target_header[2]);
+
+        return command_result{error::ok};
+    } else {
+        if(command.bulkCount() > 255) {
+            return command_result{error::parameter_invalid_count};
+        }
+
+        std::vector<ClientId> client_ids{};
+        std::vector<ChannelId> channel_ids{};
+
+        client_ids.reserve(command.bulkCount());
+        channel_ids.reserve(command.bulkCount());
+
+        std::optional<decltype(server->getClients())> server_clients{};
+
+        for(size_t bulk{0}; bulk < command.bulkCount(); bulk++) {
+            if(command[bulk].has("cid")) {
+                channel_ids.push_back(command[bulk]["cid"]);
+            }
+
+            if(command[bulk].has("clid")) {
+                channel_ids.push_back(command[bulk]["clid"]);
+            }
+
+            if(command[bulk].has("cluid")) {
+                auto client_unique_id = command[bulk]["cluid"].string();
+                if(!server_clients.has_value()) {
+                    server_clients = server->getClients();
+                }
+
+                for(const auto& client : *server_clients) {
+                    if(client->getUid() == client_unique_id) {
+                        client_ids.push_back(client->getClientId());
+                    }
+                }
+            }
+        }
+
+        /* check if we're exceeding the protocol limit */
+        if(client_ids.size() > 255) {
+            return command_result{error::whisper_too_many_targets};
+        }
+        if(channel_ids.size() > 255) {
+            return command_result{error::whisper_too_many_targets};
+        }
+
+        /* generate the whisper target header */
+        std::lock_guard whisper_buffer_lock{this->whisper.mutex};
+        this->whisper.is_set = true;
+        this->whisper.is_new_header = false;
+        this->whisper.target_header.resize(client_ids.size() * 2 + channel_ids.size() * 8 + 2);
+        static_assert(sizeof(ChannelId) == 8);
+        static_assert(sizeof(ClientId) == 2);
+
+        size_t offset{0};
+
+        this->whisper.target_header[0] = channel_ids.size();
+        this->whisper.target_header[1] = client_ids.size();
+        offset += 2;
+
+        memcpy(this->whisper.target_header.data_ptr<char>() + offset, channel_ids.data(), channel_ids.size() * 8);
+        offset += channel_ids.size() * 8;
+
+        memcpy(this->whisper.target_header.data_ptr<char>() + offset, client_ids.data(), client_ids.size() * 2);
+        //offset += channel_ids.size() * 2;
+    }
+    return command_result{error::ok};
+}
+
+command_result WebClient::handleCommandClearWhisperTarget(Command &command) {
+    std::lock_guard whisper_buffer_lock{this->whisper.mutex};
+    this->whisper.is_set = false;
+    return command_result{error::ok};
 }

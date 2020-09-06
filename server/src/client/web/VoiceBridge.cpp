@@ -3,7 +3,6 @@
 #include <misc/endianness.h>
 #include <dlfcn.h>
 #include "WebClient.h"
-#include "VoiceBridge.h"
 
 using namespace std;
 using namespace ts;
@@ -162,10 +161,10 @@ void VoiceBridge::handle_media_stream(const std::shared_ptr<rtc::Channel> &undef
     } else if(undefined_stream->type() == rtc::CHANTYPE_AUDIO) {
         auto stream = dynamic_pointer_cast<rtc::AudioChannel>(undefined_stream);
         if(!stream) return;
-        this->_audio_channel = stream;
 
+        logTrace(this->server_id(), "Audio channel extensions:");
         for(const auto& ex : stream->list_extensions()) {
-            debugMessage(0, "{} | {}", ex->name, ex->id);
+            logTrace(this->server_id(), " - {}: {}", ex->id, ex->name);
         }
 
         stream->register_local_extension("urn:ietf:params:rtp-hdrext:ssrc-audio-level");
@@ -175,7 +174,20 @@ void VoiceBridge::handle_media_stream(const std::shared_ptr<rtc::Channel> &undef
                 break;
             }
         }
-        stream->incoming_data_handler = [&](const std::shared_ptr<rtc::MediaChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) { this->handle_audio_data(channel, data, payload_offset); };
+
+        if(!this->incoming_voice_channel_.lock()) {
+            debugMessage(this->server_id(), "Having client's voice audio stream.");
+            this->incoming_voice_channel_ = stream;
+            stream->incoming_data_handler = [&](const std::shared_ptr<rtc::MediaChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) {
+                this->handle_audio_voice_data(channel, data, payload_offset); };
+        } else if(!this->incoming_whisper_channel_.lock()) {
+            debugMessage(this->server_id(), "Having client's whispers audio stream.");
+            this->incoming_whisper_channel_ = stream;
+            stream->incoming_data_handler = [&](const std::shared_ptr<rtc::MediaChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) {
+                this->handle_audio_voice_whisper_data(channel, data, payload_offset); };
+        } else {
+            debugMessage(this->server_id(), "Client sdp offer contains more than two voice channels.");
+        }
     } else {
         logError(this->server_id(), "Got offer for unknown channel of type {}", undefined_stream->type());
     }
@@ -192,7 +204,7 @@ void VoiceBridge::handle_data_channel(const std::shared_ptr<rtc::DataChannel> &c
             if(buffer.length() < 2)
                 return;
 
-            this->callback_voice_data(buffer.view(2), buffer[0] == 1, buffer[1] == 1); /* buffer.substr(2), buffer[0] == 1, buffer[1] == 1 */
+            this->callback_voice_data(buffer.view(2), buffer[0] == 1);
         };
 
         channel->callback_close = [&, weak_channel] {
@@ -212,7 +224,7 @@ void VoiceBridge::handle_data_channel(const std::shared_ptr<rtc::DataChannel> &c
             if(buffer.length() < 1)
                 return;
 
-            this->callback_voice_whisper_data(buffer.view(2), buffer[0] == 1);
+            this->callback_voice_whisper_data(buffer.view(1), buffer[0] == 1);
         };
 
         channel->callback_close = [&, weak_channel] {
@@ -225,31 +237,67 @@ void VoiceBridge::handle_data_channel(const std::shared_ptr<rtc::DataChannel> &c
     }
 }
 
-void VoiceBridge::handle_audio_data(const std::shared_ptr<rtc::MediaChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) {
+void VoiceBridge::handle_audio_voice_data(const std::shared_ptr<rtc::MediaChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) {
     if(channel->codec->type != rtc::codec::Codec::OPUS) {
-        debugMessage(this->server_id(), "{} Got unknown codec ({})!", CLIENT_STR_LOG_PREFIX_(this->owner()), channel->codec->type);
+        //debugMessage(this->server_id(), "{} Got unknown codec ({})!", CLIENT_STR_LOG_PREFIX_(this->owner()), channel->codec->type);
         return;
     }
 
-    auto ac = _audio_channel.lock();
-    if(!ac) return;
+    this->handle_audio_voice_x_data(&this->voice_state, data, payload_offset);
+}
 
-    for(const auto& ext : ac->list_extensions(rtc::direction::incoming)) {
+void VoiceBridge::handle_audio_voice_whisper_data(const std::shared_ptr<rtc::MediaChannel> &channel, const pipes::buffer_view &data, size_t payload_offset) {
+    if(channel->codec->type != rtc::codec::Codec::OPUS) {
+        return;
+    }
+
+    this->handle_audio_voice_x_data(&this->whisper_state, data, payload_offset);
+}
+
+void VoiceBridge::handle_audio_voice_x_data(VoiceStateData *state, const pipes::buffer_view &data, size_t payload_offset) {
+    bool is_silence{false};
+
+    auto audio_channel = state->channel.lock();
+    if(!audio_channel) {
+        return;
+    }
+
+    for(const auto& ext : audio_channel->list_extensions(rtc::direction::incoming)) {
         if(ext->name == "urn:ietf:params:rtp-hdrext:ssrc-audio-level") {
             int level;
             if(rtc::protocol::rtp_header_extension_parse_audio_level(data, ext->id, &level) == 0) {
                 //debugMessage(this->server_id(), "Audio level: {}", level);
-                if(level == 127) return; //Silence
+                if(level == 127) {
+                    is_silence = true;
+                    break;
+                }
             }
             break;
         }
     }
-    //int level;
-    //rtc::protocol::rtp_header_extension_parse_audio_level((char*) data.data(), data.length(), 1, &level);
-    auto target_buffer = buffer::allocate_buffer(data.length() - payload_offset + 3);
-    le2be16(this->voice.packet_id++, (char*) target_buffer.data_ptr());
-    target_buffer[2] = 5;
-    memcpy(&target_buffer[3], &data[payload_offset], data.length() - payload_offset);
 
-    this->callback_voice_data(target_buffer, this->voice.packet_id < 7, false);
+    if(is_silence) {
+        if(state->muted) {
+            /* the muted state is already set */
+            return;
+        }
+        state->muted = true;
+
+        auto target_buffer = buffer::allocate_buffer(3);
+        le2be16(state->sequence_packet_id++, (char*) target_buffer.data_ptr());
+        target_buffer[2] = 5;
+
+        state->callback(target_buffer, false);
+    } else {
+        if(state->muted) {
+            state->muted = false;
+        }
+
+        auto target_buffer = buffer::allocate_buffer(data.length() - payload_offset + 3);
+        le2be16(state->sequence_packet_id++, (char*) target_buffer.data_ptr());
+        target_buffer[2] = 5;
+        memcpy(&target_buffer[3], &data[payload_offset], data.length() - payload_offset);
+
+        state->callback(target_buffer, state->sequence_packet_id < 7);
+    }
 }

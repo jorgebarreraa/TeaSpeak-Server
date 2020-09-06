@@ -273,7 +273,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
         if((message.msg_flags & MSG_TRUNC) > 0)
             logError(ts_server->getServerId(), "Received truncated message from {}", net::to_string(remote_address));
 
-        if(bytes_read < 0){
+        if(bytes_read < 0) {
             if(errno == EAGAIN)
                 break;
             //Nothing more to read

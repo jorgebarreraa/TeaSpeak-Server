@@ -33,9 +33,9 @@ namespace ts::server {
             bool shouldReceiveVoice(const std::shared_ptr<ConnectedClient> &sender) override;
 
 
-            inline std::chrono::nanoseconds client_ping() { return this->client_ping_layer_7(); }
-            inline std::chrono::nanoseconds client_ping_layer_5() { return this->ping.value; }
-            inline std::chrono::nanoseconds client_ping_layer_7() { return this->js_ping.value; }
+            [[nodiscard]] inline std::chrono::nanoseconds client_ping() const { return this->client_ping_layer_7(); }
+            [[nodiscard]] inline std::chrono::nanoseconds client_ping_layer_5() const { return this->ping.value; }
+            [[nodiscard]] inline std::chrono::nanoseconds client_ping_layer_7() const { return this->js_ping.value; }
 
         protected:
             void tick(const std::chrono::system_clock::time_point&) override; /* Every 500ms */
@@ -43,18 +43,23 @@ namespace ts::server {
             void applySelfLock(const std::shared_ptr<WebClient> &cl){ _this = cl; }
         private:
             WebControlServer* handle;
-            std::chrono::time_point<std::chrono::system_clock> connectedTimestamp;
 
             std::shared_mutex voice_bridge_lock;
             std::unique_ptr<web::VoiceBridge> voice_bridge;
             int file_descriptor;
+
+            bool allow_raw_commands{false};
+            bool ssl_detected{false};
+            bool ssl_encrypted{true};
+            pipes::SSL ssl_handler;
+            pipes::WebSocket ws_handler;
 
             std::mutex event_lock;
             ::event* readEvent;
             ::event* writeEvent;
 
             struct {
-                uint8_t current_id = 0;
+                uint8_t current_id{0};
                 std::chrono::system_clock::time_point last_request;
                 std::chrono::system_clock::time_point last_response;
 
@@ -63,7 +68,7 @@ namespace ts::server {
             } ping;
 
             struct {
-                uint8_t current_id = 0;
+                uint8_t current_id{0};
                 std::chrono::system_clock::time_point last_request;
                 std::chrono::system_clock::time_point last_response;
 
@@ -71,21 +76,23 @@ namespace ts::server {
                 std::chrono::nanoseconds timeout{2000};
             } js_ping;
 
-            std::mutex queue_lock;
+            std::mutex queue_mutex;
             std::deque<pipes::buffer> queue_read;
             std::deque<pipes::buffer> queue_write;
-            threads::Mutex execute_lock; /* needs to be recursive! */
+            threads::Mutex execute_mutex; /* needs to be recursive! */
 
             std::thread flush_thread;
             std::recursive_mutex close_lock;
+
+            struct {
+                std::mutex mutex{};
+                pipes::buffer target_header{};
+                bool is_new_header{false};
+                bool is_set{false};
+            } whisper;
         private:
             void initialize();
 
-            bool allow_raw_commands{false};
-            bool ssl_detected{false};
-            bool ssl_encrypted{true};
-            pipes::SSL ssl_handler;
-            pipes::WebSocket ws_handler;
             void handleMessageRead(int, short, void*);
             void handleMessageWrite(int, short, void*);
             void enqueue_raw_packet(const pipes::buffer_view& /* buffer */);
@@ -101,16 +108,19 @@ namespace ts::server {
             void onWSMessage(const pipes::WSMessage&);
         protected:
             void disconnectFinal();
-            void handleMessage(const std::string &);
+            void handleMessage(const pipes::buffer_view&);
 
         public:
             void send_voice_packet(const pipes::buffer_view &view, const VoicePacketFlags &flags) override;
-            void send_voice_whisper_packet(const pipes::buffer_view &view, const VoicePacketFlags &flags) override;
+            void send_voice_whisper_packet(const pipes::buffer_view &/* teamspeak packet */, const pipes::buffer_view &/* teaspeak packet */, const VoicePacketFlags &flags) override;
 
         protected:
 
             command_result handleCommand(Command &command) override;
             command_result handleCommandClientInit(Command &command) override;
+
+            command_result handleCommandSetWhisperTarget(Command &command);
+            command_result handleCommandClearWhisperTarget(Command &command);
     };
 }
 #endif

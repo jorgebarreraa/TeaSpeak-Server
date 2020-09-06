@@ -896,7 +896,7 @@ command_result ConnectedClient::handleCommandClientGetUidFromClid(Command &cmd) 
     bool found = false;
     auto client_list = this->server->getClients();
 
-    Command notify(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifyclientgetuidfromclid" : "");
+    Command notify(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifyclientuidfromclid" : "");
     int result_index = 0;
 
     for(int index = 0; index < cmd.bulkCount(); index++) {
