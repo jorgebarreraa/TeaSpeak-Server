@@ -9,6 +9,7 @@
 #include <Properties.h>
 #include <PermissionManager.h>
 #include <query/command3.h>
+#include "../absl/btree/set.h"
 
 namespace ts::server {
     class ConnectedClient;
@@ -152,9 +153,46 @@ namespace ts::server::log {
 
     class ActionLogger;
 
+    struct LogGroupSettings {
+        [[nodiscard]] virtual bool is_activated(ServerId server_id) const = 0;
+    };
+
+    template <bool kDefaultValue>
+    struct BiasedLogGroupSettings : public LogGroupSettings {
+        public:
+            BiasedLogGroupSettings() = default;
+
+            [[nodiscard]] bool is_activated(ServerId server_id) const override {
+                auto it = this->status.find(server_id);
+                return it == this->status.end() ? kDefaultValue : !kDefaultValue;
+            }
+
+            inline void toggle_activated(ServerId server_id, bool enabled) {
+                if(enabled == kDefaultValue) {
+                    this->status.erase(enabled);
+                } else {
+                    this->status.emplace(server_id);
+                }
+            }
+        private:
+            btree::set<ServerId> status{};
+    };
+
+    template <bool kValue>
+    struct ConstLogGroupSettings : public LogGroupSettings {
+        public:
+            ConstLogGroupSettings() = default;
+
+            [[nodiscard]] bool is_activated(ServerId server_id) const override {
+                return kValue;
+            }
+    };
+    extern ConstLogGroupSettings<true> kLogGroupSettingTrue;
+    extern ConstLogGroupSettings<false> kLogGroupSettingFalse;
+
     class AbstractActionLogger {
         public:
-            explicit AbstractActionLogger(ActionLogger* impl) : logger_{impl} {}
+            explicit AbstractActionLogger(ActionLogger* impl, LogGroupSettings* group_settings) : logger_{impl}, group_settings_{group_settings} {}
 
             [[nodiscard]] virtual bool setup(int /* database version */, std::string& /* error */) = 0;
             virtual void finalize() { this->enabled_ = false; }
@@ -172,6 +210,7 @@ namespace ts::server::log {
             ) = 0;
         protected:
             ActionLogger* logger_;
+            LogGroupSettings* group_settings_;
             bool enabled_{false};
 
             void do_log(ServerId /* server id */, Action /* action */, sql::command& /* command */) const;
@@ -238,8 +277,8 @@ namespace ts::server::log {
             static void bind_fixed_header(sql::command& /* command */, const FixedHeaderValues& /* values */);
             static bool parse_fixed_header(FixedHeaderValues& /* result */, std::string* /* values */, size_t /* values length */);
 
-            explicit TypedActionLogger(ActionLogger* impl, std::string table_name, FixedHeaderKeys fh_keys, const T2DatabaseColumn<LoggingArguments>&... keys)
-                : AbstractActionLogger{impl}, fh_keys{std::move(fh_keys)}, table_name{std::move(table_name)} {
+            explicit TypedActionLogger(ActionLogger* impl, LogGroupSettings* group_settings, std::string table_name, FixedHeaderKeys fh_keys, const T2DatabaseColumn<LoggingArguments>&... keys)
+                : AbstractActionLogger{impl, group_settings}, fh_keys{std::move(fh_keys)}, table_name{std::move(table_name)} {
                 this->bind_key(0, keys...);
             }
 
@@ -330,7 +369,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `property`, `value_old`, `value_new`
     class ServerEditActionLogger : public TypedActionLogger<std::string_view, std::string, std::string> {
         public:
-            explicit ServerEditActionLogger(ActionLogger* impl);
+            explicit ServerEditActionLogger(ActionLogger* impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
             void log_server_edit(
@@ -356,7 +395,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `reason`
     class ServerActionLogger : public TypedActionLogger<std::string_view> {
         public:
-            explicit ServerActionLogger(ActionLogger* impl);
+            explicit ServerActionLogger(ActionLogger* impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -407,7 +446,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `property` (may be the delete reason), `value_old`, `value_new`
     class ChannelActionLogger : public TypedActionLogger<ChannelId, std::string_view, std::string, std::string> {
         public:
-            explicit ChannelActionLogger(ActionLogger* impl);
+            explicit ChannelActionLogger(ActionLogger* impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -465,7 +504,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `target`, `id1`, `id1_name`, `id2`, `id2_name`, `permission`, `old_value`, `old_negated`, `old_skipped`, `new_value`, `new_negated`, `new_skipped`
     class PermissionActionLogger : public TypedActionLogger<std::string_view, uint64_t, std::string, uint64_t, std::string, std::string, int32_t, bool, bool, int32_t, bool, bool> {
         public:
-            explicit PermissionActionLogger(ActionLogger* impl);
+            explicit PermissionActionLogger(ActionLogger* impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -559,7 +598,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `type`, `target`, `group`, `group_name`, `source`, `source_name`
     class GroupActionLogger : public TypedActionLogger<std::string_view, std::string_view, uint64_t, std::string, uint64_t, std::string> {
         public:
-            explicit GroupActionLogger(ActionLogger* impl);
+            explicit GroupActionLogger(ActionLogger* impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -609,7 +648,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `target`, `group`, `group_name`, `client`, `client_name`
     class GroupAssignmentActionLogger : public TypedActionLogger<std::string_view, uint64_t, std::string, uint64_t, std::string> {
         public:
-            explicit GroupAssignmentActionLogger(ActionLogger *impl);
+            explicit GroupAssignmentActionLogger(ActionLogger *impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -637,7 +676,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `target_client`, `target_client_name`, `source_channel`, `source_channel_name`, `target_channel`, `target_channel_name`
     class ClientChannelActionLogger : public TypedActionLogger<uint64_t, std::string, uint64_t, std::string, uint64_t, std::string> {
         public:
-            explicit ClientChannelActionLogger(ActionLogger *impl);
+            explicit ClientChannelActionLogger(ActionLogger *impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -680,7 +719,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `target_client`, `target_client_name`, `property`, `old_value`, `new_value`
     class ClientEditActionLogger : public TypedActionLogger<uint64_t, std::string, std::string_view, std::string, std::string> {
         public:
-            explicit ClientEditActionLogger(ActionLogger *impl);
+            explicit ClientEditActionLogger(ActionLogger *impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -697,7 +736,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `source_channel_id`, `source_path`, `target_channel_id`, `target_path`
     class FilesActionLogger : public TypedActionLogger<uint64_t, std::string, uint64_t, std::string> {
         public:
-            explicit FilesActionLogger(ActionLogger *impl);
+            explicit FilesActionLogger(ActionLogger *impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -742,7 +781,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `message`
     class CustomLogger : public TypedActionLogger<std::string> {
         public:
-            explicit CustomLogger(ActionLogger *impl);
+            explicit CustomLogger(ActionLogger *impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -770,7 +809,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `ip`, `username`, `result`
     class QueryAuthenticateLogger : public TypedActionLogger<std::string, std::string, std::string_view> {
         public:
-            explicit QueryAuthenticateLogger(ActionLogger *impl);
+            explicit QueryAuthenticateLogger(ActionLogger *impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -785,7 +824,7 @@ namespace ts::server::log {
     //Table: `id`, `timestamp`, `server_id`, `invoker_database_id`, `invoker_name`, `action`, `ip`, `username`, `source_server`
     class QueryServerLogger : public TypedActionLogger<std::string, std::string, bool> {
         public:
-            explicit QueryServerLogger(ActionLogger *impl);
+            explicit QueryServerLogger(ActionLogger *impl, LogGroupSettings* group_settings);
 
             bool setup(int, std::string &) override;
 
@@ -825,19 +864,29 @@ namespace ts::server::log {
                     size_t /* limit */
             );
 
-            ServerActionLogger server_logger{this};
-            ServerEditActionLogger server_edit_logger{this};
-            ChannelActionLogger channel_logger{this};
-            PermissionActionLogger permission_logger{this};
-            GroupActionLogger group_logger{this};
-            GroupAssignmentActionLogger group_assignment_logger{this};
-            ClientChannelActionLogger client_channel_logger{this};
-            ClientEditActionLogger client_edit_logger{this};
-            FilesActionLogger file_logger{this};
-            CustomLogger custom_logger{this};
-            QueryServerLogger query_logger{this};
-            QueryAuthenticateLogger query_authenticate_logger{this};
+            [[nodiscard]] bool logging_group_enabled(ServerId /* server id */, LoggerGroup /* group */) const;
+            void toggle_logging_group(ServerId /* server id */, LoggerGroup /* group */, bool /* flag */);
+
+            ServerActionLogger server_logger{this, &log_group_server_};
+            ServerEditActionLogger server_edit_logger{this, &log_group_server_};
+            ChannelActionLogger channel_logger{this, &log_group_channel_};
+            PermissionActionLogger permission_logger{this, &log_group_permissions_};
+            GroupActionLogger group_logger{this, &log_group_server_};
+            GroupAssignmentActionLogger group_assignment_logger{this, &log_group_server_};
+            ClientChannelActionLogger client_channel_logger{this, &log_group_client_};
+            ClientEditActionLogger client_edit_logger{this, &log_group_client_};
+            FilesActionLogger file_logger{this, &log_group_file_transfer_};
+            CustomLogger custom_logger{this, &kLogGroupSettingTrue};
+            QueryServerLogger query_logger{this, &log_group_query_};
+            QueryAuthenticateLogger query_authenticate_logger{this, &log_group_query_};
         private:
             sql::SqlManager* sql_handle{nullptr};
+
+            BiasedLogGroupSettings<true> log_group_client_{};
+            BiasedLogGroupSettings<true> log_group_query_{};
+            BiasedLogGroupSettings<true> log_group_channel_{};
+            BiasedLogGroupSettings<true> log_group_permissions_{};
+            BiasedLogGroupSettings<true> log_group_server_{};
+            BiasedLogGroupSettings<true> log_group_file_transfer_{};
     };
 }

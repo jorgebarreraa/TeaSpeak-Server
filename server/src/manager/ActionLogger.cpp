@@ -12,6 +12,9 @@ using namespace ts::server::log;
 
 Invoker log::kInvokerSystem{"System", "system", 0};
 
+ConstLogGroupSettings<true> log::kLogGroupSettingTrue{};
+ConstLogGroupSettings<false> log::kLogGroupSettingFalse{};
+
 void AbstractActionLogger::do_log(ServerId sid, Action action, sql::command &command) const {
     if(!this->enabled_) return;
 
@@ -445,4 +448,37 @@ std::vector<LogEntryInfo> ActionLogger::query(
     }
 
     return result;
+}
+
+void ActionLogger::toggle_logging_group(ServerId server_id, LoggerGroup group, bool flag) {
+    switch (group) {
+        case LoggerGroup::SERVER:
+            this->log_group_server_.toggle_activated(server_id, flag);
+            break;
+
+        case LoggerGroup::PERMISSION:
+            this->log_group_permissions_.toggle_activated(server_id, flag);
+            break;
+
+        case LoggerGroup::QUERY:
+            this->log_group_query_.toggle_activated(server_id, flag);
+            break;
+
+        case LoggerGroup::FILES:
+            this->log_group_file_transfer_.toggle_activated(server_id, flag);
+            break;
+
+        case LoggerGroup::CLIENT:
+            this->log_group_client_.toggle_activated(server_id, flag);
+            break;
+
+        case LoggerGroup::CHANNEL:
+            this->log_group_channel_.toggle_activated(server_id, flag);
+            break;
+
+        case LoggerGroup::CUSTOM:
+        case LoggerGroup::MAX:
+        default:
+            break;
+    }
 }

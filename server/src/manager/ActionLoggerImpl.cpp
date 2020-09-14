@@ -42,8 +42,9 @@ bool ServerActionLogger::setup(int version, std::string &error) {
     }
 }
 
-ServerActionLogger::ServerActionLogger(ActionLogger* impl) : TypedActionLogger{
+ServerActionLogger::ServerActionLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_server",
         kDefaultHeaderFields,
         {"reason", "VARCHAR(64)"}
@@ -102,8 +103,9 @@ bool ServerEditActionLogger::setup(int version, std::string &error) {
     }
 }
 
-ServerEditActionLogger::ServerEditActionLogger(ActionLogger* impl) : TypedActionLogger{
+ServerEditActionLogger::ServerEditActionLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_server_edit",
         kDefaultHeaderFields,
         {"property", "VARCHAR(128)"},
@@ -116,6 +118,9 @@ void ServerEditActionLogger::log_server_edit(ServerId sid,
                                              const property::PropertyDescription &property,
                                              const std::string &old_value,
                                              const std::string &new_value) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
             .timestamp = std::chrono::system_clock::now(),
@@ -142,8 +147,9 @@ bool ChannelActionLogger::setup(int version, std::string &error) {
     }
 }
 
-ChannelActionLogger::ChannelActionLogger(ActionLogger* impl) : TypedActionLogger{
+ChannelActionLogger::ChannelActionLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_channel",
         kDefaultHeaderFields,
         {"channel_id", "BIGINT"},
@@ -153,6 +159,10 @@ ChannelActionLogger::ChannelActionLogger(ActionLogger* impl) : TypedActionLogger
 } { }
 
 void ChannelActionLogger::log_channel_create(ServerId sid, const std::shared_ptr<ConnectedClient> &client, ChannelId cid, ChannelType type) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
                  .timestamp = std::chrono::system_clock::now(),
                  .server_id = sid,
@@ -167,6 +177,10 @@ void ChannelActionLogger::log_channel_edit(ServerId sid,
                                            const property::PropertyDescription &property,
                                            const std::string &old_value,
                                            const std::string &new_value) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
             .timestamp = std::chrono::system_clock::now(),
             .server_id = sid,
@@ -176,6 +190,10 @@ void ChannelActionLogger::log_channel_edit(ServerId sid,
 }
 
 void ChannelActionLogger::log_channel_move(ServerId sid, const std::shared_ptr<ConnectedClient> &client, ChannelId cid, ChannelId opcid, ChannelId npcid, ChannelId oco, ChannelId nco) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     auto timestamp = std::chrono::system_clock::now();
     if(opcid != npcid) {
         this->do_log({
@@ -197,6 +215,10 @@ void ChannelActionLogger::log_channel_move(ServerId sid, const std::shared_ptr<C
 }
 
 void ChannelActionLogger::log_channel_delete(ServerId sid, const std::shared_ptr<ConnectedClient> &client, ChannelId cid, ChannelDeleteReason reason) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
              .server_id = sid,
@@ -222,8 +244,9 @@ bool PermissionActionLogger::setup(int version, std::string &error) {
     }
 }
 
-PermissionActionLogger::PermissionActionLogger(ActionLogger* impl) : TypedActionLogger{
+PermissionActionLogger::PermissionActionLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_permission",
         kDefaultHeaderFields,
         {"target", "VARCHAR(64)"},
@@ -250,6 +273,10 @@ void PermissionActionLogger::log_permission_add_value(
         int32_t new_value,
         bool new_negated,
         bool new_skipped) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
              .server_id = sid,
@@ -266,6 +293,10 @@ void PermissionActionLogger::log_permission_add_grant(
         uint64_t id2, const std::string& id2_name,
         const permission::PermissionTypeEntry& permission,
         int32_t new_value) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -288,6 +319,10 @@ void PermissionActionLogger::log_permission_edit_value(
         int32_t new_value,
         bool new_negated,
         bool new_skipped) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
              .server_id = sid,
@@ -305,6 +340,10 @@ void PermissionActionLogger::log_permission_edit_grant(
         const permission::PermissionTypeEntry& permission,
         int32_t old_value,
         int32_t new_value) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -324,6 +363,10 @@ void PermissionActionLogger::log_permission_remove_value(
         int32_t old_value,
         bool old_negated,
         bool old_skipped) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
              .server_id = sid,
@@ -340,6 +383,9 @@ void PermissionActionLogger::log_permission_remove_grant(
         uint64_t id2, const std::string& id2_name,
         const permission::PermissionTypeEntry& permission,
         int32_t old_value) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -383,8 +429,9 @@ bool GroupActionLogger::setup(int version, std::string &error) {
     }
 }
 
-GroupActionLogger::GroupActionLogger(ActionLogger* impl) : TypedActionLogger{
+GroupActionLogger::GroupActionLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_groups",
         kDefaultHeaderFields,
         {"type", "VARCHAR(64)"},
@@ -404,6 +451,10 @@ void GroupActionLogger::log_group_create(
         const std::string &name,
         uint64_t sgid,
         const std::string &sname) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
              .server_id = sid,
@@ -421,6 +472,10 @@ void GroupActionLogger::log_group_permission_copy(
         const std::string &name,
         uint64_t sgid,
         const std::string &sname) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
              .server_id = sid,
@@ -437,6 +492,10 @@ void GroupActionLogger::log_group_rename(
         uint64_t gid,
         const std::string &name,
         const std::string &sname) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
              .server_id = sid,
@@ -452,6 +511,10 @@ void GroupActionLogger::log_group_delete(
         GroupType type,
         uint64_t gid,
         const std::string &name) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
              .server_id = sid,
@@ -477,8 +540,9 @@ bool GroupAssignmentActionLogger::setup(int version, std::string &error) {
     }
 }
 
-GroupAssignmentActionLogger::GroupAssignmentActionLogger(ActionLogger* impl) : TypedActionLogger{
+GroupAssignmentActionLogger::GroupAssignmentActionLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_group_assignments",
         kDefaultHeaderFields,
         {"target", "VARCHAR(64)"},
@@ -496,6 +560,9 @@ void GroupAssignmentActionLogger::log_group_assignment_add(
         const std::string &gname,
         uint64_t tclient,
         const std::string &client_name) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -513,6 +580,9 @@ void GroupAssignmentActionLogger::log_group_assignment_remove(
         const std::string &gname,
         uint64_t tclient,
         const std::string &client_name) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -539,8 +609,9 @@ bool ClientChannelActionLogger::setup(int version, std::string &error) {
     }
 }
 
-ClientChannelActionLogger::ClientChannelActionLogger(ActionLogger* impl) : TypedActionLogger{
+ClientChannelActionLogger::ClientChannelActionLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_client_channel",
         kDefaultHeaderFields,
         {"target_client", "BIGINT"},
@@ -556,6 +627,9 @@ void ClientChannelActionLogger::log_client_join(
         const std::shared_ptr<ConnectedClient>& subject,
         uint64_t target_channel,
         const std::string& target_channel_name) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -570,6 +644,9 @@ void ClientChannelActionLogger::log_client_leave(
         const std::shared_ptr<ConnectedClient>& subject,
         uint64_t source_channel,
         const std::string& source_channel_name) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -584,7 +661,9 @@ void ClientChannelActionLogger::log_client_move(
         const std::shared_ptr<ConnectedClient> &issuer,
         const std::shared_ptr<ConnectedClient> &subject,
         uint64_t target_channel, const std::string &target_channel_name, uint64_t source_channel, const std::string &source_channel_name) {
-
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -599,7 +678,9 @@ void ClientChannelActionLogger::log_client_kick(
         const std::shared_ptr<ConnectedClient> &issuer,
         const std::shared_ptr<ConnectedClient> &subject,
         uint64_t target_channel, const std::string &target_channel_name, uint64_t source_channel, const std::string &source_channel_name) {
-
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -626,8 +707,9 @@ bool ClientEditActionLogger::setup(int version, std::string &error) {
     }
 }
 
-ClientEditActionLogger::ClientEditActionLogger(ActionLogger* impl) : TypedActionLogger{
+ClientEditActionLogger::ClientEditActionLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_client_edit",
         kDefaultHeaderFields,
         {"target_client", "BIGINT"},
@@ -645,6 +727,10 @@ void ClientEditActionLogger::log_client_edit(
         const std::string& old_value,
         const std::string& new_value
 ) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
+
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
              .server_id = sid,
@@ -670,8 +756,9 @@ bool FilesActionLogger::setup(int version, std::string &error) {
     }
 }
 
-FilesActionLogger::FilesActionLogger(ActionLogger* impl) : TypedActionLogger{
+FilesActionLogger::FilesActionLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_files",
         kDefaultHeaderFields,
         {"source_channel_id", "BIGINT"},
@@ -685,6 +772,9 @@ void FilesActionLogger::log_file_upload(
         const std::shared_ptr<ConnectedClient> &issuer,
         uint64_t channel_id,
         const std::string &path) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -699,6 +789,9 @@ void FilesActionLogger::log_file_download(
         const std::shared_ptr<ConnectedClient> &issuer,
         uint64_t channel_id,
         const std::string &path) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -715,6 +808,9 @@ void FilesActionLogger::log_file_rename(
         const std::string &old_name,
         uint64_t mew_channel_id,
         const std::string &new_name) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -729,6 +825,9 @@ void FilesActionLogger::log_file_directory_create(
         const std::shared_ptr<ConnectedClient> &issuer,
         uint64_t channel_id,
         const std::string &path) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -743,6 +842,9 @@ void FilesActionLogger::log_file_delete(
         const std::shared_ptr<ConnectedClient> &issuer,
         uint64_t channel_id,
         const std::string &path) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -769,8 +871,9 @@ bool CustomLogger::setup(int version, std::string &error) {
     }
 }
 
-CustomLogger::CustomLogger(ActionLogger* impl) : TypedActionLogger{
+CustomLogger::CustomLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_custom",
         kDefaultHeaderFields,
         {"message", "TEXT"},
@@ -780,6 +883,9 @@ void CustomLogger::add_log_message(
         ServerId sid,
         const std::shared_ptr<ConnectedClient> &issuer,
         const std::string &message) {
+    if(!this->group_settings_->is_activated(sid)) {
+        return;
+    }
 
     this->do_log({
              .timestamp = std::chrono::system_clock::now(),
@@ -832,8 +938,9 @@ bool QueryAuthenticateLogger::setup(int version, std::string &error) {
     }
 }
 
-QueryAuthenticateLogger::QueryAuthenticateLogger(ActionLogger* impl) : TypedActionLogger{
+QueryAuthenticateLogger::QueryAuthenticateLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_query_authenticate",
         kDefaultHeaderFields,
         {"ip", "VARCHAR(64)"},
@@ -846,6 +953,9 @@ void QueryAuthenticateLogger::log_query_authenticate(
         const std::shared_ptr<QueryClient> &query,
         const std::string &username,
         QueryAuthenticateResult result) {
+    if(!this->group_settings_->is_activated(server)) {
+        return;
+    }
 
     this->do_log({
          .timestamp = std::chrono::system_clock::now(),
@@ -872,8 +982,9 @@ bool QueryServerLogger::setup(int version, std::string &error) {
     }
 }
 
-QueryServerLogger::QueryServerLogger(ActionLogger* impl) : TypedActionLogger{
+QueryServerLogger::QueryServerLogger(ActionLogger* impl, LogGroupSettings* group_settings) : TypedActionLogger{
         impl,
+        group_settings,
         "logs_query_server",
         kDefaultHeaderFields,
         {"ip", "VARCHAR(64)"},
@@ -882,17 +993,21 @@ QueryServerLogger::QueryServerLogger(ActionLogger* impl) : TypedActionLogger{
 } { }
 
 void QueryServerLogger::log_query_switch(const std::shared_ptr<QueryClient> &query, const std::string &username, ServerId source, ServerId target) {
-    this->do_log({
-         .timestamp = std::chrono::system_clock::now(),
-         .server_id = source,
-         .invoker = client_to_invoker(query),
-         .action = Action::QUERY_LEAVE,
-     }, query->getLoggingPeerIp(), username, target);
+    if(this->group_settings_->is_activated(source)) {
+        this->do_log({
+             .timestamp = std::chrono::system_clock::now(),
+             .server_id = source,
+             .invoker = client_to_invoker(query),
+             .action = Action::QUERY_LEAVE,
+         }, query->getLoggingPeerIp(), username, target);
+    }
 
-    this->do_log({
-         .timestamp = std::chrono::system_clock::now(),
-         .server_id = target,
-         .invoker = client_to_invoker(query),
-         .action = Action::QUERY_JOIN,
-     }, query->getLoggingPeerIp(), username, source);
+    if(this->group_settings_->is_activated(source)) {
+        this->do_log({
+             .timestamp = std::chrono::system_clock::now(),
+             .server_id = target,
+             .invoker = client_to_invoker(query),
+             .action = Action::QUERY_JOIN,
+         }, query->getLoggingPeerIp(), username, target);
+    }
 }
