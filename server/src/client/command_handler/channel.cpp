@@ -163,12 +163,29 @@ command_result ConnectedClient::handleCommandChannelGroupAdd(Command &cmd) {
     auto group = group_manager->createGroup(GroupTarget::GROUPTARGET_CHANNEL, cmd["type"].as<GroupType>(), cmd["name"].string());
     serverInstance->action_logger()->group_logger.log_group_create(this->getServerId(), this->ref(), log::GroupTarget::CHANNEL, log_group_type, group->groupId(), group->name(), 0, "");
 
+    {
+        ts::command_builder notify{this->notify_response_command("notifychannelgroupadded")};
+        notify.put_unchecked(0, "cgid", group->groupId());
+        this->sendCommand(notify);
+    }
+
     if (group) {
         group->permissions()->set_permission(permission::b_group_is_permanent, {1, 0}, permission::v2::set_value, permission::v2::do_nothing);
-        if(this->server)
-            this->server->forEachClient([](shared_ptr<ConnectedClient> cl) {
-                cl->notifyChannelGroupList();
-            });
+        if(this->server) {
+            if(this->getType() == ClientType::CLIENT_QUERY) {
+                this->server->forEachClient([&](const std::shared_ptr<ConnectedClient>& cl) {
+                    if(cl == this) {
+                        return;
+                    }
+
+                    cl->notifyChannelGroupList();
+                });
+            } else {
+                this->server->forEachClient([](const std::shared_ptr<ConnectedClient>& cl) {
+                    cl->notifyChannelGroupList();
+                });
+            }
+        }
     } else return command_result{error::group_invalid_id};
     return command_result{error::ok};
 }
