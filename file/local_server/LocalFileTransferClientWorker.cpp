@@ -6,6 +6,7 @@
 #include <event2/event.h>
 #include <log/LogUtils.h>
 #include "./LocalFileProvider.h"
+#include "./LocalFileTransfer.h"
 
 using namespace ts::server::file;
 using namespace ts::server::file::transfer;
@@ -113,7 +114,7 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                         continue;
                 }
 
-                provider->report_transfer_statistics(transfer->shared_from_this());
+                provider->report_transfer_statistics(transfer);
             }
         }
 
@@ -193,9 +194,14 @@ void LocalFileTransfer::dispatch_loop_client_worker(void *ptr_transfer) {
                 {
                     std::unique_lock slock{client->state_mutex};
                     client->state = FileClient::STATE_DISCONNECTED;
-                    provider->finalize_file_io(client, slock);
-                    provider->finalize_client_ssl(client);
+                    /*
+                     * First of all disconnect the client from the network so no actions could be triggered by that way.
+                     * Secondly finalize all network components, so no data is pending anywhere
+                     * Thirdly drop the client's disk worker (if it's an upload the data should be written already, else we don't care anyways)
+                     */
                     provider->finalize_networking(client, slock);
+                    provider->finalize_client_ssl(client);
+                    provider->finalize_file_io(client, slock);
                 }
 
                 debugMessage(LOG_FT, "{} Destroying transfer.", client->log_prefix());

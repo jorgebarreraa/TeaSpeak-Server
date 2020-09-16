@@ -314,8 +314,9 @@ command_result ConnectedClient::handleCommandServerGroupAdd(Command &cmd) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
         log_group_type = log::GroupType::TEMPLATE;
     } else {
-        if(!this->server)
+        if(!this->server) {
             return command_result{error::parameter_invalid, "you cant create normal groups on the template server!"};
+        }
         log_group_type = log::GroupType::NORMAL;
     }
 

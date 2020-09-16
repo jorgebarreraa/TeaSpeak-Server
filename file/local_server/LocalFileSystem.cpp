@@ -5,8 +5,8 @@
 #define FS_INCLUDED
 
 #include <log/LogUtils.h>
-#include "LocalFileProvider.h"
-#include "clnpath.h"
+#include "./LocalFileSystem.h"
+#include "./clnpath.h"
 
 using namespace ts::server::file;
 using namespace ts::server::file::filesystem;

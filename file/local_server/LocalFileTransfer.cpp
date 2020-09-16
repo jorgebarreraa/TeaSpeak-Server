@@ -7,6 +7,7 @@
 #include <log/LogUtils.h>
 #include <random>
 #include "./LocalFileProvider.h"
+#include "./LocalFileTransfer.h"
 #include <experimental/filesystem>
 
 namespace fs = std::experimental::filesystem;
@@ -44,7 +45,7 @@ FileClient::~FileClient() {
     memtrack::freed<FileClient>(this);
 }
 
-LocalFileTransfer::LocalFileTransfer(filesystem::LocalFileSystem &fs) : file_system_{fs} {}
+LocalFileTransfer::LocalFileTransfer(filesystem::LocalFileSystem *fs) : file_system_{fs} {}
 LocalFileTransfer::~LocalFileTransfer() = default;
 
 bool LocalFileTransfer::start() {
@@ -184,13 +185,13 @@ std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>> L
         std::string absolute_path{};
         switch (transfer->target_type) {
             case Transfer::TARGET_TYPE_AVATAR:
-                absolute_path = this->file_system_.absolute_avatar_path(transfer->server, transfer->target_file_path);
+                absolute_path = this->file_system_->absolute_avatar_path(transfer->server, transfer->target_file_path);
                 break;
             case Transfer::TARGET_TYPE_ICON:
-                absolute_path = this->file_system_.absolute_icon_path(transfer->server, transfer->target_file_path);
+                absolute_path = this->file_system_->absolute_icon_path(transfer->server, transfer->target_file_path);
                 break;
             case Transfer::TARGET_TYPE_CHANNEL_FILE:
-                absolute_path = this->file_system_.absolute_channel_path(transfer->server, transfer->channel_id, transfer->target_file_path);
+                absolute_path = this->file_system_->absolute_channel_path(transfer->server, transfer->channel_id, transfer->target_file_path);
                 break;
             case Transfer::TARGET_TYPE_UNKNOWN:
             default:
@@ -199,7 +200,7 @@ std::shared_ptr<ExecuteResponse<TransferInitError, std::shared_ptr<Transfer>>> L
         }
         transfer->absolute_file_path = absolute_path;
 
-        const auto root_path_length = this->file_system_.root_path().size();
+        const auto root_path_length = this->file_system_->root_path().size();
         if(root_path_length < absolute_path.size())
             transfer->relative_file_path = absolute_path.substr(root_path_length);
         else

@@ -7,7 +7,7 @@
 #include <experimental/filesystem>
 #include <log/LogUtils.h>
 #include "./LocalFileProvider.h"
-#include "LocalFileProvider.h"
+#include "./LocalFileTransfer.h"
 #include "duration_utils.h"
 
 using namespace ts::server::file;
@@ -62,7 +62,13 @@ void LocalFileTransfer::dispatch_loop_disk_io(void *provider_ptr) {
             provider->disk_io.notify_work_awaiting.wait(qlock, [&]{ return provider->disk_io.state != DiskIOLoopState::RUNNING || provider->disk_io.queue_head != nullptr; });
 
             if(provider->disk_io.queue_head) {
-                client = provider->disk_io.queue_head->shared_from_this();
+                try {
+                    client = provider->disk_io.queue_head->shared_from_this();
+                } catch (std::bad_weak_ptr& ex) {
+                    logCritical(LOG_FT, "Disk worker encountered a bad weak ptr. This indicated something went horribly wrong! Please submit this on https://forum.teaspeak.de !!!");
+                    client.reset();
+                    continue;
+                }
 
                 provider->disk_io.queue_head = provider->disk_io.queue_head->file.next_client;
                 if(!provider->disk_io.queue_head)
@@ -236,7 +242,7 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
         }
     }
 
-    this->file_system_.lock_file(absolute_path);
+    this->file_system_->lock_file(absolute_path);
     transfer->file.file_locked = true;
 
     if(transfer->transfer->direction == Transfer::DIRECTION_UPLOAD) {
@@ -307,7 +313,7 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
     return FileInitializeResult::SUCCESS;
     error_exit:
     if(std::exchange(transfer->file.file_locked, false))
-        this->file_system_.unlock_file(absolute_path);
+        this->file_system_->unlock_file(absolute_path);
 
     if(file_data.file_descriptor > 0)
         ::close(file_data.file_descriptor);
@@ -319,8 +325,9 @@ FileInitializeResult LocalFileTransfer::initialize_file_io(const std::shared_ptr
 void LocalFileTransfer::finalize_file_io(const std::shared_ptr<FileClient> &transfer,
                                          std::unique_lock<std::shared_mutex> &state_lock) {
     assert(state_lock.owns_lock());
-    if(!transfer->transfer)
+    if(!transfer->transfer) {
         return;
+    }
 
     auto absolute_path = transfer->transfer->absolute_file_path;
 
@@ -337,8 +344,9 @@ void LocalFileTransfer::finalize_file_io(const std::shared_ptr<FileClient> &tran
 
             if(this->disk_io.queue_head == &*transfer) {
                 this->disk_io.queue_head = file_data.next_client;
-                if (!this->disk_io.queue_head)
+                if (!this->disk_io.queue_head) {
                     this->disk_io.queue_tail = &this->disk_io.queue_head;
+                }
             } else if(file_data.next_client || this->disk_io.queue_tail == &file_data.next_client) {
                 FileClient* head{this->disk_io.queue_head};
                 while(head->file.next_client != &*transfer) {
@@ -356,8 +364,9 @@ void LocalFileTransfer::finalize_file_io(const std::shared_ptr<FileClient> &tran
     }
     state_lock.lock();
 
-    if(std::exchange(file_data.file_locked, false))
-        this->file_system_.unlock_file(absolute_path);
+    if(std::exchange(file_data.file_locked, false)) {
+        this->file_system_->unlock_file(absolute_path);
+    }
 
     if(file_data.file_descriptor > 0)
         ::close(file_data.file_descriptor);
@@ -365,18 +374,22 @@ void LocalFileTransfer::finalize_file_io(const std::shared_ptr<FileClient> &tran
 }
 
 void LocalFileTransfer::enqueue_disk_io(const std::shared_ptr<FileClient> &client) {
-    if(!client->file.file_descriptor)
+    if(!client->file.file_descriptor) {
         return;
+    }
 
-    if(!client->transfer)
+    if(!client->transfer) {
         return;
+    }
 
     if(client->transfer->direction == Transfer::DIRECTION_DOWNLOAD) {
-        if(client->state != FileClient::STATE_TRANSFERRING)
+        if(client->state != FileClient::STATE_TRANSFERRING) {
             return;
+        }
 
-        if(client->disk_buffer.bytes > TRANSFER_MAX_CACHED_BYTES)
+        if(client->disk_buffer.bytes > TRANSFER_MAX_CACHED_BYTES) {
             return;
+        }
     } else if(client->transfer->direction == Transfer::DIRECTION_UPLOAD) {
         /* we don't do this check because this might be a flush instruction, where the buffer is actually zero bytes filled */
         /*
@@ -386,8 +399,9 @@ void LocalFileTransfer::enqueue_disk_io(const std::shared_ptr<FileClient> &clien
     }
 
     std::lock_guard dlock{this->disk_io.queue_lock};
-    if(client->file.next_client || this->disk_io.queue_tail == &client->file.next_client)
+    if(client->file.next_client || this->disk_io.queue_tail == &client->file.next_client) {
         return;
+    }
 
     *this->disk_io.queue_tail = &*client;
     this->disk_io.queue_tail = &client->file.next_client;
@@ -399,8 +413,8 @@ void LocalFileTransfer::execute_disk_io(const std::shared_ptr<FileClient> &clien
     if(!client->transfer) return;
 
     if(client->transfer->direction == Transfer::DIRECTION_UPLOAD) {
-        Buffer* buffer{nullptr};
-        size_t buffer_left_size{0};
+        Buffer* buffer;
+        size_t buffer_left_size;
 
         while(true) {
             {
