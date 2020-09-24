@@ -1,5 +1,6 @@
 #include <memory>
 
+#include <PermissionManager.h>
 #include <misc/endianness.h>
 #include <log/LogUtils.h>
 #include <ThreadPool/Timer.h>
