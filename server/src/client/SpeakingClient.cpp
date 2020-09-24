@@ -539,8 +539,7 @@ command_result SpeakingClient::handleCommandClientInit(Command& cmd) {
             if(cmd["client_away_message"].string().length() > ts::config::server::limits::afk_message_length)
                 return command_result{error::parameter_invalid_size, "client_away_message"};
         } else if(key == "client_nickname_phonetic") {
-            auto name = cmd["client_away_message"].string();
-            if (count_characters(name) < 3) return command_result{error::parameter_invalid, "client_nickname_phonetic"};
+            auto name = cmd["client_nickname_phonetic"].string();
             if (count_characters(name) > 30) return command_result{error::parameter_invalid, "client_nickname_phonetic"};
         } else if(key == "client_nickname") {
             auto name = cmd["client_nickname"].string();

@@ -552,7 +552,6 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
             }
 
             string name = cmd["client_nickname_phonetic"].string();
-            if (count_characters(name) < 3) return command_result{error::parameter_invalid, "Invalid name length. A minimum of 3 characters is required!"};
             if (count_characters(name) > 30) return command_result{error::parameter_invalid, "Invalid name length. A maximum of 30 characters is allowed!"};
         } else if(info == property::CLIENT_PLAYER_VOLUME) {
             if(client->getType() != ClientType::CLIENT_MUSIC) return command_result{error::client_invalid_type};
