@@ -44,8 +44,8 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
-#define CURRENT_DATABASE_VERSION 15
-#define CURRENT_PERMISSION_VERSION 4
+#define CURRENT_DATABASE_VERSION 16
+#define CURRENT_PERMISSION_VERSION 5
 
 #define CLIENT_UID_LENGTH "64"
 #define CLIENT_NAME_LENGTH "128"
@@ -556,6 +556,17 @@ bool SqlDataManager::update_database(std::string &error) {
                 db_version(15);
             }
 
+            case 15: {
+                constexpr static std::array<std::string_view, 1> kUpdateCommands{
+                        "UPDATE `properties` SET `key` = 'channel_conversation_mode' WHERE `key` = 'channel_flag_conversation_private';",
+                };
+
+                if(!execute_commands(this->sql(), error, kUpdateCommands))
+                    return false;
+
+                db_version(16);
+            }
+
             default:
                 break;
         }
@@ -720,6 +731,29 @@ bool SqlDataManager::update_permissions(std::string &error) {
                     return false;
 
                 perm_version(4);
+
+            case 4:
+                if(!auto_update(permission::update::QUERY_ADMIN, "b_channel_create_modify_conversation_mode_private", {1, true}, false, false, {100, true}))
+                    return false;
+                if(!auto_update(permission::update::QUERY_ADMIN, "b_channel_create_modify_conversation_mode_private", {1, true}, false, false, {75, true}))
+                    return false;
+                if(!auto_update(permission::update::CHANNEL_ADMIN, "b_channel_create_modify_conversation_mode_private", {1, true}, false, false, {0, false}))
+                    return false;
+
+                if(!auto_update(permission::update::QUERY_ADMIN, "b_channel_create_modify_conversation_mode_public", {1, true}, false, false, {100, true}))
+                    return false;
+                if(!auto_update(permission::update::QUERY_ADMIN, "b_channel_create_modify_conversation_mode_public", {1, true}, false, false, {75, true}))
+                    return false;
+                if(!auto_update(permission::update::CHANNEL_ADMIN, "b_channel_create_modify_conversation_mode_public", {1, true}, false, false, {0, false}))
+                    return false;
+
+                if(!auto_update(permission::update::QUERY_ADMIN, "b_channel_create_modify_conversation_mode_none", {1, true}, false, false, {100, true}))
+                    return false;
+                if(!auto_update(permission::update::QUERY_ADMIN, "b_channel_create_modify_conversation_mode_none", {1, true}, false, false, {75, true}))
+                    return false;
+                if(!auto_update(permission::update::CHANNEL_ADMIN, "b_channel_create_modify_conversation_mode_none", {1, true}, false, false, {0, false}))
+                    return false;
+                perm_version(5);
             default:
                 break;
         }

@@ -1078,7 +1078,31 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
                 ACTION_REQUIRES_PERMISSION(permission::i_channel_create_modify_conversation_history_length, 1, channel_id);
             }
         } else if (key == "channel_flag_conversation_private") {
-            ACTION_REQUIRES_PERMISSION(permission::b_channel_create_modify_conversation_private, 1, channel_id);
+            auto value = cmd["channel_flag_conversation_private"].as<bool>();
+            if(value) {
+                ACTION_REQUIRES_PERMISSION(permission::b_channel_create_modify_conversation_mode_private, 1, channel_id);
+                cmd[property::name(property::CHANNEL_CONVERSATION_MODE)] = CHANNELCONVERSATIONMODE_PRIVATE;
+            } else {
+                ACTION_REQUIRES_PERMISSION(permission::b_channel_create_modify_conversation_mode_public, 1, channel_id);
+                cmd[property::name(property::CHANNEL_CONVERSATION_MODE)] = CHANNELCONVERSATIONMODE_PUBLIC;
+            }
+            keys.push_back(&property::describe(property::CHANNEL_CONVERSATION_MODE));
+            continue;
+        } else if (key == "channel_conversation_mode") {
+            auto value = cmd["channel_conversation_mode"].as<ChannelConversationMode>();
+            switch (value) {
+                case ChannelConversationMode::CHANNELCONVERSATIONMODE_PRIVATE:
+                    ACTION_REQUIRES_PERMISSION(permission::b_channel_create_modify_conversation_mode_private, 1, channel_id);
+                    break;
+                case ChannelConversationMode::CHANNELCONVERSATIONMODE_PUBLIC:
+                    ACTION_REQUIRES_PERMISSION(permission::b_channel_create_modify_conversation_mode_public, 1, channel_id);
+                    break;
+                case ChannelConversationMode::CHANNELCONVERSATIONMODE_NONE:
+                    ACTION_REQUIRES_PERMISSION(permission::b_channel_create_modify_conversation_mode_none, 1, channel_id);
+                    break;
+                default:
+                    return command_result{error::parameter_invalid, "channel_conversation_mode"};
+            }
         } else {
             logCritical(
                     this->getServerId(),
