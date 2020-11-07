@@ -196,7 +196,7 @@ bool ConnectedClient::handle_text_command(
                 return true;
             }
             auto botId = static_cast<ClientDbId>(stoll(arguments[1]));
-            auto bot = this->server->musicManager->findBotById(botId);
+            auto bot = this->server->music_manager_->findBotById(botId);
             if (!bot) ERR(serverInstance->musicRoot(), "Could not find target bot");
             if(bot->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId() &&
                     !permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_music_channel_list, this->getChannelId())) &&
@@ -230,7 +230,7 @@ bool ConnectedClient::handle_text_command(
         } else if (TARG(0, "delete")) {
             GBOT(bot, true);
             PERM_CHECK_BOT(i_client_music_delete_power, i_client_music_needed_delete_power, "You don't have the permission to rename this music bot");
-            this->server->musicManager->deleteBot(bot);
+            this->server->music_manager_->deleteBot(bot);
             send_message(bot, "You successfully deleted this music bot!");
             return true;
         } else if(TARG(0, "yt") || TARG(0, "soundcloud") || TARG(0, "sc")){

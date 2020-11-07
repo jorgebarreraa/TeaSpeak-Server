@@ -220,6 +220,10 @@ void VoiceClientConnection::send_packet(protocol::PacketType type, protocol::Pac
     this->packet_encoder_.send_packet(type, flag, payload, payload_size);
 }
 
+void VoiceClientConnection::send_packet(protocol::OutgoingServerPacket* packet) {
+    this->packet_encoder_.send_packet(packet);
+}
+
 void VoiceClientConnection::send_command(const std::string_view &cmd, bool b, std::unique_ptr<threads::Future<bool>> cb) {
     this->packet_encoder_.send_command(cmd, b, std::move(cb));
 }

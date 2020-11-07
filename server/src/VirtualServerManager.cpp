@@ -361,7 +361,7 @@ shared_ptr<VirtualServer> VirtualServerManager::create_server(std::string hosts,
     server->properties()[property::VIRTUALSERVER_HOST] = hosts;
     server->properties()[property::VIRTUALSERVER_PORT] = port;
     if(config::server::default_music_bot) {
-        auto bot = server->musicManager->createBot(0);
+        auto bot = server->music_manager_->createBot(0);
         if(!bot) {
             logCritical(server->getServerId(), "Failed to create default music bot!");
         }

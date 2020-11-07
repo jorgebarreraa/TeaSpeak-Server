@@ -44,7 +44,7 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
-#define CURRENT_DATABASE_VERSION 16
+#define CURRENT_DATABASE_VERSION 17
 #define CURRENT_PERMISSION_VERSION 5
 
 #define CLIENT_UID_LENGTH "64"
@@ -565,6 +565,17 @@ bool SqlDataManager::update_database(std::string &error) {
                     return false;
 
                 db_version(16);
+            }
+
+            case 16: {
+                constexpr static std::array<std::string_view, 1> kUpdateCommands{
+                        "UPDATE `properties` SET `value` = '4' WHERE `key` = 'channel_codec' AND (`value` != '4' OR `value` != '5');",
+                };
+
+                if(!execute_commands(this->sql(), error, kUpdateCommands))
+                    return false;
+
+                db_version(17);
             }
 
             default:

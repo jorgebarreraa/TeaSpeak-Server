@@ -275,11 +275,7 @@ command_result WebClient::handleCommand(Command &command) {
 
 void WebClient::tick(const std::chrono::system_clock::time_point& point) {
     SpeakingClient::tick(point);
-    {
-        shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
-        if(this->voice_bridge)
-            this->voice_bridge->execute_tick();
-    }
+
     if(this->ping.last_request + seconds(1) < point) {
         if(this->ping.last_response > this->ping.last_request || this->ping.last_response + this->ping.timeout < point) {
             this->ping.current_id++;
@@ -390,7 +386,7 @@ void WebClient::disconnectFinal() {
     {
         ::event *event_read, *event_write;
         {
-            unique_lock event_lock(this->event_lock);
+            unique_lock event_lock(this->event_mutex);
 
             event_read = this->readEvent;
             event_write = this->writeEvent;
@@ -417,14 +413,6 @@ void WebClient::disconnectFinal() {
     }
 
     this->processLeave();
-    {
-
-        unique_lock read_voice_bridge_lock(this->voice_bridge_lock);
-        if(this->voice_bridge) {
-            //TODO correct close?
-            this->voice_bridge = nullptr;
-        }
-    }
 
     this->ssl_handler.finalize();
     this->handle->unregisterConnection(static_pointer_cast<WebClient>(self_lock));
@@ -470,179 +458,6 @@ void WebClient::handleMessage(const pipes::buffer_view &message) {
             }
 
             this->handleCommandFull(cmd, true);
-        } else if(val["type"].asString() == "WebRTC") {
-            auto subType = val["request"].asString();
-            if(subType == "create") {
-                std::unique_lock voice_bridge_lock_{this->voice_bridge_lock};
-                if(this->voice_bridge) {
-                    logError(this->server->getServerId(), "[{}] Tried to register a WebRTC channel twice!", CLIENT_STR_LOG_PREFIX_(this));
-
-                    std::thread([&, vb_ptr = std::move(this->voice_bridge), lock = this->ref()]() mutable {
-                        vb_ptr = nullptr;
-                        lock = nullptr;
-                    }).detach();
-                }
-
-                this->voice_bridge = make_unique<web::VoiceBridge>(dynamic_pointer_cast<WebClient>(this->ref())); //FIXME Add config
-
-                this->voice_bridge->callback_voice_data = [&](const pipes::buffer_view& buffer, bool head) {
-                    /* may somehow get the "real" packet size? */
-                    this->connectionStatistics->logIncomingPacket(stats::ConnectionStatistics::category::VOICE, buffer.length());
-                    this->handlePacketVoice(buffer, head, false);
-                };
-                this->voice_bridge->callback_voice_whisper_data = [&](const pipes::buffer_view& buffer, bool head) {
-                    /* may somehow get the "real" packet size? */
-                    this->connectionStatistics->logIncomingPacket(stats::ConnectionStatistics::category::VOICE, buffer.length());
-
-                    constexpr static auto kTempBufferSize{2048};
-                    char temp_buffer[kTempBufferSize];
-                    size_t offset{0};
-
-                    /* copy the voice header */
-                    memcpy(temp_buffer, buffer.data_ptr(), 3);
-                    offset += 3;
-
-                    bool is_new;
-                    {
-                        std::lock_guard whisper_header_lock{this->whisper.mutex};
-                        if(!this->whisper.is_set) {
-                            return;
-                        }
-
-                        memcpy(temp_buffer + offset, this->whisper.target_header.data_ptr(), this->whisper.target_header.length());
-                        offset += this->whisper.target_header.length();
-
-                        is_new = this->whisper.is_new_header;
-                    }
-
-                    memcpy(temp_buffer + offset, buffer.data_ptr<char>() + 3, buffer.length() - 3);
-                    offset += buffer.length() - 3;
-
-                    this->handlePacketVoiceWhisper(pipes::buffer_view{temp_buffer, offset}, is_new, head);
-                };
-                this->voice_bridge->callback_initialized = [&](){
-                    debugMessage(this->getServerId(), "{} Voice bridge initialized!", CLIENT_STR_LOG_PREFIX);
-                };
-
-                this->voice_bridge->callback_failed = [&] {
-                    auto vb_ptr = &*this->voice_bridge; /* read only no lock needed */
-                    std::thread([&, vb_ptr, lock = this->ref()]{
-                        unique_lock vbl{this->voice_bridge_lock};
-                        if(&*this->voice_bridge == vb_ptr) {
-                            auto bridge = std::exchange(this->voice_bridge, nullptr);
-                            vbl.unlock();
-                            bridge.reset();
-                        }
-                    }).detach();
-
-                    Json::Value response;
-                    response["type"] = "WebRTC";
-                    response["request"] = "status";
-                    response["state"] = "failed";
-                    response["reason"] = "voice bridge setup failed!";
-                    response["allow_reconnect"] = true;
-                    this->sendJson(response);
-                };
-
-                this->voice_bridge->callback_ice_candidate = [&](const rtc::IceCandidate& ice) {
-                    Json::Value jsonCandidate;
-                    jsonCandidate["type"] = "WebRTC";
-                    jsonCandidate["request"] = "ice";
-                    jsonCandidate["msg"]["candidate"] = ice.candidate;
-                    jsonCandidate["msg"]["sdpMid"] = ice.sdpMid;
-                    jsonCandidate["msg"]["sdpMLineIndex"] = ice.sdpMLineIndex;
-
-                    this->sendJson(jsonCandidate);
-                };
-                this->voice_bridge->callback_ice_candidate_finished = [&](const std::string& sdpMid, int sdpMLineIndex){
-                    Json::Value jsonCandidate;
-                    jsonCandidate["type"] = "WebRTC";
-                    jsonCandidate["request"] = "ice_finish";
-                    jsonCandidate["msg"]["candidate"] = "";
-                    jsonCandidate["msg"]["sdpMid"] = sdpMid;
-                    jsonCandidate["msg"]["sdpMLineIndex"] = sdpMLineIndex;
-
-                    this->sendJson(jsonCandidate);
-                };
-
-                auto vbp = &*this->voice_bridge;
-                voice_bridge_lock_.unlock();
-                shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
-
-                if(vbp != &*this->voice_bridge) {
-                    Json::Value response;
-                    response["type"] = "WebRTC";
-                    response["request"] = "status";
-                    response["state"] = "failed";
-                    response["reason"] = "initialize failed (obsolete bridge)";
-                    response["allow_reconnect"] = true;
-                    this->sendJson(response);
-                    return;
-                }
-                string error;
-                if(!this->voice_bridge->initialize(error)) {
-                    Json::Value response;
-                    response["type"] = "WebRTC";
-                    response["request"] = "status";
-                    response["state"] = "failed";
-                    response["reason"] = "initialize failed (" + error + ")";
-                    response["allow_reconnect"] = true;
-                    this->sendJson(response);
-                    return;
-                }
-                if(!this->voice_bridge->parse_offer(val["msg"]["sdp"].asString())) {
-                    Json::Value response;
-                    response["type"] = "WebRTC";
-                    response["request"] = "status";
-                    response["state"] = "failed";
-                    response["reason"] = "offer apply failed (" + error + ")";
-                    response["allow_reconnect"] = true;
-                    this->sendJson(response);
-                    return;
-                } else {
-                    auto sdp_response = this->voice_bridge->generate_answer();
-                    Json::Value response;
-                    response["type"] = "WebRTC";
-                    response["request"] = "answer";
-                    response["msg"]["sdp"] = sdp_response;
-                    response["msg"]["type"] = "answer";
-                    this->sendJson(response);
-                }
-            } else if(subType == "ice") {
-                std::shared_lock read_voice_bridge_lock{this->voice_bridge_lock};
-                if(!this->voice_bridge) {
-                    debugMessage(this->getServerId(), "[{}] Received remote ICE candidate without having a voice bridge! Dropping candidate.", CLIENT_STR_LOG_PREFIX);
-                    return;
-                } else {
-                    auto candidate_string = val["msg"]["candidate"].asString();
-                    auto sdp_mid = val["msg"]["sdpMid"].asString();
-                    auto sdp_line_index = val["msg"]["sdpMLineIndex"].asInt();
-
-                    deque<shared_ptr<rtc::IceCandidate>> candidates;
-                    candidates.push_back(make_shared<rtc::IceCandidate>(candidate_string, sdp_mid, sdp_line_index));
-
-                    auto result = this->voice_bridge->apply_ice(candidates);
-                    if(result != candidates.size()) {
-                        logError(this->getServerId(),
-                                "[{}] Failed to apply remote ICE candidate, result: {}. Channel: {} ({}). Candidate: {}",
-                                CLIENT_STR_LOG_PREFIX_(this),
-                                result,
-                                sdp_line_index,
-                                sdp_mid,
-                                candidate_string
-                        );
-                    } else {
-                        logTrace(this->getServerId(), "[{}] Successfully added ICE candidate for channel {} ({}).", CLIENT_STR_LOG_PREFIX_(this), sdp_line_index, sdp_mid);
-                    }
-                }
-            } else if(subType == "ice_finish") {
-                std::shared_lock read_voice_bridge_lock{this->voice_bridge_lock};
-                if(!this->voice_bridge) {
-                    debugMessage(this->getServerId(), "[{}] Received remote ICE candidate without having a voice bridge! Dropping candidate.", CLIENT_STR_LOG_PREFIX);
-                    return;
-                }
-                this->voice_bridge->remote_ice_finished();
-            }
         } else if(val["type"].asString() == "ping") {
             Json::Value response;
             response["type"] = "pong";
@@ -703,50 +518,17 @@ bool WebClient::disconnect(const std::string &reason) {
 
 command_result WebClient::handleCommandClientInit(Command &command) {
     if(!config::server::clients::teaweb)
-        return command_result{error::client_type_is_not_allowed};
+        return command_result{error::client_type_is_not_allowed, config::server::clients::teaweb_not_allowed_message};
 
     return SpeakingClient::handleCommandClientInit(command);
 }
 
-bool WebClient::shouldReceiveVoice(const std::shared_ptr<ConnectedClient> &sender) {
-    shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
-    if(!this->voice_bridge || !this->voice_bridge->voice_channel()) return false;
-
-    return SpeakingClient::shouldReceiveVoice(sender);
-}
-
 void WebClient::send_voice_packet(const pipes::buffer_view &view, const SpeakingClient::VoicePacketFlags &flags) {
-    std::shared_lock read_voice_bridge_lock(this->voice_bridge_lock);
-    if(this->voice_bridge) {
-        auto channel = this->voice_bridge->voice_channel();
-        if(channel) {
-            channel->send(view);
-            read_voice_bridge_lock.unlock();
-
-            /* may somehow get the "real" packet size? */
-            this->connectionStatistics->logOutgoingPacket(stats::ConnectionStatistics::category::VOICE, view.length());
-        }
-    }
+    /* Should never be called! */
 }
 
 void WebClient::send_voice_whisper_packet(const pipes::buffer_view &, const pipes::buffer_view &teaspeak_packet, const SpeakingClient::VoicePacketFlags &flags) {
-    std::shared_lock read_voice_bridge_lock{this->voice_bridge_lock};
-    if(this->voice_bridge) {
-        auto channel = this->voice_bridge->voice_whisper_channel();
-        if(channel) {
-            uint8_t buffer[teaspeak_packet.length() + 1];
-            memcpy(buffer + 1, teaspeak_packet.data_ptr(), teaspeak_packet.length());
-            buffer[0] = 0;
-            if(flags.head) {
-                buffer[0] |= 0x1U;
-            }
-            channel->send(pipes::buffer{buffer, teaspeak_packet.length() + 1});
-            read_voice_bridge_lock.unlock();
-
-            /* may somehow get the "real" packet size? */
-            this->connectionStatistics->logOutgoingPacket(stats::ConnectionStatistics::category::VOICE, teaspeak_packet.length());
-        }
-    }
+    /* Should never be called! */
 }
 
 command_result WebClient::handleCommandSetWhisperTarget(Command &command) {

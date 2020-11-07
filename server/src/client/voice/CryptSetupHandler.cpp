@@ -118,8 +118,9 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
     this->connection->packet_statistics().reset_offsets();
 
     bool use_teaspeak = cmd.has_switch("teaspeak");
-    if(use_teaspeak ? !config::server::clients::teaspeak : !config::server::clients::teamspeak)
-        return command_result{error::client_type_is_not_allowed};
+    if(!use_teaspeak && !config::server::clients::teamspeak) {
+        return command_result{error::client_type_is_not_allowed, config::server::clients::teamspeak_not_allowed_message};
+    }
 
     if(use_teaspeak) {
         debugMessage(this->connection->virtual_server_id(), "{} Client using TeaSpeak.", this->connection->log_prefix());

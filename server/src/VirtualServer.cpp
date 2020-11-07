@@ -24,6 +24,7 @@
 #include "InstanceHandler.h"
 #include "Configuration.h"
 #include "VirtualServer.h"
+#include "./rtc/lib.h"
 #include "src/manager/ConversationManager.h"
 #include <misc/sassert.h>
 #include <src/manager/ActionLogger.h>
@@ -47,6 +48,8 @@ VirtualServer::VirtualServer(uint16_t serverId, sql::SqlManager* database) : ser
 
 bool VirtualServer::initialize(bool test_properties) {
     assert(self.lock());
+
+    this->rtc_server_ = std::make_unique<rtc::Server>();
 
     this->_properties = serverInstance->databaseHelper()->loadServerProperties(self.lock());
     this->_properties->registerNotifyHandler([&](Property& prop){
@@ -179,8 +182,8 @@ bool VirtualServer::initialize(bool test_properties) {
         properties()[property::VIRTUALSERVER_UNIQUE_IDENTIFIER] = base64::encode(digest::sha1(base64::encode(buffer, bufferLength)));
     }
 
-    this->_conversation_manager = make_shared<conversation::ConversationManager>(this->ref());
-    this->_conversation_manager->initialize(this->_conversation_manager);
+    this->conversation_manager_ = make_shared<conversation::ConversationManager>(this->ref());
+    this->conversation_manager_->initialize(this->conversation_manager_);
 
     channelTree = new ServerChannelTree(self.lock(), this->sql);
     channelTree->loadChannelsFromDatabase();
@@ -243,7 +246,7 @@ bool VirtualServer::initialize(bool test_properties) {
 
     letters = new letter::LetterManager(this);
 
-    serverStatistics = make_shared<stats::ConnectionStatistics>(serverInstance->getStatistics());
+    server_statistics_ = make_shared<stats::ConnectionStatistics>(serverInstance->getStatistics());
 
     this->serverRoot = std::make_shared<InternalClient>(this->sql, self.lock(), this->properties()[property::VIRTUALSERVER_NAME].as<string>(), false);
     static_pointer_cast<InternalClient>(this->serverRoot)->setSharedLock(this->serverRoot);
@@ -286,10 +289,10 @@ bool VirtualServer::initialize(bool test_properties) {
     }
 
     this->channelTree->printChannelTree([&](std::string msg){ debugMessage(this->serverId, msg); });
-    this->musicManager = make_shared<music::MusicBotManager>(self.lock());
-    this->musicManager->_self = this->musicManager;
-    this->musicManager->load_playlists();
-    this->musicManager->load_bots();
+    this->music_manager_ = make_shared<music::MusicBotManager>(self.lock());
+    this->music_manager_->_self = this->music_manager_;
+    this->music_manager_->load_playlists();
+    this->music_manager_->load_bots();
 
 #if 0
     if(this->properties()[property::VIRTUALSERVER_ICON_ID] != (IconId) 0)
@@ -316,7 +319,7 @@ bool VirtualServer::initialize(bool test_properties) {
     }
 
     /* lets cleanup the conversations for not existent channels */
-    this->_conversation_manager->synchronize_channels();
+    this->conversation_manager_->synchronize_channels();
     return true;
 }
 
@@ -327,7 +330,7 @@ VirtualServer::~VirtualServer() {
     delete this->channelTree;
     delete this->letters;
     delete this->complains;
-    this->_conversation_manager.reset();
+    this->conversation_manager_.reset();
 
     if(this->_serverKey) ecc_free(this->_serverKey);
     delete this->_serverKey;
@@ -511,8 +514,8 @@ bool VirtualServer::start(std::string& error) {
     properties()[property::VIRTUALSERVER_UPTIME] = 0;
     this->startTimestamp = system_clock::now();
 
-    this->musicManager->cleanup_semi_bots();
-    this->musicManager->connectBots();
+    this->music_manager_->cleanup_semi_bots();
+    this->music_manager_->connectBots();
 
     {
         threads::MutexLock lock(this->stateLock);
@@ -585,7 +588,7 @@ void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
             logError(this->serverId, "Got client with unknown type: " + to_string(cl->getType()));
         }
     }
-    this->musicManager->disconnectBots();
+    this->music_manager_->disconnectBots();
 
     serverInstance->cancelExecute(this);
 

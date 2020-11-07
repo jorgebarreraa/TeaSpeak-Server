@@ -8,8 +8,6 @@
 #include <log/LogUtils.h>
 
 #include "VoiceClient.h"
-#include "src/VirtualServer.h"
-#include "../../server/VoiceServer.h"
 #include "src/InstanceHandler.h"
 #include "src/manager/ActionLogger.h"
 
@@ -277,4 +275,12 @@ float VoiceClient::current_ping_deviation() {
 
 float VoiceClient::current_packet_loss() const {
     return this->connection->packet_statistics().current_packet_loss();
+}
+void VoiceClient::processJoin() {
+    SpeakingClient::processJoin();
+    if(this->rtc_client_id > 0) {
+        auto sender = this->server->rtc_server().create_audio_source_supplier_sender(this->rtc_client_id);
+        assert(sender.has_value());
+        this->rtc_audio_supplier.reset(*sender);
+    }
 }

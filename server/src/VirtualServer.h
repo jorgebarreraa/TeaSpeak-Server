@@ -48,6 +48,10 @@ namespace ts {
         class MusicBotManager;
     }
 
+    namespace rtc {
+        class Server;
+    }
+
     namespace server {
         class ConnectedClient;
         class VoiceClient;
@@ -184,6 +188,7 @@ namespace ts {
                 inline ServerId getServerId(){ return this->serverId; }
                 inline ServerChannelTree* getChannelTree(){ return this->channelTree; }
                 inline GroupManager* getGroupManager() { return this->groups; }
+                inline rtc::Server& rtc_server() { return *this->rtc_server_; }
 
                 [[nodiscard]] inline auto getTokenManager() -> token::TokenManager* {
                     return this->tokenManager;
@@ -210,7 +215,7 @@ namespace ts {
 
                 std::string getDisplayName(){ return properties()[property::VIRTUALSERVER_NAME]; }
 
-                std::shared_ptr<stats::ConnectionStatistics> getServerStatistics(){ return serverStatistics; }
+                std::shared_ptr<stats::ConnectionStatistics> getServerStatistics(){ return server_statistics_; }
 
                 std::shared_ptr<VoiceServer> getVoiceServer(){ return this->udpVoiceServer; }
                 WebControlServer* getWebServer(){ return this->webControlServer; }
@@ -281,7 +286,7 @@ namespace ts {
                 void send_text_message(const std::shared_ptr<BasicChannel>& /* channel */, const std::shared_ptr<ConnectedClient>& /* sender */, const std::string& /* message */);
 
                 inline int voice_encryption_mode() { return this->_voice_encryption_mode; }
-                inline std::shared_ptr<conversation::ConversationManager> conversation_manager() { return this->_conversation_manager; }
+                inline std::shared_ptr<conversation::ConversationManager> conversation_manager() { return this->conversation_manager_; }
 
                 inline auto& get_channel_tree_lock() { return this->channel_tree_lock; }
 
@@ -305,9 +310,10 @@ namespace ts {
                 token::TokenManager* tokenManager = nullptr;
                 ComplainManager* complains = nullptr;
                 letter::LetterManager* letters = nullptr;
-                std::shared_ptr<music::MusicBotManager> musicManager;
-                std::shared_ptr<stats::ConnectionStatistics> serverStatistics;
-                std::shared_ptr<conversation::ConversationManager> _conversation_manager;
+                std::shared_ptr<music::MusicBotManager> music_manager_;
+                std::shared_ptr<stats::ConnectionStatistics> server_statistics_;
+                std::shared_ptr<conversation::ConversationManager> conversation_manager_;
+                std::unique_ptr<rtc::Server> rtc_server_;
 
                 sql::SqlManager* sql;
 

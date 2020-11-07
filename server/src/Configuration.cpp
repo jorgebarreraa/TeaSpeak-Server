@@ -64,13 +64,14 @@ bool config::server::authentication::name;
 
 bool config::server::clients::teamspeak;
 std::string config::server::clients::extra_welcome_message_teamspeak;
+std::string config::server::clients::teamspeak_not_allowed_message;
 config::server::clients::WelcomeMessageType config::server::clients::extra_welcome_message_type_teamspeak;
 
 bool config::server::clients::teaweb;
 std::string config::server::clients::extra_welcome_message_teaweb;
+std::string config::server::clients::teaweb_not_allowed_message;
 config::server::clients::WelcomeMessageType config::server::clients::extra_welcome_message_type_teaweb;
 
-bool config::server::clients::teaspeak;
 std::string config::server::clients::extra_welcome_message_teaspeak;
 config::server::clients::WelcomeMessageType config::server::clients::extra_welcome_message_type_teaspeak;
 
@@ -1366,6 +1367,12 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
                 ADD_NOTE_RELOADABLE();
             }
             {
+                CREATE_BINDING("not_allowed_message", FLAG_RELOADABLE);
+                BIND_STRING(config::server::clients::teamspeak_not_allowed_message, "");
+                ADD_DESCRIPTION("Chaneg the message, displayed when denying the access to the server");
+                ADD_NOTE_RELOADABLE();
+            }
+            {
                 CREATE_BINDING("teamspeak_message", FLAG_RELOADABLE);
                 BIND_STRING(config::server::clients::extra_welcome_message_teamspeak, "");
                 ADD_DESCRIPTION("Add an extra welcome message for TeamSpeak client users");
@@ -1390,7 +1397,6 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
                 ADD_NOTE_RELOADABLE();
             }
             */
-            config::server::clients::teaspeak = true;
             {
                 CREATE_BINDING("teaspeak_message", FLAG_RELOADABLE);
                 BIND_STRING(config::server::clients::extra_welcome_message_teaspeak, "");
@@ -1413,6 +1419,12 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
                 CREATE_BINDING("teaweb", FLAG_RELOADABLE);
                 BIND_BOOL(config::server::clients::teaweb, true);
                 ADD_DESCRIPTION("Allow/disallow the TeaSpeak - Web client to join the server.");
+                ADD_NOTE_RELOADABLE();
+            }
+            {
+                CREATE_BINDING("not_allowed_message", FLAG_RELOADABLE);
+                BIND_STRING(config::server::clients::teaweb_not_allowed_message, "");
+                ADD_DESCRIPTION("Chaneg the message, displayed when denying the access to the server");
                 ADD_NOTE_RELOADABLE();
             }
             {

@@ -28,7 +28,15 @@ void VoiceClientConnection::handlePacketVoice(const protocol::ClientPacketParser
     auto client = this->getCurrentClient();
     if(!client) return;
 
-    client->handlePacketVoice(packet.payload(), (packet.flags() & PacketFlag::Compressed) > 0, (packet.flags() & PacketFlag::Fragmented) > 0);
+    if(client->should_handle_voice_packet(packet.payload_length())) {
+        auto& sink = client->rtc_audio_supplier;
+
+        auto payload = packet.payload();
+        uint16_t vpacketId = be2le16((char*) payload.data_ptr());
+        auto codec = (uint8_t) payload[2];
+
+        sink.send_audio(vpacketId, false, vpacketId * 960, codec, std::string_view{payload.data_ptr<char>() + 3, payload.length() - 3});
+    }
 }
 
 void VoiceClientConnection::handlePacketVoiceWhisper(const ts::protocol::ClientPacketParser &packet) {

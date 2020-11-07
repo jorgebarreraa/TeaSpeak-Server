@@ -115,7 +115,9 @@ void VoiceServer::triggerWrite(const std::shared_ptr<VoiceClient>& client) {
         return;
     }
 
-    this->io->invoke_write(client);
+    if(auto io{this->io}; io) {
+        io->invoke_write(client);
+    }
 }
 
 void VoiceServer::schedule_command_handling(const ts::server::VoiceClient *client) {

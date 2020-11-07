@@ -19,7 +19,7 @@ threads::ThreadPool MusicBotManager::load_music{4, "music loader "};
 
 void MusicBotManager::adjustTickPool() {
     size_t bots = 0;
-    for(const auto& server : serverInstance->getVoiceServerManager()->serverInstances()) bots += server->musicManager->current_bot_count();
+    for(const auto& server : serverInstance->getVoiceServerManager()->serverInstances()) bots += server->music_manager_->current_bot_count();
     if(bots == 0)
         tick_music.setThreads(1);
     else

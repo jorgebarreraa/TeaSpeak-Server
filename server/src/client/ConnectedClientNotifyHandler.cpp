@@ -46,8 +46,8 @@ do {                                                                        \
     }                                                                       \
 } while(0)
 
-bool ConnectedClient::notifyServerGroupList() {
-    Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifyservergrouplist" : "");
+bool ConnectedClient::notifyServerGroupList(bool as_notify) {
+    Command cmd(as_notify ? "notifyservergrouplist" : "");
     int index = 0;
 
     for (const auto& group : (this->server ? this->server->groups : serverInstance->getGroupManager().get())->availableServerGroups(true)) {
@@ -173,8 +173,8 @@ bool ConnectedClient::notifyClientPermList(ClientDbId cldbid, const std::shared_
     return true;
 }
 
-bool ConnectedClient::notifyChannelGroupList() {
-    Command cmd(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifychannelgrouplist" : "");
+bool ConnectedClient::notifyChannelGroupList(bool as_notify) {
+    Command cmd(as_notify ? "notifychannelgrouplist" : "");
     int index = 0;
     for (const auto &group : (this->server ? this->server->groups : serverInstance->getGroupManager().get())->availableChannelGroups(true)) {
         if(group->target() == GroupTarget::GROUPTARGET_CHANNEL) {

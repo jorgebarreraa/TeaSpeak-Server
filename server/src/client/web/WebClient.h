@@ -8,9 +8,7 @@
 #include <src/client/ConnectedClient.h>
 #include <protocol/buffers.h>
 #include "misc/queue.h"
-#include "SampleHandler.h"
 #include <opus/opus.h>
-#include "VoiceBridge.h"
 #include <json/json.h>
 #include <EventLoop.h>
 
@@ -30,8 +28,6 @@ namespace ts::server {
             bool disconnect(const std::string &reason) override;
             bool close_connection(const std::chrono::system_clock::time_point& timeout = std::chrono::system_clock::time_point()) override;
 
-            bool shouldReceiveVoice(const std::shared_ptr<ConnectedClient> &sender) override;
-
 
             [[nodiscard]] inline std::chrono::nanoseconds client_ping() const { return this->client_ping_layer_7(); }
             [[nodiscard]] inline std::chrono::nanoseconds client_ping_layer_5() const { return this->ping.value; }
@@ -44,8 +40,6 @@ namespace ts::server {
         private:
             WebControlServer* handle;
 
-            std::shared_mutex voice_bridge_lock;
-            std::unique_ptr<web::VoiceBridge> voice_bridge;
             int file_descriptor;
 
             bool allow_raw_commands{false};
@@ -54,7 +48,7 @@ namespace ts::server {
             pipes::SSL ssl_handler;
             pipes::WebSocket ws_handler;
 
-            std::mutex event_lock;
+            std::mutex event_mutex;
             ::event* readEvent;
             ::event* writeEvent;
 

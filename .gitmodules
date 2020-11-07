@@ -8,3 +8,6 @@
 [submodule "music"]
 	path = music
 	url = https://github.com/TeaSpeak/TeaMusic-Providers.git
+[submodule "rtclib"]
+	path = rtclib
+	url = https://git.did.science/TeaSpeak/Server/rtc.git

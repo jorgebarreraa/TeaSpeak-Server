@@ -293,7 +293,7 @@ command_result ConnectedClient::handleCommandServerGroupList(Command &) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_servergroup_list, 1);
 
-    this->notifyServerGroupList();
+    this->notifyServerGroupList(this->getType() != ClientType::CLIENT_QUERY);
     this->command_times.servergrouplist = system_clock::now();
     return command_result{error::ok};
 }

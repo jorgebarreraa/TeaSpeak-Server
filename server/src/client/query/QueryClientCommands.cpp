@@ -416,8 +416,8 @@ command_result QueryClient::handleCommandServerInfo(Command &) {
 
     if(this->server && permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_connectioninfo_view, 0))) {
         auto total_stats = this->server->getServerStatistics()->total_stats();
-        auto report_second = this->server->serverStatistics->second_stats();
-        auto report_minute = this->server->serverStatistics->minute_stats();
+        auto report_second = this->server->server_statistics_->second_stats();
+        auto report_minute = this->server->server_statistics_->minute_stats();
         cmd["connection_bandwidth_sent_last_second_total"] = std::accumulate(report_second.connection_bytes_sent.begin(), report_second.connection_bytes_sent.end(), (size_t) 0U);
         cmd["connection_bandwidth_sent_last_minute_total"] = std::accumulate(report_minute.connection_bytes_sent.begin(), report_minute.connection_bytes_sent.end(), (size_t) 0U);
         cmd["connection_bandwidth_received_last_second_total"] = std::accumulate(report_second.connection_bytes_received.begin(), report_second.connection_bytes_received.end(), (size_t) 0U);

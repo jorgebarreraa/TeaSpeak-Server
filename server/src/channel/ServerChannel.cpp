@@ -12,9 +12,8 @@ using namespace std;
 using namespace ts;
 using namespace ts::server;
 
-extern InstanceHandler* serverInstance;
-
-ServerChannel::ServerChannel(ChannelId parentId, ChannelId channelId) : BasicChannel(parentId, channelId) {
+ServerChannel::ServerChannel(uint32_t rtc_channel_id, ChannelId parentId, ChannelId channelId) : BasicChannel(parentId, channelId),
+                                                                                                                                  rtc_channel_id{rtc_channel_id} {
     memtrack::allocated<ServerChannel>(this);
 }
 
@@ -59,18 +58,19 @@ void ServerChannel::setProperties(const std::shared_ptr<Properties> &ptr) {
     BasicChannel::setProperties(ptr);
 }
 
-ServerChannelTree::ServerChannelTree(const std::shared_ptr<server::VirtualServer>& server, sql::SqlManager* sql) : sql(sql), server(server) { }
+ServerChannelTree::ServerChannelTree(const std::shared_ptr<server::VirtualServer>& server, sql::SqlManager* sql) : sql(sql), server_ref(server) { }
 
 ServerChannelTree::~ServerChannelTree() { }
 
 void ServerChannelTree::deleteSemiPermanentChannels() {
     loop:
 
-    for(const auto& ch : this->channels())
+    for(const auto& ch : this->channels()) {
         if(ch->channelType() == ChannelType::semipermanent || ch->channelType() == ChannelType::temporary){ //We also delete private channels
             this->delete_channel_root(ch);
             goto loop;
         }
+    }
 }
 
 ChannelId ServerChannelTree::generateChannelId() {
@@ -90,12 +90,15 @@ std::shared_ptr<BasicChannel> ServerChannelTree::createChannel(ChannelId parentI
     std::shared_ptr<BasicChannel> channel = BasicChannelTree::createChannel(parentId, orderId, name);
     if(!channel) return channel;
 
-    auto properties = serverInstance->databaseHelper()->loadChannelProperties(this->server.lock(), channel->channelId());
-    for(const auto& prop : channel->properties().list_properties())
-        if(prop.isModified()) //Copy the already set properties
+    auto properties = serverInstance->databaseHelper()->loadChannelProperties(this->server_ref.lock(), channel->channelId());
+    for(const auto& prop : channel->properties().list_properties()) {
+        if(prop.isModified()) { //Copy the already set properties
             (*properties)[prop.type()] = prop.value();
+        }
+    }
+
     static_pointer_cast<ServerChannel>(channel)->setProperties(properties);
-    static_pointer_cast<ServerChannel>(channel)->setPermissionManager(serverInstance->databaseHelper()->loadChannelPermissions(this->server.lock(), channel->channelId()));
+    static_pointer_cast<ServerChannel>(channel)->setPermissionManager(serverInstance->databaseHelper()->loadChannelPermissions(this->server_ref.lock(), channel->channelId()));
 
     channel->properties()[property::CHANNEL_CREATED_AT] = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now().time_since_epoch()).count();
     channel->properties()[property::CHANNEL_LAST_LEFT] = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now().time_since_epoch()).count();
@@ -121,7 +124,7 @@ inline std::shared_ptr<TreeView::LinkedTreeEntry> findLinkedChannelByPool(const 
 }
 
 ServerId ServerChannelTree::getServerId() {
-    auto s = this->server.lock();
+    auto s = this->server_ref.lock();
     return s ? s->getServerId() : 0UL;
 }
 
@@ -532,8 +535,16 @@ int ServerChannelTree::loadChannelFromData(int argc, char **data, char **column)
     if(channelId == 0)
         return 0;
 
-    auto channel = std::make_shared<ServerChannel>(parentId, channelId);
-    auto server = this->server.lock();
+    auto server = this->server_ref.lock();
+
+    std::shared_ptr<ServerChannel> channel;
+    if(server) {
+        auto rtc_channel_id = server->rtc_server().create_channel();
+
+        channel = std::make_shared<ServerChannel>(rtc_channel_id, parentId, channelId);
+    } else {
+        channel = std::make_shared<ServerChannel>(0, parentId, channelId);
+    }
     static_pointer_cast<ServerChannel>(channel)->setProperties(serverInstance->databaseHelper()->loadChannelProperties(server, channelId));
     static_pointer_cast<ServerChannel>(channel)->setPermissionManager(serverInstance->databaseHelper()->loadChannelPermissions(server, channel->channelId()));
 
@@ -544,24 +555,30 @@ int ServerChannelTree::loadChannelFromData(int argc, char **data, char **column)
 }
 
 deque<ChannelId> ServerChannelTree::deleteChannelRoot(const std::shared_ptr<BasicChannel> &channel) {
-    auto server = this->server.lock();
+    auto server = this->server_ref.lock();
 
     auto channels = this->delete_channel_root(channel);
     deque<ChannelId> channel_ids;
-    for(const auto& channel : channels)
+    for(const auto& channel : channels) {
         channel_ids.push_back(channel->channelId());
+    }
     return channel_ids;
 }
 
 void ServerChannelTree::on_channel_entry_deleted(const shared_ptr<BasicChannel> &channel) {
     BasicChannelTree::on_channel_entry_deleted(channel);
 
-    auto server = this->server.lock();
+    auto server_channel = dynamic_pointer_cast<ServerChannel>(channel);
+    assert(server_channel);
+
+    auto server = this->server_ref.lock();
     if(server) {
         server->getGroupManager()->handleChannelDeleted(channel->channelId());
         server->conversation_manager()->delete_conversation(channel->channelId());
-    } else
+        server->rtc_server().destroy_channel(server_channel->rtc_channel_id);
+    } else {
         serverInstance->getGroupManager()->handleChannelDeleted(channel->channelId());
+    }
 
 
     auto sql_result = sql::command(this->sql, "DELETE FROM `channels` WHERE `serverId` = '" + to_string(this->getServerId()) + "' AND `channelId` = '" + to_string(channel->channelId()) + "'").execute();
@@ -570,11 +587,18 @@ void ServerChannelTree::on_channel_entry_deleted(const shared_ptr<BasicChannel> 
     sql_result = sql::command(this->sql, "DELETE FROM `properties` WHERE `serverId` = '" + to_string(this->getServerId()) + "' AND `id` = '" + to_string(channel->channelId()) + "' AND `type` = " + to_string(property::PropertyType::PROP_TYPE_CHANNEL)).execute();
     LOG_SQL_CMD(sql_result);
 
-    serverInstance->databaseHelper()->deleteChannelPermissions(this->server.lock(), channel->channelId());
+    serverInstance->databaseHelper()->deleteChannelPermissions(this->server_ref.lock(), channel->channelId());
     sql_result = sql::command(this->sql, "DELETE FROM `assignedGroups` WHERE `serverId` = '" + to_string(this->getServerId()) + "' AND `channelId` = '" + to_string(channel->channelId()) + "'").execute();
     LOG_SQL_CMD(sql_result);
 }
 
 std::shared_ptr<BasicChannel> ServerChannelTree::allocateChannel(const shared_ptr<BasicChannel> &parent, ChannelId channelId) {
-    return std::make_shared<ServerChannel>(parent ? parent->channelId() : 0, channelId);
+    auto server = this->server_ref.lock();
+    if(server) {
+        auto rtc_channel_id = server->rtc_server().create_channel();
+
+        return std::make_shared<ServerChannel>(rtc_channel_id, parent->channelId(), channelId);
+    } else {
+        return std::make_shared<ServerChannel>(0, parent->channelId(), channelId);
+    }
 }

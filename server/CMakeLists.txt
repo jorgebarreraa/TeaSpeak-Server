@@ -159,6 +159,8 @@ set(SERVER_SOURCE_FILES
 
         src/server/voice/UDPVoiceServer.cpp
         src/server/voice/DatagramPacket.cpp
+
+        src/rtc/lib.cpp
 )
 
 if (COMPILE_WEB_CLIENT)
@@ -169,10 +171,7 @@ if (COMPILE_WEB_CLIENT)
 
             src/server/WebServer.cpp
             src/client/web/WebClient.cpp
-            #        src/server/web/WebRTCServer.cpp
             src/client/web/WSWebClient.cpp
-            src/client/web/SampleHandler.cpp
-            src/client/web/VoiceBridge.cpp
             src/client/command_handler/helpers.h src/music/PlaylistPermissions.cpp src/music/PlaylistPermissions.h src/lincense/LicenseService.cpp src/lincense/LicenseService.h)
 endif ()
 
@@ -256,8 +255,8 @@ target_link_libraries(PermMapHelper
 
 
 SET(CPACK_PACKAGE_VERSION_MAJOR "1")
-SET(CPACK_PACKAGE_VERSION_MINOR "4")
-SET(CPACK_PACKAGE_VERSION_PATCH "22")
+SET(CPACK_PACKAGE_VERSION_MINOR "5")
+SET(CPACK_PACKAGE_VERSION_PATCH "0")
 if (BUILD_TYPE_NAME EQUAL OFF)
     SET(CPACK_PACKAGE_VERSION_DATA "beta")
 elseif (BUILD_TYPE_NAME STREQUAL "")
@@ -290,7 +289,7 @@ target_link_libraries(TeaSpeakServer
 
         #Require a so
         sqlite3
-        DataPipes::rtc::shared
+        DataPipes::core::shared
 
         breakpad::static
         protobuf::libprotobuf
@@ -304,15 +303,10 @@ target_link_libraries(TeaSpeakServer
         zstd::libzstd_static
 )
 
-if (COMPILE_WEB_CLIENT)
-    file(GLOB GLIB20_ARCHS ${glib20_DIR}/lib/*)
-    list(LENGTH GLIB20_ARCHS GLIB20_ARCHS_LENGTH)
-    if (NOT ${GLIB20_ARCHS_LENGTH} EQUAL 1)
-        message(FATAL_ERROR "Missing arch specific folder for glib2.0 in ${glib20_DIR}. Found ${GLIB20_ARCHS_LENGTH} directories, expected 1.")
-    endif ()
-    list(GET GLIB20_ARCHS 0 GLIB20_ARCH_DIR)
-    target_link_libraries(TeaSpeakServer ${GLIB20_ARCH_DIR}/libffi.so.7 ${nice_DIR}/lib/libnice.so.10)
-endif ()
+target_link_libraries(TeaSpeakServer
+    ${CMAKE_SOURCE_DIR}/rtclib/target/debug/libteaspeak_rtc.so
+        ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 # FIXME: Remove this!
+)
 
 # include_directories(${LIBRARY_PATH}/boringssl/include/)
 target_link_libraries(TeaSpeakServer

@@ -1,11 +1,11 @@
 #pragma once
 
-#include <stdint.h>
 #include <cstdlib>
 #include "Properties.h"
 #include "PermissionManager.h"
 #include "BasicChannel.h"
 #include "../Group.h"
+#include "../rtc/lib.h"
 #include <memory>
 #include <sql/SqlQuery.h>
 
@@ -19,10 +19,12 @@ namespace ts {
     class ServerChannel : public BasicChannel {
             friend class ServerChannelTree;
         public:
-            ServerChannel(ChannelId parentId, ChannelId channelId);
+            ServerChannel(uint32_t rtc_channel_id, ChannelId parentId, ChannelId channelId);
+            ~ServerChannel() override;
 
-            ~ServerChannel();
             void setProperties(const std::shared_ptr<Properties> &ptr) override;
+
+            uint32_t rtc_channel_id;
 
             std::shared_mutex client_lock;
             std::deque<std::weak_ptr<server::ConnectedClient>> clients;
@@ -37,24 +39,24 @@ namespace ts {
     class ServerChannelTree : public BasicChannelTree {
         public:
             ServerChannelTree(const std::shared_ptr<server::VirtualServer>&, sql::SqlManager*);
-            virtual ~ServerChannelTree();
+            ~ServerChannelTree() override;
             void loadChannelsFromDatabase();
 
-            virtual std::shared_ptr<BasicChannel> createChannel(ChannelId parentId, ChannelId orderId, const std::string &name) override;
+            std::shared_ptr<BasicChannel> createChannel(ChannelId parentId, ChannelId orderId, const std::string &name) override;
             virtual std::deque<ChannelId> deleteChannelRoot(const std::shared_ptr<BasicChannel> &channel);
 
             void deleteSemiPermanentChannels();
 
             std::shared_ptr<LinkedTreeEntry> tree_head() { return this->head; }
         protected:
-            virtual ChannelId generateChannelId() override;
+            ChannelId generateChannelId() override;
 
-            virtual void on_channel_entry_deleted(const std::shared_ptr<BasicChannel> &channel) override;
+            void on_channel_entry_deleted(const std::shared_ptr<BasicChannel> &channel) override;
 
             std::shared_ptr<BasicChannel> allocateChannel(const std::shared_ptr<BasicChannel> &parent, ChannelId channelId) override;
 
         private:
-            std::weak_ptr<server::VirtualServer> server;
+            std::weak_ptr<server::VirtualServer> server_ref;
             ServerId getServerId();
             sql::SqlManager* sql;
 

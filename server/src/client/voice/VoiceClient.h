@@ -96,11 +96,16 @@ namespace ts {
                         const VoicePacketFlags &flags
                 ) override;
 
+                void processJoin() override;
             protected:
                 virtual command_result handleCommand(Command &command) override;
+
             private:
                 void finalDisconnect();
                 bool final_disconnected = false;
+
+                rtc::NativeAudioSourceSupplier rtc_audio_supplier{};
+                uint16_t stop_seq_counter{0};
 
                 //General TS3 manager commands
                 command_result handleCommandClientInit(Command&) override;

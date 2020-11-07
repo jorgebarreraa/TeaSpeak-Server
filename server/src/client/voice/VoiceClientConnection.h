@@ -56,6 +56,7 @@ namespace ts {
                 virtual ~VoiceClientConnection();
 
                 void send_packet(protocol::PacketType /* type */, protocol::PacketFlag::PacketFlags /* flags */, const void* /* payload */, size_t /* payload length */);
+                void send_packet(protocol::OutgoingServerPacket* /* packet */); /* method takes ownership of the packet */
                 void send_command(const std::string_view& /* build command command */, bool /* command low */, std::unique_ptr<threads::Future<bool>> /* acknowledge listener */);
 
                 CryptHandler* getCryptHandler(){ return &crypt_handler; }

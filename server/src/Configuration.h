@@ -103,14 +103,15 @@ namespace ts::config {
             };
 
             extern bool teamspeak;
+            extern std::string teamspeak_not_allowed_message;
             extern std::string extra_welcome_message_teamspeak;
             extern WelcomeMessageType extra_welcome_message_type_teamspeak;
 
-            extern bool teaspeak;
             extern std::string extra_welcome_message_teaspeak;
             extern WelcomeMessageType extra_welcome_message_type_teaspeak;
 
             extern bool teaweb;
+            extern std::string teaweb_not_allowed_message;
             extern std::string extra_welcome_message_teaweb;
             extern WelcomeMessageType extra_welcome_message_type_teaweb;
 

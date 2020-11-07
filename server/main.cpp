@@ -44,9 +44,10 @@ extern void testTomMath();
     #define DB_NAME "TeaData.sqlite"
 #endif
 
-#include <codecvt>
-#include <src/terminal/PipedTerminal.h>
 #include "src/client/music/internal_provider/channel_replay/ChannelProvider.h"
+#include <codecvt>
+#include <src/rtc/lib.h>
+#include <src/terminal/PipedTerminal.h>
 
 class CLIParser {
     public:
@@ -189,7 +190,6 @@ int main(int argc, char** argv) {
         return 0;
     }
 #endif
-    
     CLIParser arguments(argc, argv);
     SSL_load_error_strings();
     OpenSSL_add_ssl_algorithms();
@@ -311,9 +311,12 @@ int main(int argc, char** argv) {
         //http://git.mcgalaxy.de/WolverinDEV/tomcrypt/blob/develop/src/misc/crypt/crypt_inits.c#L40-86
         std::string descriptors = "LTGE";
         bool crypt_init = false;
-        for(const auto& c : descriptors)
-            if((crypt_init |= crypt_mp_init(&c)))
+        for(const auto& c : descriptors) {
+            if((crypt_init |= crypt_mp_init(&c))) {
                 break;
+            }
+        }
+
         if(!crypt_init) {
             logCritical(LOG_GENERAL, "Could not initialise libtomcrypt mp descriptors!");
             return 1;
@@ -363,6 +366,18 @@ int main(int argc, char** argv) {
     };
 
     logger::updateLogLevels();
+    logMessage(LOG_GENERAL, "Starting TeaSpeak-Server v{}", build::version()->string(true));
+
+    {
+        debugMessage(LOG_GENERAL, "Initializing RTP library version {}", ts::rtc::version());
+
+        std::string error;
+        if(!ts::rtc::initialize(error)) {
+            logCritical(LOG_GENERAL, "Failed to initialize RTC library: {}", error);
+            return EXIT_FAILURE;
+        }
+    }
+
     if(ts::config::license_original && ts::config::license_original->data.type != license::LicenseType::DEMO){
         logMessageFmt(true, LOG_GENERAL, strobf("[]---------------------------------------------------------[]").string());
         logMessageFmt(true, LOG_GENERAL, strobf("  §aThank you for buying the TeaSpeak-§lPremium-§aSoftware!  ").string());
@@ -409,7 +424,6 @@ int main(int argc, char** argv) {
         rlimit_updates:;
     }
 
-    logMessage(LOG_GENERAL, "Starting TeaSpeak-Server v{}", build::version()->string(true));
     logMessage(LOG_GENERAL, "Starting music providers");
 
     if(terminal::instance()) terminal::instance()->setPrompt("§aStarting server. §7[§aloading music§7]");

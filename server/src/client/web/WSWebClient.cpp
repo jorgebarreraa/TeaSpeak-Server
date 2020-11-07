@@ -23,7 +23,7 @@ void WebClient::handleMessageWrite(int fd, short, void *) {
         buffer_lock.unlock();
 
         if (errno == EINTR || errno == EAGAIN) {
-            lock_guard event_lock(this->event_lock);
+            lock_guard event_lock(this->event_mutex);
             if(this->writeEvent)
                 event_add(this->writeEvent, nullptr);
             return;
@@ -31,10 +31,12 @@ void WebClient::handleMessageWrite(int fd, short, void *) {
             //new ServerConnection(globalClient).startConnection({ host: "localhost", port: 9987}, new HandshakeHandler(profiles.default_profile(), "test"))
 
             {
-                lock_guard event_lock(this->event_lock);
-                event_del_noblock(this->writeEvent);
-                event_free(this->writeEvent);
-                this->writeEvent = nullptr;
+                std::lock_guard event_lock{this->event_mutex};
+                if(this->writeEvent) {
+                    event_del_noblock(this->writeEvent);
+                    event_free(this->writeEvent);
+                    this->writeEvent = nullptr;
+                }
             }
             debugMessage(this->getServerId(), "[{}] Failed to write message (length {}, errno {}, message {}) Disconnecting client.", CLIENT_STR_LOG_PREFIX, written, errno, strerror(errno));
         }
@@ -53,7 +55,7 @@ void WebClient::handleMessageWrite(int fd, short, void *) {
 
     /* reschedule new write */
     buffer_lock.unlock();
-    lock_guard event_lock(this->event_lock);
+    lock_guard event_lock(this->event_mutex);
     if(this->writeEvent)
         event_add(this->writeEvent, nullptr);
 }
@@ -72,7 +74,7 @@ void WebClient::handleMessageRead(int fd, short, void *) {
             debugMessage(this->getServerId(), "[{}] Failed to read message (length {}, errno {}, message: {}). Closing connection.", CLIENT_STR_LOG_PREFIX, length, errno, strerror(errno));
 
             {
-                lock_guard lock(this->event_lock);
+                lock_guard lock(this->event_mutex);
                 if(this->readEvent)
                     event_del_noblock(this->readEvent);
             }
@@ -99,7 +101,7 @@ void WebClient::enqueue_raw_packet(const pipes::buffer_view &msg) {
         this->queue_write.push_back(buffer);
     }
     {
-        lock_guard lock(this->event_lock);
+        lock_guard lock(this->event_mutex);
         if(this->writeEvent)
             event_add(this->writeEvent, nullptr);
     }

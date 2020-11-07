@@ -421,7 +421,7 @@ command_result ConnectedClient::handleCommandChannelGroupList(Command &) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_channelgroup_list, 1);
 
-    this->notifyChannelGroupList();
+    this->notifyChannelGroupList(this->getType() != ClientType::CLIENT_QUERY);
     this->command_times.servergrouplist = system_clock::now();
     return command_result{error::ok};
 }
@@ -1036,6 +1036,10 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
             }
         } else if (key == "channel_codec") {
             ACTION_REQUIRES_PERMISSION(permission::b_channel_modify_codec, 1, channel_id);
+            auto value = cmd[key].as<uint32_t>();
+            if(!(value >= 4 && value <= 5)) {
+                return command_result{error::parameter_invalid, "channel_codec"};
+            }
         } else if (key == "channel_codec_quality") {
             ACTION_REQUIRES_PERMISSION(permission::b_channel_modify_codec_quality, 1, channel_id);
         } else if (key == "channel_codec_is_unencrypted") {

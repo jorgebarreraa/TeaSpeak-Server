@@ -1,7 +1,8 @@
 #pragma once
 
-#include <json/json.h>
 #include "ConnectedClient.h"
+#include <json/json.h>
+#include <src/rtc/lib.h>
 
 namespace ts::server {
     class VirtualServer;
@@ -31,11 +32,8 @@ namespace ts::server {
                 UNSET = 0xff
             };
 
-            SpeakingClient(sql::SqlManager* a, const std::shared_ptr<VirtualServer>& b) : ConnectedClient(a, b) {
-                speak_begin = std::chrono::system_clock::now();
-                speak_last_packet = std::chrono::system_clock::now();
-            };
-            ~SpeakingClient() override = default;
+            SpeakingClient(sql::SqlManager* a, const std::shared_ptr<VirtualServer>& b);
+            ~SpeakingClient() override;
 
             //Voice
             virtual void send_voice_packet(const pipes::buffer_view& /* voice packet data */, const VoicePacketFlags& /* flags */) = 0;
@@ -53,7 +51,6 @@ namespace ts::server {
         protected:
             void tick(const std::chrono::system_clock::time_point &time) override;
 
-        protected:
         public:
             void updateChannelClientProperties(bool channel_lock, bool notify) override;
 
@@ -61,22 +58,27 @@ namespace ts::server {
             command_result handleCommand(Command &command) override;
 
         public:
-            void handlePacketVoice(const pipes::buffer_view&, bool head, bool fragmented);
+            bool should_handle_voice_packet(size_t /* size */);
             virtual void handlePacketVoiceWhisper(const pipes::buffer_view&, bool /* new */, bool /* head */);
 
-            void processJoin();
+            virtual void processJoin();
             void processLeave();
 
             virtual command_result handleCommandHandshakeBegin(Command&);
             virtual command_result handleCommandHandshakeIdentityProof(Command &);
             virtual command_result handleCommandClientInit(Command&);
 
+            virtual command_result handleCommandRtcSessionDescribe(Command &command);
+            virtual command_result handleCommandRtcSessionReset(Command &command);
+            virtual command_result handleCommandRtcIceCandidate(Command &);
+            virtual command_result handleCommandRtcBroadcast(Command &);
+
             void triggerVoiceEnd();
             inline void updateSpeak(bool onlyUpdate, const std::chrono::system_clock::time_point &time);
-            std::chrono::milliseconds speak_accuracy = std::chrono::seconds{1};
+            std::chrono::milliseconds speak_accuracy{1000};
 
-            threads::Mutex speak_lock;
-            std::chrono::milliseconds speak_time = std::chrono::milliseconds{0};
+            std::mutex speak_mutex;
+            std::chrono::milliseconds speak_time{0};
             std::chrono::system_clock::time_point speak_begin;
             std::chrono::system_clock::time_point speak_last_packet;
 
@@ -94,5 +96,7 @@ namespace ts::server {
                 //TeaSpeak
                 std::shared_ptr<Json::Value> identityData;
             } handshake;
+
+            rtc::RTCClientId rtc_client_id{0};
     };
 }

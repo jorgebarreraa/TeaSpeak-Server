@@ -127,10 +127,10 @@ namespace ts {
                 /** Notifies (after request) */
                 bool sendNeededPermissions(bool /* force an update */); /* invoke this because it dosn't spam the client */
                 virtual bool notifyClientNeededPermissions();
-                virtual bool notifyServerGroupList();
+                virtual bool notifyServerGroupList(bool as_notify = true);
                 virtual bool notifyGroupPermList(const std::shared_ptr<Group>&, bool);
                 virtual bool notifyClientPermList(ClientDbId, const std::shared_ptr<permission::v2::PermissionManager>&, bool);
-                virtual bool notifyChannelGroupList();
+                virtual bool notifyChannelGroupList(bool as_notify = true);
                 virtual bool notifyConnectionInfo(const std::shared_ptr<ConnectedClient> &target, const std::shared_ptr<ConnectionInfoData> &info);
                 virtual bool notifyChannelSubscribed(const std::deque<std::shared_ptr<BasicChannel>> &);
                 virtual bool notifyChannelUnsubscribed(const std::deque<std::shared_ptr<BasicChannel>> &);
