@@ -8,7 +8,7 @@ namespace build {
     enum BuildType {
         STABLE,
         BETA,
-        ALPHA,
+        NIGHTLY,
         PRIVATE
     };
 
