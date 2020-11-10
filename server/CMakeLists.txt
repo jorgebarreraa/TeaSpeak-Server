@@ -305,7 +305,6 @@ target_link_libraries(TeaSpeakServer
 
 target_link_libraries(TeaSpeakServer
     ${CMAKE_SOURCE_DIR}/rtclib/target/debug/libteaspeak_rtc.so
-        ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 # FIXME: Remove this!
 )
 
 # include_directories(${LIBRARY_PATH}/boringssl/include/)
