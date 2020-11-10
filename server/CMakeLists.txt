@@ -289,7 +289,7 @@ target_link_libraries(TeaSpeakServer
 
         #Require a so
         sqlite3
-        DataPipes::core::shared
+        DataPipes::core::static
 
         breakpad::static
         protobuf::libprotobuf
@@ -303,10 +303,10 @@ target_link_libraries(TeaSpeakServer
         zstd::libzstd_static
 )
 
-if(EXISTS "${CMAKE_SOURCE_DIR}/rtclib/librtc.so" AND NOT NO_RELEASE_RTC)
+if(EXISTS "${CMAKE_SOURCE_DIR}/rtclib/libteaspeak_rtc.so" AND NOT NO_RELEASE_RTC)
    message("Linking to release librtc file")
    target_link_libraries(TeaSpeakServer
-           ${CMAKE_SOURCE_DIR}/rtclib/librtc.so
+           ${CMAKE_SOURCE_DIR}/rtclib/libteaspeak_rtc.so
    )
 elseif(EXISTS "${CMAKE_SOURCE_DIR}/rtclib/target/debug/libteaspeak_rtc.so")
     message("Linkding against debug libteaspeak_rtc.so")

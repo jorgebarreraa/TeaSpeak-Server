@@ -38,4 +38,5 @@ function create_dump() {
 create_dump "env" "TeaSpeakServer"
 create_dump "env/providers" "000ProviderFFMpeg.so"
 create_dump "env/providers" "001ProviderYT.so"
+create_dump "env/libs/" "libteaspeak_rtc.so"
 echo "Created dump symbols!"
