@@ -9,6 +9,7 @@ extern "C" {
 struct NativeCallbacks {
     uint32_t version;
 
+    void(*log)(uint8_t /* level */, const void* /* callback data */, const char* /* message */, uint32_t /* length */);
     void(*free_client_data)(const void*);
 
     void(*client_stream_assignment)(const void* /* callback data */, uint32_t /* stream id */, const void* /* source callback data */);

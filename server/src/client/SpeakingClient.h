@@ -97,6 +97,7 @@ namespace ts::server {
                 std::shared_ptr<Json::Value> identityData;
             } handshake;
 
+            bool rtc_session_pending_describe{false};
             rtc::RTCClientId rtc_client_id{0};
     };
 }
