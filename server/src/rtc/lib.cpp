@@ -62,6 +62,38 @@ void librtc_callback_free_client_data(const void* data) {
     delete (LibCallbackData*) data;
 }
 
+uint32_t librtc_callback_rtc_configure(const void* callback_data_ptr, void* configure_ptr) {
+    auto callback_data = (LibCallbackData*) callback_data_ptr;
+
+    auto target_client = callback_data->weak_ref.lock();
+    if(!target_client) { return 2; }
+
+    RtpClientConfigureOptions options{};
+    memset(&options, 0, sizeof(options));
+
+    options.ice_tcp = config::web::tcp_enabled;
+    options.ice_udp = config::web::udp_enabled;
+    options.ice_upnp = config::web::enable_upnp;
+    options.max_port = config::web::webrtc_port_min;
+    options.max_port = config::web::webrtc_port_max;
+
+    std::string stun_host{config::web::stun_host};
+    options.stun_host = stun_host.c_str();
+    options.stun_port = config::web::stun_port;
+    if(!config::web::stun_enabled) {
+        options.stun_port = 0;
+        options.stun_host = nullptr;
+    }
+
+    auto result = librtc_rtc_configure(configure_ptr, &options, sizeof(options));
+    if(result) {
+        logError(target_client->getServerId(), "{} Failed to configure RTC connection: {}", CLIENT_STR_LOG_PREFIX_(target_client), result);
+        librtc_free_str(result);
+        return 1;
+    }
+    return 0;
+}
+
 void librtc_callback_client_stream_assignment(const void* callback_data_ptr, uint32_t stream_id, const void* source_data_ptr) {
     auto callback_data = (LibCallbackData*) callback_data_ptr;
     auto source_data = (LibCallbackData*) source_data_ptr;
@@ -178,10 +210,12 @@ void librtc_callback_client_audio_sender_data(const void* callback_data_ptr, con
 }
 
 static NativeCallbacks native_callbacks{
-        .version = 1,
+        .version = 2,
 
         .log = librtc_callback_log,
         .free_client_data = librtc_callback_free_client_data,
+
+        .rtc_configure = librtc_callback_rtc_configure,
 
         .client_stream_assignment = librtc_callback_client_stream_assignment,
         .client_offer_generated = librtc_callback_client_offer_generated,
@@ -213,12 +247,28 @@ Server::~Server() {
     librtc_destroy_server(this->server_ptr);
 }
 
-RTCClientId Server::create_rtp_client(const std::shared_ptr<server::SpeakingClient> &client) {
+RTCClientId Server::create_rtp_client(const std::shared_ptr<server::SpeakingClient> &client, std::string& error) {
     auto data = new LibCallbackData{
             .client_id = client->getClientId(),
             .weak_ref = client
     };
-    return librtc_create_rtp_client(this->server_ptr, data);
+
+    const char* error_ptr{nullptr};
+    auto client_id = librtc_create_rtp_client(this->server_ptr, data, &error_ptr);
+    if(client_id == 0) {
+        /* LibCallbackData will be automatically freed */
+
+        if(error_ptr) {
+            error.clear();
+            error.append(error_ptr);
+            librtc_free_str(error_ptr);
+        } else {
+            error = "unknown error";
+        }
+
+        return 0;
+    }
+    return client_id;
 }
 
 RTCClientId Server::create_native_client(const std::shared_ptr<server::SpeakingClient> &client) {

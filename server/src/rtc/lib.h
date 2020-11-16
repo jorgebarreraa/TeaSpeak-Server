@@ -38,7 +38,7 @@ namespace ts::rtc {
             Server();
             ~Server();
 
-            RTCClientId create_rtp_client(const std::shared_ptr<server::SpeakingClient>& /* client */);
+            RTCClientId create_rtp_client(const std::shared_ptr<server::SpeakingClient>& /* client */, std::string& /* error */);
             RTCClientId create_native_client(const std::shared_ptr<server::SpeakingClient>& /* client */);
             void destroy_client(RTCClientId /* client id */);
 
