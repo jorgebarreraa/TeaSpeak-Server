@@ -14,7 +14,7 @@ struct NativeCallbacks {
 
     uint32_t(*rtc_configure)(const void* /* callback data */, void* /* configure callback data */);
 
-    void(*client_stream_assignment)(const void* /* callback data */, uint32_t /* stream id */, const void* /* source callback data */);
+    void(*client_stream_assignment)(const void* /* callback data */, uint32_t /* stream id */, uint8_t /* media type */, const void* /* source callback data */);
     void(*client_offer_generated)(const void* /* callback data */, const char* /* offer */, size_t /* offer length */);
 
     void(*client_stream_start)(const void* /* callback data */, uint32_t /* stream id */, const void* /* source callback data */);
