@@ -2849,7 +2849,6 @@ enum struct FeatureSupportMode {
     index++
 
 command_result ConnectedClient::handleCommandListFeatureSupport(ts::Command &cmd) {
-
     ts::command_builder notify{this->notify_response_command("notifyfeaturesupport")};
     int index{0};
 

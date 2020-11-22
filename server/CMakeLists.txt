@@ -308,10 +308,10 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/rtclib/libteaspeak_rtc.so" AND NOT NO_RELEASE_RTC
    target_link_libraries(TeaSpeakServer
            ${CMAKE_SOURCE_DIR}/rtclib/libteaspeak_rtc.so
    )
-elseif(EXISTS "${CMAKE_SOURCE_DIR}/rtclib/target/debug/libteaspeak_rtc.so")
-    message("Linkding against debug libteaspeak_rtc.so")
+elseif(EXISTS "${CMAKE_SOURCE_DIR}/rtclib/libteaspeak_rtc_development.so")
+    message("Linkding against debug libteaspeak_rtc_development.so")
     target_link_libraries(TeaSpeakServer
-        ${CMAKE_SOURCE_DIR}/rtclib/target/debug/libteaspeak_rtc.so
+        ${CMAKE_SOURCE_DIR}/rtclib/libteaspeak_rtc_development.so
     )
 else()
     message(FATAL_ERROR "Missing librtc library file")
