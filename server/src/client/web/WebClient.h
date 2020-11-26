@@ -3,7 +3,6 @@
 #ifdef COMPILE_WEB_CLIENT
 #include <pipes/ssl.h>
 #include <pipes/ws.h>
-#include <pipes/rtc/PeerConnection.h>
 #include <src/client/SpeakingClient.h>
 #include <src/client/ConnectedClient.h>
 #include <protocol/buffers.h>

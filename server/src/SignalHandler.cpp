@@ -1,5 +1,4 @@
 
-#include <breakpad/client/linux/handler/exception_handler.h>
 #include "VirtualServer.h"
 #include "SignalHandler.h"
 #include "VirtualServerManager.h"
@@ -10,15 +9,25 @@
 #include <experimental/filesystem>
 #include <src/terminal/PipedTerminal.h>
 
+#include <iterator>
+
+#define BREAKPAD_EXCEPTION_HANDLER 1
+#ifdef BREAKPAD_EXCEPTION_HANDLER
+#include <breakpad/client/linux/handler/exception_handler.h>
+#endif
+
 using namespace std;
 namespace fs = std::experimental::filesystem;
 
+#ifdef BREAKPAD_EXCEPTION_HANDLER
 google_breakpad::ExceptionHandler* globalExceptionHandler = nullptr;
+#endif
 #define SIG(s, c) \
     if(signal(s, c) != nullptr) logError(LOG_GENERAL, "Cant setup signal handler for " #s);
 
 
 extern bool mainThreadDone;
+#ifdef BREAKPAD_EXCEPTION_HANDLER
 static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, void* context, bool succeeded) {
     logCritical(LOG_GENERAL, "The server crashed!");
     try {
@@ -41,6 +50,7 @@ static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, 
             logCritical(LOG_GENERAL, "  Message: {}", ex.what());
         } catch(...) {}
     }
+
     logCritical(LOG_GENERAL, "Please report this crash to the TeaSpeak maintainer WolverinDEV");
     logCritical(LOG_GENERAL, "Official issue and bug tracker url: https://github.com/TeaSpeak/TeaSpeak/issues");
     logCritical(LOG_GENERAL, "Any reports of crashes are useless if you not provide the above generated crashlog!");
@@ -51,15 +61,20 @@ static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, 
     while(!mainThreadDone) threads::self::sleep_for(chrono::seconds(1));
     return succeeded;
 }
+#endif
 
 std::atomic spawn_failed_count = 0;
 bool ts::syssignal::setup() {
     logMessage(LOG_GENERAL, "Setting up exception handler");
+#ifdef BREAKPAD_EXCEPTION_HANDLER
     globalExceptionHandler = new google_breakpad::ExceptionHandler(google_breakpad::MinidumpDescriptor("."), nullptr, dumpCallback, nullptr, true, -1);
+#endif
 
     SIG(SIGTERM, &ts::syssignal::handleStopSignal);
-    if(isatty(fileno(stdin))) //We cant listen for this signal if stdin ist a atty
+    if(isatty(fileno(stdin))) {
+        //We cant listen for this signal if stdin ist a atty
         SIG(SIGINT, &ts::syssignal::handleStopSignal);
+    }
 
     return true;
 }

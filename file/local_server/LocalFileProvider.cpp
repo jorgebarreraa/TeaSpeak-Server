@@ -23,39 +23,39 @@ bool file::initialize(std::string &error, const std::string& hostnames, uint16_t
 
     bool any_bind{false};
     for(const auto& binding : net::resolve_bindings(hostnames, port)) {
-        if(!get<2>(binding).empty()) {
-            logError(LOG_FT, "Failed to resolve binding for {}: {}", get<0>(binding), get<2>(binding));
+        if(!std::get<2>(binding).empty()) {
+            logError(LOG_FT, "Failed to resolve binding for {}: {}", std::get<0>(binding), std::get<2>(binding));
             continue;
         }
 
-        auto result = dynamic_cast<transfer::LocalFileTransfer&>(server_instance->file_transfer()).add_network_binding({ get<0>(binding), get<1>(binding) });
+        auto result = dynamic_cast<transfer::LocalFileTransfer&>(server_instance->file_transfer()).add_network_binding({ std::get<0>(binding), std::get<1>(binding) });
         switch (result) {
             case transfer::NetworkingBindResult::SUCCESS:
                 any_bind = true;
                 break;
 
             case transfer::NetworkingBindResult::OUT_OF_MEMORY:
-                logWarning(LOG_FT, "Failed to listen to address {}: Out of memory", get<0>(binding));
+                logWarning(LOG_FT, "Failed to listen to address {}: Out of memory", std::get<0>(binding));
                 continue;
 
             case transfer::NetworkingBindResult::FAILED_TO_LISTEN:
-                logWarning(LOG_FT, "Failed to listen on {}: {}/{}", get<0>(binding), errno, strerror(errno));
+                logWarning(LOG_FT, "Failed to listen on {}: {}/{}", std::get<0>(binding), errno, strerror(errno));
                 continue;
 
             case transfer::NetworkingBindResult::FAILED_TO_BIND:
-                logWarning(LOG_FT, "Failed to bind on {}: {}/{}", get<0>(binding), errno, strerror(errno));
+                logWarning(LOG_FT, "Failed to bind on {}: {}/{}", std::get<0>(binding), errno, strerror(errno));
                 continue;
 
             case transfer::NetworkingBindResult::BINDING_ALREADY_EXISTS:
-                logWarning(LOG_FT, "Failed to bind on {}: binding already exists", get<0>(binding));
+                logWarning(LOG_FT, "Failed to bind on {}: binding already exists", std::get<0>(binding));
                 continue;
 
             case transfer::NetworkingBindResult::NETWORKING_NOT_INITIALIZED:
-                logWarning(LOG_FT, "Failed to bind on {}: networking not initialized", get<0>(binding));
+                logWarning(LOG_FT, "Failed to bind on {}: networking not initialized", std::get<0>(binding));
                 continue;
 
             case transfer::NetworkingBindResult::FAILED_TO_ALLOCATE_SOCKET:
-                logWarning(LOG_FT, "Failed to allocate a socket for {}: {}/{}", get<0>(binding), errno, strerror(errno));
+                logWarning(LOG_FT, "Failed to allocate a socket for {}: {}/{}", std::get<0>(binding), errno, strerror(errno));
                 continue;
         }
     }

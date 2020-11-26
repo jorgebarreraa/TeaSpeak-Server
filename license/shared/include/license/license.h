@@ -422,7 +422,7 @@ namespace license {
 #ifdef GOOGLE_PROTOBUF_MESSAGE_H__
 			packet(PacketType packetId, const ::google::protobuf::Message&);
 #endif
-			packet(PacketType packetId, nullptr_t);
+			packet(PacketType packetId, std::nullptr_t);
 		};
 	}
 }

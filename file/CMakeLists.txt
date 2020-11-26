@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.6)
 project(TeaSpeak-Files)
 
-#set(CMAKE_CXX_STANDARD 17)
+#set(CMAKE_CXX_STANDARD 20)
 #set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_library(TeaSpeak-FileServer STATIC
@@ -27,6 +27,7 @@ target_link_libraries(TeaSpeak-FileServer PUBLIC TeaSpeak ${StringVariable_LIBRA
 
 target_include_directories(TeaSpeak-FileServer PUBLIC include/)
 target_compile_options(TeaSpeak-FileServer PUBLIC "-Wswitch-enum")
+target_compile_features(TeaSpeak-FileServer PUBLIC cxx_std_20)
 
 add_executable(TeaSpeak-FileServerTest test/main.cpp)
 target_link_libraries(TeaSpeak-FileServerTest PUBLIC TeaSpeak-FileServer

@@ -355,7 +355,7 @@ target_link_libraries(Snapshots-Permissions-Test PUBLIC
 
     #Require a so
     sqlite3
-    DataPipes::rtc::shared
+    DataPipes::core::static
 
     tomcrypt::static
     tommath::static
