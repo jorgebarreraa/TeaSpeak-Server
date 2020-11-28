@@ -73,6 +73,7 @@ extern uint32_t librtc_client_broadcast(void* /* server */, uint32_t /* client i
 extern void librtc_destroy_channel(void* /* server */, uint32_t /* channel */);
 
 extern const char* librtc_whisper_configure(void* /* server */, uint32_t /* client id */, uint32_t /* source stream id */, uint32_t* /* client ids */, uint32_t /* client id count */);
+extern void librtc_whisper_reset(void* /* server */, uint32_t /* client id */);
 
 #ifdef __cplusplus
 };

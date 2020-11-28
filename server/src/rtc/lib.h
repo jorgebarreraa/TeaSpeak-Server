@@ -61,6 +61,7 @@ namespace ts::rtc {
 
             /* whisper actions */
             bool configure_whisper_session(std::string& /* error */, RTCClientId /* client id */, uint32_t /* source stream id */, RTCClientId* /* session members */, size_t /* session member count */);
+            void reset_whisper_session(RTCClientId /* client id */);
         private:
             void* server_ptr{nullptr};
     };

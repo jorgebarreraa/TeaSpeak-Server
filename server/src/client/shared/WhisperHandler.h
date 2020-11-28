@@ -47,6 +47,7 @@ namespace ts::server::whisper {
             ts::command_result initialize_session_new(uint32_t /* stream id */, uint8_t /* type */, uint8_t /* target */, uint64_t /* type id */);
             ts::command_result initialize_session_old(uint32_t /* stream id */, const uint16_t* /* client ids */, size_t /* client count */, const uint64_t* /* channel ids */, size_t /* channel count */);
 
+            void signal_session_reset();
             void handle_session_reset();
 
         private:

@@ -153,6 +153,15 @@ bool WhisperHandler::process_packet(const protocol::ClientPacketParser &packet, 
     return this->session_state == SessionState::Initialized;
 }
 
+void WhisperHandler::signal_session_reset() {
+    auto server = this->handle->getServer();
+    if(!server) {
+        return;
+    }
+
+    server->rtc_server().reset_whisper_session(this->handle->rtc_client_id);
+}
+
 void WhisperHandler::handle_session_reset() {
     this->session_state = SessionState::Uninitialized;
     if(this->whisper_head_ptr) {

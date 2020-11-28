@@ -367,6 +367,10 @@ bool Server::configure_whisper_session(std::string &error, RTCClientId client_id
     return false;
 }
 
+void Server::reset_whisper_session(RTCClientId client_id) {
+    librtc_whisper_reset(this->server_ptr, client_id);
+}
+
 NativeAudioSourceSupplier::NativeAudioSourceSupplier(void *ptr) : sender_ptr{ptr} {}
 NativeAudioSourceSupplier::NativeAudioSourceSupplier(NativeAudioSourceSupplier &&other) noexcept : sender_ptr{other.sender_ptr} {
     other.sender_ptr = nullptr;

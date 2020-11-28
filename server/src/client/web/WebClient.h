@@ -10,6 +10,7 @@
 #include <opus/opus.h>
 #include <json/json.h>
 #include <EventLoop.h>
+#include "../shared/WhisperHandler.h"
 
 namespace ts::server {
     class WebControlServer;
@@ -51,6 +52,8 @@ namespace ts::server {
             ::event* readEvent;
             ::event* writeEvent;
 
+            std::shared_ptr<event::ProxiedEventEntry<WebClient>> event_handle_packet;
+
             struct {
                 uint8_t current_id{0};
                 std::chrono::system_clock::time_point last_request;
@@ -77,12 +80,7 @@ namespace ts::server {
             std::thread flush_thread;
             std::recursive_mutex close_lock;
 
-            struct {
-                std::mutex mutex{};
-                pipes::buffer target_header{};
-                bool is_new_header{false};
-                bool is_set{false};
-            } whisper;
+            whisper::WhisperHandler whisper_handler_;
         private:
             void initialize();
 
@@ -92,8 +90,6 @@ namespace ts::server {
 
             void processNextMessage(const std::chrono::system_clock::time_point& /* scheduled */);
             void registerMessageProcess();
-
-            std::shared_ptr<event::ProxiedEventEntry<WebClient>> event_handle_packet;
 
             //WS events
             void onWSConnected();
