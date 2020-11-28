@@ -267,6 +267,11 @@ namespace ts {
                 inline std::shared_ptr<ConnectedClient> ref() { return _this.lock(); }
 
                 std::shared_mutex& get_channel_lock() { return this->channel_lock; }
+
+                /* Attention: Ensure that channel_lock has been locked */
+                [[nodiscard]] inline std::vector<GroupId>& current_server_groups() { return this->cached_server_groups; }
+                [[nodiscard]] inline GroupId& current_channel_group() { return this->cached_channel_group; }
+
                 /*
                  * permission stuff
                  */

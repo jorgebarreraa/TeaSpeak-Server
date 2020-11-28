@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ConnectedClient.h"
+#include "./shared/WhisperHandler.h"
 #include <json/json.h>
 #include <src/rtc/lib.h>
 
@@ -35,19 +36,20 @@ namespace ts::server {
             SpeakingClient(sql::SqlManager* a, const std::shared_ptr<VirtualServer>& b);
             ~SpeakingClient() override;
 
-            //Voice
+            /* TODO: Remove this method. Currently only the music but uses that to broadcast his audio */
             virtual void send_voice_packet(const pipes::buffer_view& /* voice packet data */, const VoicePacketFlags& /* flags */) = 0;
-            virtual bool shouldReceiveVoice(const std::shared_ptr<ConnectedClient> &sender);
+            bool should_handle_voice_packet(size_t /* size */);
 
-            //Whisper
+            virtual bool shouldReceiveVoice(const std::shared_ptr<ConnectedClient> &sender);
             bool shouldReceiveVoiceWhisper(const std::shared_ptr<ConnectedClient> &sender);
-            virtual void send_voice_whisper_packet(const pipes::buffer_view& /* teamspeak payload */, const pipes::buffer_view& /* teaspeak payload */, const VoicePacketFlags& /* flags */) = 0;
 
             inline std::chrono::milliseconds takeSpokenTime() {
                 auto time = this->speak_time;
                 this->speak_time = std::chrono::milliseconds(0);
                 return time;
             }
+
+            [[nodiscard]] inline whisper::WhisperHandler& whisper_handler() { return this->whisper_handler_; }
         protected:
             void tick(const std::chrono::system_clock::time_point &time) override;
 
@@ -58,9 +60,6 @@ namespace ts::server {
             command_result handleCommand(Command &command) override;
 
         public:
-            bool should_handle_voice_packet(size_t /* size */);
-            virtual void handlePacketVoiceWhisper(const pipes::buffer_view&, bool /* new */, bool /* head */);
-
             virtual void processJoin();
             void processLeave();
 
@@ -96,6 +95,8 @@ namespace ts::server {
                 //TeaSpeak
                 std::shared_ptr<Json::Value> identityData;
             } handshake;
+
+            whisper::WhisperHandler whisper_handler_;
 
             bool rtc_session_pending_describe{false};
             rtc::RTCClientId rtc_client_id{0};

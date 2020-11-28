@@ -383,9 +383,11 @@ void MusicClient::broadcast_music_stop() {
 
 
     SpeakingClient::VoicePacketFlags flags{};
-    for(const auto& cl : this->server->getClientsByChannel<SpeakingClient>(this->currentChannel))
-        if(cl->shouldReceiveVoice(_this.lock()))
+    for(const auto& cl : this->server->getClientsByChannel<SpeakingClient>(this->currentChannel)) {
+        if(cl->shouldReceiveVoice(_this.lock())) {
             cl->send_voice_packet(pipes::buffer_view{voice_buffer, voice_header_length}, flags);
+        }
+    }
 }
 
 void MusicClient::execute_music_tick(const shared_ptr<ts::music::PlayableSong>& song) {

@@ -16,6 +16,10 @@ using namespace std::chrono;
 using namespace ts::server;
 using namespace ts::protocol;
 
+constexpr static auto kMaxWhisperClientNameLength{30};
+constexpr static auto kWhisperClientUniqueIdLength{28}; /* base64 encoded SHA1 hash */
+constexpr static auto kWhisperMaxHeaderLength{2 + 2 + 1 + 2 + kWhisperClientUniqueIdLength + 1 + kMaxWhisperClientNameLength};
+
 VoiceClient::VoiceClient(const std::shared_ptr<VoiceServer>& server, const sockaddr_storage* address) : SpeakingClient(server->server->sql, server->server), voice_server(server) {
     assert(address);
     memtrack::allocated<VoiceClient>(this);
@@ -255,18 +259,84 @@ void VoiceClient::send_voice_packet(const pipes::buffer_view &voice_buffer, cons
     this->connection->send_packet(PacketType::VOICE, packet_flags, voice_buffer.data_ptr<void>(), voice_buffer.length());
 }
 
-void VoiceClient::send_voice_whisper_packet(const pipes::buffer_view &teamspeak_packet, const pipes::buffer_view &teaspeak_packet, const SpeakingClient::VoicePacketFlags &flags) {
-    PacketFlag::PacketFlags packet_flags{PacketFlag::None};
-    packet_flags |= flags.encrypted ? 0U : PacketFlag::Unencrypted;
-    packet_flags |= flags.head ? PacketFlag::Compressed : 0U;
-    packet_flags |= flags.fragmented ? PacketFlag::Fragmented : 0U;
-    packet_flags |= flags.new_protocol ? PacketFlag::NewProtocol : 0U;
+void VoiceClient::send_voice(const std::shared_ptr<SpeakingClient> &source_client, uint16_t seq_no, uint8_t codec, const void *payload, size_t payload_length) {
+    /* TODO: Somehow set the head (compressed) flag for beginning voice packets? */
+    auto packet = protocol::allocate_outgoing_packet(payload_length + 5);
+    packet->type_and_flags = protocol::PacketType::VOICE;
 
-    if(this->getType() == ClientType::CLIENT_TEASPEAK) {
-        this->connection->send_packet(PacketType::VOICE_WHISPER, packet_flags, teaspeak_packet.data_ptr<void>(), teaspeak_packet.length());
+    *((uint16_t*) packet->payload + 0) = htons(seq_no);
+    *((uint16_t*) packet->payload + 1) = htons(source_client->getClientId());
+    packet->payload[4] = codec;
+
+    if(payload) {
+        memcpy(packet->payload + 5, payload, payload_length);
     } else {
-        this->connection->send_packet(PacketType::VOICE_WHISPER, packet_flags, teamspeak_packet.data_ptr<void>(), teamspeak_packet.length());
+        assert(payload_length == 0);
     }
+
+    this->getConnection()->send_packet(packet);
+}
+
+void VoiceClient::send_voice_whisper(const std::shared_ptr<SpeakingClient> &source_client, uint16_t seq_no, uint8_t codec, const void *payload, size_t payload_length) {
+    bool head{false};
+    if(this->whisper_head_counter < 5) {
+        head = true;
+        this->whisper_head_counter++;
+    }
+    if(!payload) {
+        this->whisper_head_counter = 0;
+    }
+
+    protocol::OutgoingServerPacket* packet;
+    size_t payload_offset{0};
+
+    if(head && this->getType() == ClientType::CLIENT_TEASPEAK) {
+        auto uniqueId = source_client->getUid();
+        auto nickname = source_client->getDisplayName();
+
+        if(uniqueId.length() > kWhisperClientUniqueIdLength) {
+            logCritical(LOG_GENERAL, "Clients unique id is longer than the expected max length of {}. Unique length: {}", kWhisperClientUniqueIdLength, uniqueId.length());
+            return;
+        }
+
+        if(nickname.length() > kMaxWhisperClientNameLength) {
+            logCritical(LOG_GENERAL, "Clients name is longer than the expected max length of {}. Name length: {}", kMaxWhisperClientNameLength, nickname.length());
+            return;
+        }
+
+        packet = protocol::allocate_outgoing_packet(payload_length + 5 + kWhisperClientUniqueIdLength + 1 + nickname.length());
+        packet->type_and_flags |= protocol::PacketFlag::Compressed;
+
+        memset(packet->payload + payload_offset, 0, kWhisperClientUniqueIdLength);
+        memcpy(packet->payload + payload_offset, uniqueId.data(), uniqueId.length());
+        payload_offset += kWhisperClientUniqueIdLength;
+
+        packet->payload[payload_offset++] = nickname.length();
+        memcpy(packet->payload + payload_offset, nickname.data(), nickname.length());
+        payload_offset += nickname.length();
+    } else {
+        packet = protocol::allocate_outgoing_packet(payload_length + 5);
+    }
+    packet->type_and_flags |= protocol::PacketType::VOICE_WHISPER;
+
+    *((uint16_t*) &packet->payload[payload_offset]) = htons(seq_no);
+    payload_offset += 2;
+
+    *((uint16_t*) &packet->payload[payload_offset]) = htons(source_client->getClientId());
+    payload_offset += 2;
+
+    packet->payload[payload_offset] = codec;
+    payload_offset += 1;
+
+    if(payload) {
+        memcpy(packet->payload + payload_offset, payload, payload_length);
+        payload_offset += payload_length;
+    } else {
+        assert(payload_length == 0);
+    }
+    packet->payload_size = payload_offset;
+
+    this->getConnection()->send_packet(packet);
 }
 
 float VoiceClient::current_ping_deviation() {
@@ -279,8 +349,18 @@ float VoiceClient::current_packet_loss() const {
 void VoiceClient::processJoin() {
     SpeakingClient::processJoin();
     if(this->rtc_client_id > 0) {
-        auto sender = this->server->rtc_server().create_audio_source_supplier_sender(this->rtc_client_id);
-        assert(sender.has_value());
-        this->rtc_audio_supplier.reset(*sender);
+        {
+            /* Normal audio channel */
+            auto sender = this->server->rtc_server().create_audio_source_supplier_sender(this->rtc_client_id, 1);
+            assert(sender.has_value());
+            this->rtc_audio_supplier.reset(*sender);
+        }
+
+        {
+            /* Audio whisper channel */
+            auto sender = this->server->rtc_server().create_audio_source_supplier_sender(this->rtc_client_id, 2);
+            assert(sender.has_value());
+            this->rtc_audio_whisper_supplier.reset(*sender);
+        }
     }
 }

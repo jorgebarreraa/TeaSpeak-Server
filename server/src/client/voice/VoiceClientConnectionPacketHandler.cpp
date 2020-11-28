@@ -37,13 +37,31 @@ void VoiceClientConnection::handlePacketVoice(const protocol::ClientPacketParser
 
         sink.send_audio(vpacketId, false, vpacketId * 960, codec, std::string_view{payload.data_ptr<char>() + 3, payload.length() - 3});
     }
+
+    client->resetIdleTime();
+    client->updateSpeak(false, std::chrono::system_clock::now());
 }
 
 void VoiceClientConnection::handlePacketVoiceWhisper(const ts::protocol::ClientPacketParser &packet) {
     auto client = this->getCurrentClient();
     if(!client) return;
 
-    client->handlePacketVoiceWhisper(packet.payload(), (packet.flags() & PacketFlag::NewProtocol) > 0, (packet.flags() & PacketFlag::Compressed) > 0);
+    void* payload;
+    size_t payload_length;
+
+    if(!client->whisper_handler().process_packet(packet, payload, payload_length)) {
+        /* packet invalid or session failed to initialize */
+        return;
+    }
+
+    auto voice_packet_id = ntohs(*packet.payload().data_ptr<uint16_t>());
+    auto voice_codec = packet.payload().data_ptr<uint8_t>()[2];
+
+    auto& sink = client->rtc_audio_whisper_supplier;
+    sink.send_audio(voice_packet_id, false, voice_packet_id * 960, voice_codec, std::string_view{(const char*) payload, payload_length});
+
+    client->resetIdleTime();
+    client->updateSpeak(false, std::chrono::system_clock::now());
 }
 
 void VoiceClientConnection::handlePacketAck(const protocol::ClientPacketParser& packet) {

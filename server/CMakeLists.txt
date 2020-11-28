@@ -154,6 +154,7 @@ set(SERVER_SOURCE_FILES
         src/client/voice/ServerCommandExecutor.cpp
         src/client/voice/PingHandler.cpp
         src/client/voice/CryptSetupHandler.cpp
+        src/client/shared/WhisperHandler.cpp
 
         src/terminal/PipedTerminal.cpp
 

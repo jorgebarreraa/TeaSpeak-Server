@@ -105,15 +105,14 @@ namespace ts::server {
 
         public:
             void send_voice_packet(const pipes::buffer_view &view, const VoicePacketFlags &flags) override;
-            void send_voice_whisper_packet(const pipes::buffer_view &/* teamspeak packet */, const pipes::buffer_view &/* teaspeak packet */, const VoicePacketFlags &flags) override;
 
         protected:
 
             command_result handleCommand(Command &command) override;
             command_result handleCommandClientInit(Command &command) override;
 
-            command_result handleCommandSetWhisperTarget(Command &command);
-            command_result handleCommandClearWhisperTarget(Command &command);
+            command_result handleCommandWhisperSessionInitialize(Command &command);
+            command_result handleCommandWhisperSessionReset(Command &command);
     };
 }
 #endif

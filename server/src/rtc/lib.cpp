@@ -187,31 +187,32 @@ void librtc_callback_client_audio_sender_data(const void* callback_data_ptr, con
             return;
         }
 
-        /* TODO: Somehow set the head (compressed) flag for beginning voice packets? */
-        auto packet = protocol::allocate_outgoing_packet(length + 5);
-        packet->type_and_flags = protocol::PacketType::VOICE;
-
-        *((uint16_t*) packet->payload + 0) = htons(seq_no);
-        *((uint16_t*) packet->payload + 1) = htons(source_data->client_id);
-        packet->payload[4] = codec;
-        if(data) {
-            memcpy(packet->payload + 5, data, length);
-        } else {
-            assert(length == 0);
-        }
-
-        target_client->getConnection()->send_packet(packet);
-    } else {
+        target_client->send_voice(source_client, seq_no, codec, data, length);
+    } else if(mode == 1) {
         if(!target_client->shouldReceiveVoiceWhisper(source_client)) {
             return;
         }
 
-        /* FIXME: TODO! */
+        target_client->send_voice_whisper(source_client, seq_no, codec, data, length);
+    } else {
+        /* we've received audio with an invalid mode.... */
     }
 }
 
+void librtc_client_whisper_session_reset(const void* callback_data_ptr) {
+    auto callback_data = (LibCallbackData*) callback_data_ptr;
+
+    auto client = std::dynamic_pointer_cast<SpeakingClient>(callback_data->weak_ref.lock());
+    if(!client) { return; }
+
+    client->whisper_handler().handle_session_reset();
+
+    ts::command_builder notify{"notifywhispersessionreset"};
+    client->sendCommand(notify);
+}
+
 static NativeCallbacks native_callbacks{
-        .version = 3,
+        .version = 4,
 
         .log = librtc_callback_log,
         .free_client_data = librtc_callback_free_client_data,
@@ -224,7 +225,8 @@ static NativeCallbacks native_callbacks{
         .client_stream_start = librtc_callback_client_audio_start,
         .client_stream_stop = librtc_callback_client_audio_stop,
 
-        .client_audio_sender_data = librtc_callback_client_audio_sender_data
+        .client_audio_sender_data = librtc_callback_client_audio_sender_data,
+        .client_whisper_session_reset = librtc_client_whisper_session_reset
 };
 
 std::string_view rtc::version() {
@@ -248,36 +250,31 @@ Server::~Server() {
     librtc_destroy_server(this->server_ptr);
 }
 
-RTCClientId Server::create_rtp_client(const std::shared_ptr<server::SpeakingClient> &client, std::string& error) {
+RTCClientId Server::create_client(const std::shared_ptr<server::SpeakingClient> &client) {
     auto data = new LibCallbackData{
             .client_id = client->getClientId(),
             .weak_ref = client
     };
 
-    const char* error_ptr{nullptr};
-    auto client_id = librtc_create_rtp_client(this->server_ptr, data, &error_ptr);
-    if(client_id == 0) {
-        /* LibCallbackData will be automatically freed */
-
-        if(error_ptr) {
-            error.clear();
-            error.append(error_ptr);
-            librtc_free_str(error_ptr);
-        } else {
-            error = "unknown error";
-        }
-
-        return 0;
-    }
-    return client_id;
+    return librtc_create_client(this->server_ptr, data);
 }
 
-RTCClientId Server::create_native_client(const std::shared_ptr<server::SpeakingClient> &client) {
-    auto data = new LibCallbackData{
-            .client_id = client->getClientId(),
-            .weak_ref = client
-    };
-    return librtc_create_native_client(this->server_ptr, data);
+bool Server::initialize_rtc_connection(std::string &error, RTCClientId client_id) {
+    auto error_ptr = librtc_initialize_rtc_connection(this->server_ptr, client_id);
+    if(!error_ptr) { return true; }
+
+    error = std::string{error_ptr};
+    librtc_free_str(error_ptr);
+    return false;
+}
+
+bool Server::initialize_native_connection(std::string &error, RTCClientId client_id) {
+    auto error_ptr = librtc_initialize_native_connection(this->server_ptr, client_id);
+    if(!error_ptr) { return true; }
+
+    error = std::string{error_ptr};
+    librtc_free_str(error_ptr);
+    return false;
 }
 
 void Server::destroy_client(RTCClientId client_id) {
@@ -350,8 +347,8 @@ BroadcastStartResult Server::start_broadcast(uint32_t client_id, uint8_t btype, 
     }
 }
 
-std::optional<NativeAudioSourceSupplier> Server::create_audio_source_supplier_sender(uint32_t client_id) {
-    auto result = librtc_create_audio_source_supplier(this->server_ptr, client_id);
+std::optional<NativeAudioSourceSupplier> Server::create_audio_source_supplier_sender(uint32_t client_id, uint32_t stream_id) {
+    auto result = librtc_create_audio_source_supplier(this->server_ptr, client_id, stream_id);
     if(!result) { return std::nullopt; }
 
     return std::make_optional<NativeAudioSourceSupplier>(result);
@@ -359,6 +356,15 @@ std::optional<NativeAudioSourceSupplier> Server::create_audio_source_supplier_se
 
 void Server::destroy_channel(uint32_t channel_id) {
     librtc_destroy_channel(this->server_ptr, channel_id);
+}
+
+bool Server::configure_whisper_session(std::string &error, RTCClientId client_id, uint32_t source_stream_id, RTCClientId *client_ids, size_t client_id_count) {
+    auto error_ptr = librtc_whisper_configure(this->server_ptr, client_id, source_stream_id, client_ids, client_id_count);
+    if(!error_ptr) { return true; }
+
+    error = std::string{error_ptr};
+    librtc_free_str(error_ptr);
+    return false;
 }
 
 NativeAudioSourceSupplier::NativeAudioSourceSupplier(void *ptr) : sender_ptr{ptr} {}

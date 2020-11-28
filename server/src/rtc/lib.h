@@ -38,8 +38,9 @@ namespace ts::rtc {
             Server();
             ~Server();
 
-            RTCClientId create_rtp_client(const std::shared_ptr<server::SpeakingClient>& /* client */, std::string& /* error */);
-            RTCClientId create_native_client(const std::shared_ptr<server::SpeakingClient>& /* client */);
+            RTCClientId create_client(const std::shared_ptr<server::SpeakingClient>& /* client */);
+            bool initialize_rtc_connection(std::string& /* error */, RTCClientId /* client id */);
+            bool initialize_native_connection(std::string& /* error */, RTCClientId /* client id */);
             void destroy_client(RTCClientId /* client id */);
 
             /* RTC client actions */
@@ -50,13 +51,16 @@ namespace ts::rtc {
             void ice_candidates_finished(RTCClientId /* client id */);
 
             /* Native client actions */
-            std::optional<NativeAudioSourceSupplier> create_audio_source_supplier_sender(RTCClientId /* client id */);
+            std::optional<NativeAudioSourceSupplier> create_audio_source_supplier_sender(RTCClientId /* client id */, uint32_t /* stream id */);
 
             /* channel actions */
             uint32_t create_channel();
             ChannelAssignResult assign_channel(RTCClientId /* client id */, RTCChannelId /* channel id */);
             BroadcastStartResult start_broadcast(RTCClientId /* client id */, uint8_t /* broadcast type */, RTCStreamId /* stream id */);
             void destroy_channel(RTCChannelId /* channel id */);
+
+            /* whisper actions */
+            bool configure_whisper_session(std::string& /* error */, RTCClientId /* client id */, uint32_t /* source stream id */, RTCClientId* /* session members */, size_t /* session member count */);
         private:
             void* server_ptr{nullptr};
     };

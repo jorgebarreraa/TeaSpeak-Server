@@ -265,10 +265,11 @@ command_result WebClient::handleCommand(Command &command) {
             return result;
         }
     }
-    if(command.command() == "setwhispertarget") {
-        return this->handleCommandSetWhisperTarget(command);
-    } else if(command.command() == "clearwhispertarget") {
-        return this->handleCommandClearWhisperTarget(command);
+
+    if(command.command() == "whispersessioninitialize") {
+        return this->handleCommandWhisperSessionInitialize(command);
+    } else if(command.command() == "whispersessionreset") {
+        return this->handleCommandWhisperSessionReset(command);
     }
     return SpeakingClient::handleCommand(command);
 }
@@ -528,11 +529,7 @@ void WebClient::send_voice_packet(const pipes::buffer_view &view, const Speaking
     /* Should never be called! */
 }
 
-void WebClient::send_voice_whisper_packet(const pipes::buffer_view &, const pipes::buffer_view &teaspeak_packet, const SpeakingClient::VoicePacketFlags &flags) {
-    /* Should never be called! */
-}
-
-command_result WebClient::handleCommandSetWhisperTarget(Command &command) {
+command_result WebClient::handleCommandWhisperSessionInitialize(Command &command) {
     auto server = this->getServer();
     if(!server) {
         return command_result{error::server_unbound};
@@ -620,7 +617,7 @@ command_result WebClient::handleCommandSetWhisperTarget(Command &command) {
     return command_result{error::ok};
 }
 
-command_result WebClient::handleCommandClearWhisperTarget(Command &command) {
+command_result WebClient::handleCommandWhisperSessionReset(Command &command) {
     std::lock_guard whisper_buffer_lock{this->whisper.mutex};
     this->whisper.is_set = false;
     return command_result{error::ok};

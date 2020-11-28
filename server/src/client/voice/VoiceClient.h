@@ -90,11 +90,8 @@ namespace ts {
                 void handlePacketCommand(const pipes::buffer_view&);
             public:
                 void send_voice_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;
-                void send_voice_whisper_packet(
-                        const pipes::buffer_view &/* teamspeak packet */,
-                        const pipes::buffer_view &/* teaspeak packet */,
-                        const VoicePacketFlags &flags
-                ) override;
+                void send_voice(const std::shared_ptr<SpeakingClient>& /* source client */, uint16_t /* seq no */, uint8_t /* codec */, const void* /* payload */, size_t /* payload length */);
+                void send_voice_whisper(const std::shared_ptr<SpeakingClient>& /* source client */, uint16_t /* seq no */, uint8_t /* codec */, const void* /* payload */, size_t /* payload length */);
 
                 void processJoin() override;
             protected:
@@ -105,7 +102,10 @@ namespace ts {
                 bool final_disconnected = false;
 
                 rtc::NativeAudioSourceSupplier rtc_audio_supplier{};
+                rtc::NativeAudioSourceSupplier rtc_audio_whisper_supplier{};
+
                 uint16_t stop_seq_counter{0};
+                uint16_t whisper_head_counter{0};
 
                 //General TS3 manager commands
                 command_result handleCommandClientInit(Command&) override;
