@@ -45,9 +45,9 @@ namespace ts::rtc {
 
             /* RTC client actions */
             void reset_rtp_session(RTCClientId /* client */);
-            bool apply_remote_description(std::string& /* error */, RTCClientId /* client id */, uint32_t /* mode */, const std::string_view& /* description */);
+            bool apply_remote_description(std::string& /* error */, RTCClientId /* client id */, uint32_t /* mode */, const std::string& /* description */);
             bool generate_local_description(RTCClientId /* client id */, std::string& /* result */);
-            bool add_ice_candidate(std::string& /* error */, RTCClientId /* client id */, uint32_t /* media line */, const std::string_view& /* description */);
+            bool add_ice_candidate(std::string& /* error */, RTCClientId /* client id */, uint32_t /* media line */, const std::string& /* description */);
             void ice_candidates_finished(RTCClientId /* client id */);
 
             /* Native client actions */
