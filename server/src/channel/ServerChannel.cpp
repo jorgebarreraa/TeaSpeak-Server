@@ -90,6 +90,7 @@ std::shared_ptr<BasicChannel> ServerChannelTree::createChannel(ChannelId parentI
     std::shared_ptr<BasicChannel> channel = BasicChannelTree::createChannel(parentId, orderId, name);
     if(!channel) return channel;
 
+    /* TODO: Speed up (skip the database query) */
     auto properties = serverInstance->databaseHelper()->loadChannelProperties(this->server_ref.lock(), channel->channelId());
     for(const auto& prop : channel->properties().list_properties()) {
         if(prop.isModified()) { //Copy the already set properties

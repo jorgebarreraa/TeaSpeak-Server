@@ -640,6 +640,13 @@ namespace ts {
                         const std::shared_ptr<ConnectedClient>& /* sender target */
                 );
 
+                /* Function to execute the channel edit. We're not checking for any permissions */
+                ts::command_result execute_channel_edit(
+                        ChannelId& /* channel id */,
+                        const std::map<property::ChannelProperties, std::string>& /* values */,
+                        bool /* is channel create */
+                );
+
                 inline std::string notify_response_command(const std::string_view& notify) {
                     if(this->getExternalType() == ClientType::CLIENT_TEAMSPEAK)
                         return std::string(notify);
