@@ -61,10 +61,4 @@ cp "${library_path}" . || { echo "failed to copy libteaspeak_rtc.so"; exit 1; }
 
 # Doing some prostprocessing
 chmod 755 *
-for file in *.so*; do
-    echo "Editing rpath for $file"
-    strip --strip-all "$file"
-    patchelf --set-rpath "./libs/:./" "$file"
-done
-
 echo "All libraries have been copied successfully"

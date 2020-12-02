@@ -11,6 +11,7 @@ cp env/buildVersion.txt .
 rm -r env
 mkdir env
 cd env
+
 [[ $? -ne 0 ]] && {
   echo "Failed to create the env"
   exit 1
@@ -46,6 +47,12 @@ mv buildVersion.txt env/buildVersion.txt
 
 ./generate_libraries.sh || {
     echo "Failed to generate libraries! ($?)"
+    exit 1
+}
+
+
+./make_symbol.sh || {
+    echo "Failed to generate debug symbols"
     exit 1
 }
 

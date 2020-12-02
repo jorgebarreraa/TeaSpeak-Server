@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 
+# shellcheck disable=SC2207
 BUILD_INFO=($(cat build_version.txt))
 BUILD_FULL_NAME=${BUILD_INFO[0]}
 BUILD_NAME=${BUILD_INFO[1]}
@@ -22,18 +23,22 @@ echo -e "# Version: ${BUILD_FULL_NAME}
 
 {\"build_name\": \"${BUILD_FULL_NAME}\", \"build_version\": \"${BUILD_NAME}\", \"build_index\": ${BUILD_VERSION}}" > buildVersion.txt
 
-#Create a copy and save unstripped
-cp TeaSpeakServer TeaSpeakServerTmp
-rm TeaSpeakServer
-mv TeaSpeakServerTmp TeaSpeakServer
-
+echo "Stripping symbols"
 strip -s -p -v TeaSpeakServer || { echo "failed to strip symbols!"; exit 1; }
 patchelf --set-rpath ./libs/ TeaSpeakServer || { echo "failed to set rpath!"; exit 1; }
+
+cd libs/ || exit 1
+for file in *.so*; do
+    echo "Editing rpath for $file"
+    strip --strip-all "$file"
+    patchelf --set-rpath "./libs/:./" "$file"
+done
+cd ..
+
 tar --dereference -cvf - * | gzip -f -9 > "../${BUILD_FILENAME}"
 [[ $? -ne 0 ]] && { echo "failed to package server"; exit 1; }
 
 cd ..
 rm -r finalenv
-./make_symbol.sh
 
 echo "Package created (${BUILD_FILENAME})"
