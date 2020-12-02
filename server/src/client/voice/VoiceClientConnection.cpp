@@ -177,9 +177,13 @@ void VoiceClientConnection::callback_packet_decoded(void *ptr_this, const ts::pr
             connection->handlePacketPong(packet);
             break;
 
+        case protocol::INIT1:
+            /* We've received an init1 packet here. The connection should not send that kind of packets... */
+            break;
+
         default:
-            assert(false);
             logError(connection->virtual_server_id_, "{} Received hand decoded packet, but we've no method to handle it. Dropping packet.", connection->log_prefix());
+            assert(false);
             break;
     }
 }
