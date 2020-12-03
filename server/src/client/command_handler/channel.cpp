@@ -1119,6 +1119,8 @@ command_result ConnectedClient::handleCommandChannelEdit(Command &cmd) {
                 default:
                     return command_result{error::parameter_invalid, "channel_conversation_mode"};
             }
+        } else if(key == "channel_sidebar_mode") {
+            ACTION_REQUIRES_PERMISSION(permission::b_channel_create_modify_sidebar_mode, 1, channel_id);
         } else {
             logCritical(
                     this->getServerId(),
@@ -1275,6 +1277,19 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
                         case ChannelConversationMode::CHANNELCONVERSATIONMODE_PRIVATE:
                         case ChannelConversationMode::CHANNELCONVERSATIONMODE_PUBLIC:
                         case ChannelConversationMode::CHANNELCONVERSATIONMODE_NONE:
+                            break;
+
+                        default:
+                            return command_result{error::parameter_invalid, std::string{property::describe(property).name}};
+                    }
+                    break;
+                }
+
+                case property::CHANNEL_SIDEBAR_MODE: {
+                    switch (converter<ChannelSidebarMode>::from_string_view(value)) {
+                        case ChannelSidebarMode::CHANNELSIDEBARMODE_CONVERSATION:
+                        case ChannelSidebarMode::CHANNELSIDEBARMODE_DESCRIPTION:
+                        case ChannelSidebarMode::CHANNELSIDEBARMODE_FILE_TRANSFER:
                             break;
 
                         default:
