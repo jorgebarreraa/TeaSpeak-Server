@@ -1373,13 +1373,13 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
                 ADD_NOTE_RELOADABLE();
             }
             {
-                CREATE_BINDING("teamspeak_message", FLAG_RELOADABLE);
+                CREATE_BINDING("teamspeak_message", 0); /* No reload flag else we could just manipulate the licensing thing */
                 BIND_STRING(config::server::clients::extra_welcome_message_teamspeak, "");
                 ADD_DESCRIPTION("Add an extra welcome message for TeamSpeak client users");
                 ADD_NOTE_RELOADABLE();
             }
             {
-                CREATE_BINDING("teamspeak_message_type", FLAG_RELOADABLE);
+                CREATE_BINDING("teamspeak_message_type", 0); /* No reload flag else we could just manipulate the licensing thing */
                 BIND_INTEGRAL(config::server::clients::extra_welcome_message_type_teamspeak, WelcomeMessageType::WELCOME_MESSAGE_TYPE_NONE, WelcomeMessageType::WELCOME_MESSAGE_TYPE_MIN, WelcomeMessageType::WELCOME_MESSAGE_TYPE_MAX);
                 ADD_DESCRIPTION("The welcome message type modes");
                 ADD_DESCRIPTION(std::to_string(WelcomeMessageType::WELCOME_MESSAGE_TYPE_NONE) + " - None, do nothing");

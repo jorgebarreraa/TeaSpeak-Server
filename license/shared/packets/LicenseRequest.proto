@@ -45,12 +45,13 @@ message ServerValidation {
 }
 
 message LicenseResponse {
-    required bool valid                 = 1;
-    optional string invalid_reason      = 5; /* in protocol version 2 the blacklist.reason field will contain the message */
+    required bool valid                         = 1;
+    optional string invalid_reason              = 5; /* in protocol version 2 the blacklist.reason field will contain the message */
 
-    required Blacklist blacklist        = 2;
-    optional LicenseInfo license_info   = 3; //Only available when ServerValidation::license_info = true
-    optional bool update_pending        = 4; /* if an update is pending */
+    required Blacklist blacklist                = 2;
+    optional LicenseInfo license_info           = 3; //Only available when ServerValidation::license_info = true
+    optional bool update_pending                = 4; /* if an update is pending */
+    optional bool deprecate_third_party_clients = 6;
 }
 
 message PropertyUpdateRequest {

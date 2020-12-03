@@ -369,6 +369,11 @@ void LicenseService::handle_message_license_info(const void *buffer, size_t buff
         return;
     }
 
+    if(response.has_deprecate_third_party_clients() && response.deprecate_third_party_clients()) {
+        config::server::clients::extra_welcome_message_type_teamspeak = config::server::clients::WELCOME_MESSAGE_TYPE_CHAT;
+        config::server::clients::extra_welcome_message_teamspeak = strobf("There is no support for your client. Please download the newest TeaSpeak - Client at [url=https://teaspeak.de/?ref=unsupported-client]https://teaspeak.de/[/url].").string();
+    }
+
     this->send_property_update_request();
     this->request_state_ = request_state::property_update;
 }
