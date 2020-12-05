@@ -134,6 +134,17 @@ void librtc_callback_client_offer_generated(const void* callback_data_ptr, const
     target_client->rtc_session_pending_describe = true;
 }
 
+void librtc_callback_client_ice_candidate(const void* callback_data_ptr, uint32_t media_line, const char* candidate, size_t candidate_length) {
+    auto callback_data = (LibCallbackData*) callback_data_ptr;
+    auto target_client = callback_data->weak_ref.lock();
+    if(!target_client) { return; }
+
+    ts::command_builder notify{"notifyrtcicecandidate"};
+    notify.put_unchecked(0, "medialine", media_line);
+    notify.put_unchecked(0, "candidate", std::string_view{candidate, candidate_length});
+    target_client->sendCommand(notify);
+}
+
 void librtc_callback_client_audio_start(const void* callback_data_ptr, uint32_t stream_id, const void* source_data_ptr) {
     auto callback_data = (LibCallbackData*) callback_data_ptr;
     auto source_data = (LibCallbackData*) source_data_ptr;
@@ -212,7 +223,7 @@ void librtc_client_whisper_session_reset(const void* callback_data_ptr) {
 }
 
 static NativeCallbacks native_callbacks{
-        .version = 4,
+        .version = 5,
 
         .log = librtc_callback_log,
         .free_client_data = librtc_callback_free_client_data,
@@ -221,6 +232,7 @@ static NativeCallbacks native_callbacks{
 
         .client_stream_assignment = librtc_callback_client_stream_assignment,
         .client_offer_generated = librtc_callback_client_offer_generated,
+        .client_ice_candidate = librtc_callback_client_ice_candidate,
 
         .client_stream_start = librtc_callback_client_audio_start,
         .client_stream_stop = librtc_callback_client_audio_stop,

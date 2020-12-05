@@ -24,12 +24,13 @@ CryptSetupHandler::CryptSetupHandler(VoiceClientConnection *connection) : connec
 CryptSetupHandler::CommandHandleResult CryptSetupHandler::handle_command(const std::string_view &payload) {
     std::variant<ts::command_result, CommandHandleResult>(CryptSetupHandler::*command_handler)(const ts::command_parser&) = nullptr;
 
-    if(payload.starts_with("clientinitiv"))
+    if(payload.starts_with("clientinitiv")) {
         command_handler = &CryptSetupHandler::handleCommandClientInitIv;
-    else if(payload.starts_with("clientek"))
+    } else if(payload.starts_with("clientek")) {
         command_handler = &CryptSetupHandler::handleCommandClientEk;
-    else if(payload.starts_with("clientinit"))
+    } else if(payload.starts_with("clientinit")) {
         command_handler = &CryptSetupHandler::handleCommandClientInit;
+    }
 
     if(!command_handler)
         return CommandHandleResult::PASS_THROUGH;
