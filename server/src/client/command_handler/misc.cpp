@@ -551,12 +551,15 @@ command_result ConnectedClient::handleCommandSendTextMessage(Command &cmd) {
         ConnectedLockedClient target{this->server->find_client_by_id(cmd["target"].as<ClientId>())};
         if (!target) return command_result{error::client_invalid_id};
 
-        bool chat_open = false;
+        bool chat_open{false};
         {
 
-            shared_lock channel_lock(this->channel_lock);
-            this->openChats.erase(remove_if(this->openChats.begin(), this->openChats.end(), [](const weak_ptr<ConnectedClient>& weak) { return !weak.lock(); }), this->openChats.end());
-            for(const auto& entry : this->openChats) {
+            std::unique_lock self_channel_lock{this->channel_lock};
+            this->open_private_conversations.erase(std::remove_if(this->open_private_conversations.begin(), this->open_private_conversations.end(), [](const weak_ptr<ConnectedClient>& weak) {
+                return !weak.lock();
+            }), this->open_private_conversations.end());
+
+            for(const auto& entry : this->open_private_conversations) {
                 if(entry.lock() == target) {
                     chat_open = true;
                     break;
@@ -565,24 +568,30 @@ command_result ConnectedClient::handleCommandSendTextMessage(Command &cmd) {
         }
 
         if(!chat_open) {
-            if (target.client == this)
+            if(target.client == this) {
                 ACTION_REQUIRES_PERMISSION(permission::b_client_even_textmessage_send, 1, this->getChannelId());
-            if(!permission::v2::permission_granted(target->calculate_permission(permission::i_client_needed_private_textmessage_power, target->getClientId()), this->calculate_permission(permission::i_client_private_textmessage_power, this->getClientId()), false))
+            }
+
+            if(!permission::v2::permission_granted(target->calculate_permission(permission::i_client_needed_private_textmessage_power, target->getClientId()), this->calculate_permission(permission::i_client_private_textmessage_power, this->getClientId()), false)) {
                 return command_result{permission::i_client_private_textmessage_power};
+            }
 
 
             {
-                unique_lock channel_lock(target->get_channel_lock());
-                target->openChats.push_back(_this);
+                std::unique_lock target_channel_lock{target->get_channel_lock()};
+                target->open_private_conversations.push_back(_this);
             }
 
             {
-                unique_lock channel_lock(this->channel_lock);
-                this->openChats.push_back(target.client);
+                std::unique_lock self_channel_lock{this->channel_lock};
+                this->open_private_conversations.push_back(target.client);
             }
         }
 
-        if(this->handleTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, cmd["msg"], target.client)) return command_result{error::ok};
+        if(this->handleTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, cmd["msg"], target.client)) {
+            return command_result{error::ok};
+        }
+
         target->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, _this.lock(), target->getClientId(), 0, timestamp, cmd["msg"].string());
         this->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, _this.lock(), target->getClientId(), 0, timestamp, cmd["msg"].string());
     } else if (cmd["targetmode"] == ChatMessageMode::TEXTMODE_CHANNEL) {

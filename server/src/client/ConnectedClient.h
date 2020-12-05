@@ -328,7 +328,7 @@ namespace ts {
 
                 std::deque<std::weak_ptr<ConnectedClient>> visibleClients{}; /* variable locked with channel_lock */
                 std::deque<std::weak_ptr<ConnectedClient>> mutedClients{}; /* variable locked with channel_lock */
-                std::deque<std::weak_ptr<ConnectedClient>> openChats{}; /* variable locked with channel_lock */
+                std::deque<std::weak_ptr<ConnectedClient>> open_private_conversations{}; /* variable locked with channel_lock */
 
                 std::chrono::system_clock::time_point lastNeededNotify;
                 std::shared_ptr<BasicChannel> lastNeededPermissionNotifyChannel = nullptr;
