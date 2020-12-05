@@ -112,7 +112,7 @@ namespace ts {
                 command_result handleCommandClientDisconnect(Command&);
 
                 //Locked by finalDisconnect, disconnect and close connection
-                std::shared_ptr<threads::Thread> flushing_thread;
+                std::shared_ptr<std::thread> flushing_thread;
 
                 ServerCommandExecutor server_command_executor_{this};
 
