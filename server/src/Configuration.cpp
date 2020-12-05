@@ -1460,12 +1460,14 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             ADD_DESCRIPTION("Disable/enable the possibility to connect via the TeaSpeak web client");
             ADD_NOTE("If you've disabled this feature the TeaClient wound be able to join too.");
         }
+        /* LibNice has been build without this
         {
             CREATE_BINDING("upnp", 0);
             BIND_BOOL(config::web::enable_upnp, false);
             ADD_DESCRIPTION("Disable/enable UPNP support");
             ADD_SENSITIVE();
         }
+         */
         {
             BIND_GROUP(ssl)
             {
