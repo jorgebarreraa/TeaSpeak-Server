@@ -32,6 +32,19 @@ namespace ts::rtc {
         UnknownError
     };
 
+    enum struct VideoBroadcastType {
+        Camera = 0,
+        Screen = 1
+    };
+
+    enum struct VideoBroadcastJoinResult {
+        Success,
+        InvalidClient,
+        InvalidBroadcast,
+        InvalidBroadcastType,
+        UnknownError
+    };
+
     class NativeAudioSourceSupplier;
     class Server {
         public:
@@ -57,6 +70,8 @@ namespace ts::rtc {
             uint32_t create_channel();
             ChannelAssignResult assign_channel(RTCClientId /* client id */, RTCChannelId /* channel id */);
             BroadcastStartResult start_broadcast(RTCClientId /* client id */, uint8_t /* broadcast type */, RTCStreamId /* stream id */);
+            VideoBroadcastJoinResult join_video_broadcast(RTCClientId /* client id */, RTCClientId /* target id */, VideoBroadcastType /* broadcast type */);
+            void leave_video_broadcast(RTCClientId /* client id */, RTCClientId /* target id */, VideoBroadcastType /* broadcast type */);
             void destroy_channel(RTCChannelId /* channel id */);
 
             /* whisper actions */

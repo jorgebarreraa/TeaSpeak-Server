@@ -5,6 +5,12 @@
 extern "C" {
 #endif
 
+struct BroadcastInfo {
+    uint32_t broadcasting_client_id;
+    const void* broadcasting_client_data;
+    uint8_t broadcast_type;
+};
+
 /* Attention: Do not call any librtc functions within being in the callback, only librtc_destroy_client is allowed */
 struct NativeCallbacks {
     uint32_t version;
@@ -21,6 +27,7 @@ struct NativeCallbacks {
     void(*client_stream_start)(const void* /* callback data */, uint32_t /* stream id */, const void* /* source callback data */);
     void(*client_stream_stop)(const void* /* callback data */, uint32_t /* stream id */, const void* /* source callback data */);
 
+    void(*client_video_broadcast_info)(const void* const* /* callback data array */, uint32_t /* callback data length */, const BroadcastInfo* /* broadcasts */, uint32_t /* broadcast count */);
     void(*client_audio_sender_data)(const void* /* callback data */, const void* /* source callback data */, uint8_t /* mode */, uint16_t /* seq. no. */, uint8_t /* codec */, const void* /* data */, uint32_t /* length */);
 
     void(*client_whisper_session_reset)(const void* /* callback data */);
@@ -71,6 +78,8 @@ extern void librtc_destroy_audio_source_supplier(void* /* sender */);
 extern uint32_t librtc_create_channel(void* /* server */);
 extern uint32_t librtc_assign_channel(void* /* server */, uint32_t /* client id */, uint32_t /* channel id */);
 extern uint32_t librtc_client_broadcast(void* /* server */, uint32_t /* client id */, uint8_t /* broadcast type */, uint32_t /* stream id */);
+extern uint32_t librtc_video_broadcast_join(void* /* server */, uint32_t /* client id */, uint32_t /* target client id */, uint8_t /* broadcast type */);
+extern void librtc_video_broadcast_leave(void* /* server */, uint32_t /* client id */, uint32_t /* target client id */, uint8_t /* broadcast type */);
 extern void librtc_destroy_channel(void* /* server */, uint32_t /* channel */);
 
 extern const char* librtc_whisper_configure(void* /* server */, uint32_t /* client id */, uint32_t /* source stream id */, uint32_t* /* client ids */, uint32_t /* client id count */);

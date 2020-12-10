@@ -165,6 +165,31 @@ void librtc_callback_client_audio_start(const void* callback_data_ptr, uint32_t 
     target_client->sendCommand(notify);
 }
 
+void librtc_callback_client_video_broadcast_info(const void* const* callback_data_array, uint32_t callback_data_length, const BroadcastInfo* broadcasts, uint32_t broadcast_count) {
+    ts::command_builder notify{"notifybroadcastvideo", 32, broadcast_count};
+
+    size_t bulk_index{0};
+    for(size_t index{0}; index < broadcast_count; index++) {
+        auto& broadcast = broadcasts[index];
+        auto source_data = (LibCallbackData*) broadcast.broadcasting_client_data;
+        auto source_client = source_data->weak_ref.lock();
+        if(!source_client) { continue; }
+
+        auto bulk = notify.bulk(bulk_index++);
+        bulk.put_unchecked("bt", broadcast.broadcast_type);
+        bulk.put_unchecked("bid", broadcast.broadcasting_client_id);
+        bulk.put_unchecked("sclid", source_client->getClientId());
+    }
+
+    for(size_t index{0}; index < callback_data_length; index++) {
+        auto client_data = (LibCallbackData*) callback_data_array[index];
+        auto client = client_data->weak_ref.lock();
+        if(!client) { continue; }
+
+        client->sendCommand(notify);
+    }
+}
+
 void librtc_callback_client_audio_stop(const void* callback_data_ptr, uint32_t stream_id, const void* source_data_ptr) {
     auto callback_data = (LibCallbackData*) callback_data_ptr;
     auto source_data = (LibCallbackData*) source_data_ptr;
@@ -223,7 +248,7 @@ void librtc_client_whisper_session_reset(const void* callback_data_ptr) {
 }
 
 static NativeCallbacks native_callbacks{
-        .version = 5,
+        .version = 6,
 
         .log = librtc_callback_log,
         .free_client_data = librtc_callback_free_client_data,
@@ -236,6 +261,8 @@ static NativeCallbacks native_callbacks{
 
         .client_stream_start = librtc_callback_client_audio_start,
         .client_stream_stop = librtc_callback_client_audio_stop,
+
+        .client_video_broadcast_info = librtc_callback_client_video_broadcast_info,
 
         .client_audio_sender_data = librtc_callback_client_audio_sender_data,
         .client_whisper_session_reset = librtc_client_whisper_session_reset
@@ -357,6 +384,21 @@ BroadcastStartResult Server::start_broadcast(uint32_t client_id, uint8_t btype, 
         case 0x04: return BroadcastStartResult::InvalidStreamId;
         default: return BroadcastStartResult::UnknownError;
     }
+}
+
+VideoBroadcastJoinResult Server::join_video_broadcast(RTCClientId client_id, RTCClientId target_client_id, VideoBroadcastType video_broadcast_type) {
+    auto result = librtc_video_broadcast_join(this->server_ptr, client_id, target_client_id, (uint8_t) video_broadcast_type);
+    switch(result) {
+        case 0x00: return VideoBroadcastJoinResult::Success;
+        case 0x01: return VideoBroadcastJoinResult::InvalidBroadcastType;
+        case 0x02: return VideoBroadcastJoinResult::InvalidClient;
+        case 0x03: return VideoBroadcastJoinResult::InvalidBroadcast;
+        default: return VideoBroadcastJoinResult::UnknownError;
+    }
+}
+
+void Server::leave_video_broadcast(RTCClientId client_id, RTCClientId target_client_id, VideoBroadcastType video_broadcast_type) {
+    librtc_video_broadcast_leave(this->server_ptr, client_id, target_client_id, (uint8_t) video_broadcast_type);
 }
 
 std::optional<NativeAudioSourceSupplier> Server::create_audio_source_supplier_sender(uint32_t client_id, uint32_t stream_id) {

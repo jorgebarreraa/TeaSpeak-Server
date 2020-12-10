@@ -71,6 +71,8 @@ namespace ts::server {
             virtual command_result handleCommandRtcSessionReset(Command &command);
             virtual command_result handleCommandRtcIceCandidate(Command &);
             virtual command_result handleCommandRtcBroadcast(Command &);
+            virtual command_result handleCommandBroadcastVideoJoin(Command &);
+            virtual command_result handleCommandBroadcastVideoLeave(Command &);
 
             void triggerVoiceEnd();
             inline void updateSpeak(bool onlyUpdate, const std::chrono::system_clock::time_point &time);
