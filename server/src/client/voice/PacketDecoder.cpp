@@ -40,8 +40,9 @@ PacketDecoder::~PacketDecoder() {
 
 void PacketDecoder::reset() {
     std::lock_guard buffer_lock(this->packet_buffer_lock);
-    for(auto& buffer : this->_command_fragment_buffers)
+    for(auto& buffer : this->_command_fragment_buffers) {
         buffer.reset();
+    }
 }
 
 PacketProcessResult PacketDecoder::process_incoming_data(ClientPacketParser &packet_parser, std::string& error) {
