@@ -74,7 +74,7 @@ uint32_t librtc_callback_rtc_configure(const void* callback_data_ptr, void* conf
     options.ice_tcp = config::web::tcp_enabled;
     options.ice_udp = config::web::udp_enabled;
     options.ice_upnp = config::web::enable_upnp;
-    options.max_port = config::web::webrtc_port_min;
+    options.min_port = config::web::webrtc_port_min;
     options.max_port = config::web::webrtc_port_max;
 
     std::string stun_host{config::web::stun_host};
@@ -318,6 +318,10 @@ bool Server::initialize_native_connection(std::string &error, RTCClientId client
 
 void Server::destroy_client(RTCClientId client_id) {
     librtc_destroy_client(this->server_ptr, client_id);
+}
+
+bool Server::client_video_stream_count(uint32_t client_id, uint32_t *camera, uint32_t *desktop) {
+    return librtc_client_video_stream_count(this->server_ptr, client_id, camera, desktop) == 0;
 }
 
 void Server::reset_rtp_session(RTCClientId client_id) {

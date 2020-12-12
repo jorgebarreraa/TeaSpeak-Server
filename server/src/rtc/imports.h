@@ -65,6 +65,8 @@ extern const char* librtc_apply_remote_description(void* /* server */, uint32_t 
 extern const char* librtc_generate_local_description(void* /* server */, uint32_t /* client id */, char** /* description */);
 extern const char* librtc_add_ice_candidate(void* /* server */, uint32_t /* client id */, uint32_t /* media line */, const char* /* candidate */);
 
+extern uint32_t librtc_client_video_stream_count(void* /* server */, uint32_t /* client id */, uint32_t* /* camera count */, uint32_t* /* screen count */);
+
 extern void* librtc_create_audio_source_supplier(void* /* server */, uint32_t /* client id */, uint32_t /* stream id */);
 extern void librtc_audio_source_supply(void* /* sender */,
                                        uint16_t /* seq no */,

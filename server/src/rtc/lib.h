@@ -56,6 +56,8 @@ namespace ts::rtc {
             bool initialize_native_connection(std::string& /* error */, RTCClientId /* client id */);
             void destroy_client(RTCClientId /* client id */);
 
+            bool client_video_stream_count(uint32_t /* client id */, uint32_t* /* camera count */, uint32_t* /* screen count */);
+
             /* RTC client actions */
             void reset_rtp_session(RTCClientId /* client */);
             bool apply_remote_description(std::string& /* error */, RTCClientId /* client id */, uint32_t /* mode */, const std::string& /* description */);

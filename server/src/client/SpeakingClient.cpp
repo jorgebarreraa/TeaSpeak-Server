@@ -716,18 +716,48 @@ command_result SpeakingClient::handleCommandRtcBroadcast(Command &command) {
     CMD_REQ_SERVER;
     CMD_CHK_AND_INC_FLOOD_POINTS(15);
 
-    /* TODO: Filter out duplicates */
-
     std::vector<std::tuple<uint8_t, uint32_t>> broadcasts{};
     broadcasts.reserve(command.bulkCount());
 
     for(size_t index{0}; index < command.bulkCount(); index++) {
         auto& bulk = command[index];
-        broadcasts.push_back(std::make_tuple(bulk["type"], bulk.has("ssrc") ? bulk["ssrc"].as<uint32_t>() : (uint32_t) 0));
+
+        auto ssrc = bulk.has("ssrc") ? bulk["ssrc"].as<uint32_t>() : (uint32_t) 0;
+        auto type = bulk["type"].as<uint8_t>();
+
+        for(const auto& entry : broadcasts) {
+            if(std::get<0>(entry) == type) {
+                return ts::command_result{error::parameter_constraint_violation};
+            }
+        }
+
+        broadcasts.push_back(std::make_tuple(type, ssrc));
     }
+
+    /* TODO: Apply constraints like bandwidth? */
 
     ts::command_result_bulk result{};
     for(size_t index{0}; index < command.bulkCount(); index++) {
+        auto broadcast_type = std::get<0>(broadcasts[index]);
+        switch(broadcast_type) {
+            case 2:
+                if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_video_camera, this->getChannelId()), false)) {
+                    result.emplace_result(permission::b_video_camera);
+                    continue;
+                }
+                break;
+
+            case 3:
+                if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_video_screen, this->getChannelId()), false)) {
+                    result.emplace_result(permission::b_video_screen);
+                    continue;
+                }
+                break;
+
+            default:
+                break;
+        }
+
         auto broadcast_result = this->server->rtc_server().start_broadcast(this->rtc_client_id, std::get<0>(broadcasts[index]), std::get<1>(broadcasts[index]));
         switch(broadcast_result) {
             case rtc::BroadcastStartResult::Success:
@@ -755,10 +785,45 @@ command_result SpeakingClient::handleCommandRtcBroadcast(Command &command) {
 
 command_result SpeakingClient::handleCommandBroadcastVideoJoin(Command &cmd) {
     CMD_REQ_SERVER;
-    CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
     auto broadcast_type = (rtc::VideoBroadcastType) cmd["bt"].as<uint8_t>();
     auto broadcast_id = cmd["bid"].as<uint32_t>();
+
+    if(broadcast_id != this->rtc_client_id) {
+        CMD_CHK_AND_INC_FLOOD_POINTS(25);
+
+        /* the broadcast is is actually the rtc client id of the broadcaster */
+        uint32_t camera_streams, screen_streams;
+        if(!this->server->rtc_server().client_video_stream_count(this->rtc_client_id, &camera_streams, &screen_streams)) {
+            return ts::command_result{error::vs_critical, "failed to count client streams"};
+        }
+
+        if(!permission::v2::permission_granted(camera_streams + screen_streams, this->calculate_permission(permission::i_video_max_streams, this->getChannelId()), false)) {
+            return ts::command_result{permission::i_video_max_streams};
+        }
+
+        switch(broadcast_type) {
+            case rtc::VideoBroadcastType::Camera:
+                if(!permission::v2::permission_granted(camera_streams, this->calculate_permission(permission::i_video_max_camera_streams, this->getChannelId()), false)) {
+                    return ts::command_result{permission::i_video_max_camera_streams};
+                }
+                break;
+
+            case rtc::VideoBroadcastType::Screen:
+                if(!permission::v2::permission_granted(screen_streams, this->calculate_permission(permission::i_video_max_screen_streams, this->getChannelId()), false)) {
+                    return ts::command_result{permission::i_video_max_screen_streams};
+                }
+                break;
+
+            default:
+                return ts::command_result{error::broadcast_invalid_type};
+        }
+    } else {
+        CMD_CHK_AND_INC_FLOOD_POINTS(5);
+        /* The client is free to join his own broadcast */
+    }
+
+    /* TODO: Configure the broadcast? */
 
     using VideoBroadcastJoinResult = rtc::VideoBroadcastJoinResult;
     switch(this->server->rtc_server().join_video_broadcast(this->rtc_client_id, broadcast_id, broadcast_type)) {

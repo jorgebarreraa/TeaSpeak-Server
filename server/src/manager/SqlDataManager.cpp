@@ -45,7 +45,7 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
 #define CURRENT_DATABASE_VERSION 17
-#define CURRENT_PERMISSION_VERSION 6
+#define CURRENT_PERMISSION_VERSION 7
 
 #define CLIENT_UID_LENGTH "64"
 #define CLIENT_NAME_LENGTH "128"
@@ -834,6 +834,43 @@ bool SqlDataManager::update_permissions(std::string &error) {
                     return false;
 
                 perm_version(6);
+
+            case 6:
+
+#define do_auto_update(type, name, value, granted) \
+if(!auto_update(permission::update::type, name, {value, value != permNotGranted}, false, false, {granted, granted != permNotGranted})) \
+    return false;
+
+                do_auto_update(QUERY_ADMIN, "b_video_screen", 1, 100);
+                do_auto_update(QUERY_ADMIN, "b_video_camera", 1, 100);
+                do_auto_update(QUERY_ADMIN, "i_video_max_kbps", 20 * 1000 * 1000, 100);
+                do_auto_update(QUERY_ADMIN, "i_video_max_streams", permNotGranted, 100);
+                do_auto_update(QUERY_ADMIN, "i_video_max_screen_streams", permNotGranted, 100);
+                do_auto_update(QUERY_ADMIN, "i_video_max_camera_streams", permNotGranted, 100);
+
+                do_auto_update(SERVER_ADMIN, "b_video_screen", 1, 100);
+                do_auto_update(SERVER_ADMIN, "b_video_camera", 1, 100);
+                do_auto_update(SERVER_ADMIN, "i_video_max_kbps", 20 * 1000 * 1000, 100);
+                do_auto_update(SERVER_ADMIN, "i_video_max_streams", permNotGranted, 100);
+                do_auto_update(SERVER_ADMIN, "i_video_max_screen_streams", permNotGranted, 100);
+                do_auto_update(SERVER_ADMIN, "i_video_max_camera_streams", permNotGranted, 100);
+
+                do_auto_update(SERVER_NORMAL, "b_video_screen", 1, 100);
+                do_auto_update(SERVER_NORMAL, "b_video_camera", 1, 100);
+                do_auto_update(SERVER_NORMAL, "i_video_max_kbps", 5 * 1000 * 1000, 100);
+                do_auto_update(SERVER_NORMAL, "i_video_max_streams", 20, 100);
+                do_auto_update(SERVER_NORMAL, "i_video_max_screen_streams", 2, 100);
+                do_auto_update(SERVER_NORMAL, "i_video_max_camera_streams", 20, 100);
+
+                do_auto_update(SERVER_GUEST, "b_video_screen", 1, 100);
+                do_auto_update(SERVER_GUEST, "b_video_camera", 1, 100);
+                do_auto_update(SERVER_GUEST, "i_video_max_kbps", 2500 * 1000, 100);
+                do_auto_update(SERVER_GUEST, "i_video_max_streams", 8, 100);
+                do_auto_update(SERVER_GUEST, "i_video_max_screen_streams", 1, 100);
+                do_auto_update(SERVER_GUEST, "i_video_max_camera_streams", 8, 100);
+
+                perm_version(7);
+
             default:
                 break;
         }
