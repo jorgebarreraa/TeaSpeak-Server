@@ -82,8 +82,8 @@ void terminal::initialize_pipe(const std::string& pipe_path) {
 }
 
 void terminal::finalize_pipe() {
-    if(event_base) {
-        event_base_loopexit(event_base, nullptr);
+    if(auto ev_base{std::exchange(event_base, nullptr)}; ev_base) {
+        event_base_loopexit(ev_base, nullptr);
         if(event_loop_dispatcher.joinable() && std::this_thread::get_id() != event_loop_dispatcher.get_id())
             event_loop_dispatcher.join();
 
