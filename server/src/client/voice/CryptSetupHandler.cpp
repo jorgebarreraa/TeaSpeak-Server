@@ -32,8 +32,9 @@ CryptSetupHandler::CommandHandleResult CryptSetupHandler::handle_command(const s
         command_handler = &CryptSetupHandler::handleCommandClientInit;
     }
 
-    if(!command_handler)
+    if(!command_handler) {
         return CommandHandleResult::PASS_THROUGH;
+    }
 
     this->last_command_ = std::chrono::system_clock::now();
 
@@ -51,8 +52,9 @@ CryptSetupHandler::CommandHandleResult CryptSetupHandler::handle_command(const s
             ts::command_builder notify{"error"};
             cmd_result.build_error_response(notify, "id");
 
-            if(parser.has_key("return_code"))
+            if(parser.has_key("return_code")) {
                 notify.put_unchecked(0, "return_code", parser.value("return_code"));
+            }
 
             this->connection->send_command(notify.build(), false, nullptr);
 

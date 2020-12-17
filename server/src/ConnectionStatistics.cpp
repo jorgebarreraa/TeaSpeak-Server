@@ -36,8 +36,9 @@ void ConnectionStatistics::logOutgoingPacket(const category::value &category, si
     this->statistics_second_current.connection_bytes_sent[category] += size;
     this->statistics_second_current.connection_packets_sent[category] += 1;
 
-    if(this->handle)
+    if(this->handle) {
         this->handle->logOutgoingPacket(category, size);
+    }
 }
 
 /* file transfer */

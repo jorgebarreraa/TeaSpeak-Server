@@ -36,7 +36,7 @@ void ServerCommandExecutor::force_insert_command(const pipes::buffer_view &buffe
 void ServerCommandExecutor::enqueue_command_execution(ReassembledCommand *command) {
     assert(!command->next_command);
 
-    bool command_handling_scheduled{false};
+    bool command_handling_scheduled;
     {
         std::lock_guard pc_lock{this->pending_commands_lock};
         *this->pending_commands_tail = command;
@@ -53,8 +53,9 @@ void ServerCommandExecutor::enqueue_command_execution(ReassembledCommand *comman
 }
 
 void ServerCommandExecutor::execute_handle_command_packets(const std::chrono::system_clock::time_point& /* scheduled */) {
-    if(!this->client->getServer() || this->client->connectionState() >= ConnectionState::DISCONNECTING)
+    if(!this->client->getServer() || this->client->connectionState() >= ConnectionState::DISCONNECTING) {
         return;
+    }
 
     std::unique_ptr<ReassembledCommand, void(*)(ReassembledCommand*)> pending_command{nullptr, ReassembledCommand::free};
     while(true) {
@@ -92,6 +93,7 @@ void ServerCommandExecutor::execute_handle_command_packets(const std::chrono::sy
     }
 
     auto voice_server = this->client->getVoiceServer();
-    if(voice_server)
+    if(voice_server) {
         voice_server->schedule_command_handling(client);
+    }
 }

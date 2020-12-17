@@ -254,7 +254,9 @@ void VoiceClient::finalDisconnect() {
         }
         this->flushing_thread.reset();
     }
-    if(this->voice_server) this->voice_server->unregisterConnection(ownLock);
+    if(this->voice_server) {
+        this->voice_server->unregisterConnection(ownLock);
+    }
 }
 
 void VoiceClient::execute_handle_packet(const std::chrono::system_clock::time_point &time) {

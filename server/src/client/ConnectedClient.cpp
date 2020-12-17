@@ -572,9 +572,13 @@ bool ConnectedClient::notifyClientNeededPermissions() {
     auto permissions = this->cached_permissions;
     cache_lock.unlock();
 
-    for(const auto& value : permissions) {
-        cmd[index]["permid"] = value.first;
-        cmd[index++]["permvalue"] = value.second.has_value ? value.second.value : 0;
+    for(const auto& [ key, value ] : permissions) {
+        if(!value.has_value) {
+            continue;
+        }
+
+        cmd[index]["permid"] = key;
+        cmd[index++]["permvalue"] = value.value;
     }
 
     if(index == 0) {
@@ -584,22 +588,6 @@ bool ConnectedClient::notifyClientNeededPermissions() {
 
     this->sendCommand(cmd);
     return true;
-}
-
-inline void write_command_result_error(ts::command_builder_bulk bulk, const command_result& result, const std::string& errorCodeKey) {
-    bulk.put_unchecked(errorCodeKey, (uint32_t) result.error_code());
-    bulk.put_unchecked("msg", findError(result.error_code()).message);
-    if(result.is_permission_error())
-        bulk.put_unchecked("failed_permid", (uint32_t) result.permission_id());
-}
-
-inline void write_command_result_detailed(ts::command_builder_bulk bulk, const command_result& result, const std::string& errorCodeKey) {
-    auto details = result.details();
-    bulk.put_unchecked(errorCodeKey, (uint32_t) details->error_id);
-    bulk.put_unchecked("msg", findError(details->error_id).message);
-
-    for(const auto& extra : details->extra_properties)
-        bulk.put(extra.first, extra.second);
 }
 
 bool ConnectedClient::notifyError(const command_result& result, const std::string& retCode) {

@@ -10,7 +10,9 @@ using namespace ts::connection;
 using namespace ts::protocol;
 
 void VoiceClientConnection::handlePacketPong(const ts::protocol::ClientPacketParser &packet) {
-    if(packet.payload_length() < 2) return;
+    if(packet.payload_length() < 2) {
+        return;
+    }
 
     this->ping_handler_.received_pong(be2le16((char*) packet.payload().data_ptr()));
 }
@@ -26,7 +28,9 @@ void VoiceClientConnection::handlePacketPing(const protocol::ClientPacketParser&
 
 void VoiceClientConnection::handlePacketVoice(const protocol::ClientPacketParser& packet) {
     auto client = this->getCurrentClient();
-    if(!client) return;
+    if(!client) {
+        return;
+    }
 
     if(client->should_handle_voice_packet(packet.payload_length())) {
         auto& sink = client->rtc_audio_supplier;
@@ -65,15 +69,18 @@ void VoiceClientConnection::handlePacketVoiceWhisper(const ts::protocol::ClientP
 }
 
 void VoiceClientConnection::handlePacketAck(const protocol::ClientPacketParser& packet) {
-    if(packet.payload_length() < 2) return;
+    if(packet.payload_length() < 2) {
+        return;
+    }
     uint16_t target_id{be2le16(packet.payload().data_ptr<char>())};
 
     this->ping_handler_.received_command_acknowledged();
     this->packet_statistics().received_acknowledge((protocol::PacketType) packet.type(), target_id | (uint32_t) (packet.estimated_generation() << 16U));
 
     string error{};
-    if(!this->packet_encoder().acknowledge_manager().process_acknowledge(packet.type(), target_id, error))
+    if(!this->packet_encoder().acknowledge_manager().process_acknowledge(packet.type(), target_id, error)) {
         debugMessage(this->virtual_server_id_, "{} Failed to handle acknowledge: {}", this->log_prefix(), error);
+    }
 }
 
 void VoiceClientConnection::handlePacketAckLow(const ts::protocol::ClientPacketParser &packet) {
@@ -82,7 +89,7 @@ void VoiceClientConnection::handlePacketAckLow(const ts::protocol::ClientPacketP
 
 void VoiceClientConnection::handlePacketCommand(ReassembledCommand* command) {
     {
-        using CommandHandleResult = CryptSetupHandler::CommandHandleResult ;
+        using CommandHandleResult = CryptSetupHandler::CommandHandleResult;
 
         auto result = this->crypt_setup_handler_.handle_command(command->command_view());
         switch (result) {

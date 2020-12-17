@@ -1,18 +1,13 @@
-#include <iostream>
 #include <bitset>
 #include <algorithm>
 #include "ConnectedClient.h"
 #include "voice/VoiceClient.h"
-#include "../server/VoiceServer.h"
 #include "../InstanceHandler.h"
 #include "../server/QueryServer.h"
 #include "../manager/PermissionNameMapper.h"
 #include "music/MusicClient.h"
-#include <log/LogUtils.h>
 #include <misc/sassert.h>
-#include <misc/timer.h>
 #include "./web/WebClient.h"
-#include "query/command3.h"
 
 using namespace std::chrono;
 using namespace std;
@@ -410,9 +405,10 @@ bool ConnectedClient::notifyClientMoved(const shared_ptr<ConnectedClient> &clien
 }
 
 bool ConnectedClient::notifyClientUpdated(const std::shared_ptr<ConnectedClient> &client, const deque<const property::PropertyDescription*> &props, bool lock) {
-    shared_lock channel_lock(this->channel_lock, defer_lock);
-    if(lock)
+    std::shared_lock channel_lock(this->channel_lock, defer_lock);
+    if(lock) {
         channel_lock.lock();
+    }
 
     if(!this->isClientVisible(client, false) && client != this)
         return false;
