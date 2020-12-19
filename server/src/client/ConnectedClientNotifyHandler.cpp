@@ -676,25 +676,30 @@ bool ConnectedClient::notifyChannelEdited(
     if(!v_channel) return false; //Not visible? Important do not remove!
 
     bool send_description_change{false};
+    size_t property_count{0};
 
     Command notify("notifychanneledited");
     for(auto prop : properties) {
         const auto& prop_info = property::describe(prop);
 
-        if(prop == property::CHANNEL_ORDER)
+        if(prop == property::CHANNEL_ORDER) {
             notify[prop_info.name] = v_channel->previous_channel;
-        else if(prop == property::CHANNEL_DESCRIPTION) {
+            property_count++;
+        } else if(prop == property::CHANNEL_DESCRIPTION) {
             send_description_change = true;
         } else {
             notify[prop_info.name] = channel->properties()[prop].as<string>();
+            property_count++;
         }
     }
 
-    notify["cid"] = channel->channelId();
-    notify["reasonid"] = ViewReasonId::VREASON_EDITED;
+    if(property_count > 0) {
+        notify["cid"] = channel->channelId();
+        notify["reasonid"] = ViewReasonId::VREASON_EDITED;
 
-    INVOKER(notify, invoker);
-    this->sendCommand(notify);
+        INVOKER(notify, invoker);
+        this->sendCommand(notify);
+    }
 
     if(send_description_change) {
         Command notify_dchange{"notifychanneldescriptionchanged"};

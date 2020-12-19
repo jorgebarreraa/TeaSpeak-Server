@@ -61,6 +61,7 @@ namespace ts::server::whisper {
             SessionState session_state{SessionState::Uninitialized};
             std::chrono::system_clock::time_point session_timestamp{};
 
+            std::mutex whisper_head_mutex{};
             void* whisper_head_ptr{nullptr};
             size_t whisper_head_length{0};
             size_t whisper_head_capacity{0};
