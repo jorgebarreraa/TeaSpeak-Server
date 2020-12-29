@@ -127,7 +127,6 @@ set(SERVER_SOURCE_FILES
         src/manager/SqlDataManager.cpp
 
         src/ShutdownHelper.cpp
-        src/client/music/MusicQueue.cpp
         src/lincense/TeamSpeakLicense.cpp
 
         src/weblist/WebListManager.cpp
