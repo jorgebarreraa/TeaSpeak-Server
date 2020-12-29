@@ -5,7 +5,6 @@
 #include "src/music/PlayablePlaylist.h"
 #include <opus/opus.h>
 #include <teaspeak/MusicPlayer.h>
-#include "MusicQueue.h"
 
 namespace ts::server {
     class MusicClient : public ConnectedClient {

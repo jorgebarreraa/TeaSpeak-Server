@@ -541,7 +541,7 @@ namespace ts {
 
                 command_result handleCommandMusicBotQueueList(Command&);  
                 command_result handleCommandMusicBotQueueAdd(Command&); 
-                command_result handleCommandMusicBotQcueueRemove(Command&);
+                command_result handleCommandMusicBotQueueRemove(Command&);
                 command_result handleCommandMusicBotQueueReorder(Command&); 
 
                 command_result handleCommandMusicBotPlaylistAssign(Command&);
