@@ -61,8 +61,9 @@ std::shared_ptr<PlaylistEntry> Playlist::playlist_find(const std::unique_lock<st
     while(current) {
         assert(current->entry);
 
-        if(current->entry->song_id == id)
+        if(current->entry->song_id == id) {
             return current;
+        }
 
         current = current->next_song;
     }
@@ -186,8 +187,8 @@ bool Playlist::sql_apply_changes(const std::shared_ptr<ts::music::PlaylistEntryI
 }
 
 bool Playlist::sql_flush_all_changes() {
-    unique_lock list_lock(this->playlist_lock);
-    deque<shared_ptr<PlaylistEntryInfo>> changed_entries;
+    std::unique_lock list_lock{this->playlist_mutex};
+    std::deque<std::shared_ptr<PlaylistEntryInfo>> changed_entries;
     auto head = this->playlist_head;
     while(head) {
         if(head->modified) {
@@ -290,10 +291,11 @@ std::deque<std::shared_ptr<PlaylistEntryInfo>> Playlist::load_entries() {
 bool Playlist::build_tree(deque<shared_ptr<PlaylistEntryInfo>> entries) {
     this->playlist_head = nullptr;
 
-    if(entries.empty())
+    if(entries.empty()) {
         return true;
+    }
 
-    unique_lock list_lock(this->playlist_lock);
+    std::unique_lock list_lock{this->playlist_mutex};
     auto find_entry = [&](SongId id) -> shared_ptr<PlaylistEntryInfo> {
         for(const auto& entry : entries)
             if(entry->song_id == id)
@@ -322,14 +324,16 @@ bool Playlist::build_tree(deque<shared_ptr<PlaylistEntryInfo>> entries) {
 
             this->playlist_head = entry;
         } else {
-            if(head->modified)
+            if(head->modified) {
                 entry->set_previous_song(current_tail);
-            else
+            } else {
                 entry->previous_song = current_tail;
+            }
         }
 
-        if(current_tail)
+        if(current_tail) {
             current_tail->next_song = entry;
+        }
         current_tail = entry;
 
         head = head->next;
@@ -339,7 +343,7 @@ bool Playlist::build_tree(deque<shared_ptr<PlaylistEntryInfo>> entries) {
 }
 
 void Playlist::destroy_tree() {
-    unique_lock list_lock(this->playlist_lock);
+    unique_lock list_lock(this->playlist_mutex);
     auto element = this->playlist_head;
     while(element) {
         element->entry = nullptr;
@@ -352,7 +356,7 @@ void Playlist::destroy_tree() {
 }
 
 std::deque<std::shared_ptr<PlaylistEntryInfo>> Playlist::list_songs() {
-    unique_lock list_lock(this->playlist_lock);
+    unique_lock list_lock(this->playlist_mutex);
     return this->_list_songs(list_lock);
 }
 
@@ -371,7 +375,7 @@ std::deque<std::shared_ptr<PlaylistEntryInfo>> Playlist::_list_songs(const std::
 }
 
 std::shared_ptr<PlaylistEntryInfo> Playlist::find_song(ts::SongId id) {
-    unique_lock list_lock(this->playlist_lock);
+    unique_lock list_lock(this->playlist_mutex);
     auto head = this->playlist_head;
     while(head) {
         if(head->entry->song_id == id)
@@ -389,7 +393,7 @@ std::shared_ptr<PlaylistEntryInfo> Playlist::add_song(const std::shared_ptr<ts::
 }
 
 std::shared_ptr<PlaylistEntryInfo> Playlist::add_song(ClientDbId client, const std::string &url, const std::string& url_loader, ts::SongId order) {
-    auto entry = make_shared<PlaylistEntryInfo>();
+    auto entry = std::make_shared<PlaylistEntryInfo>();
 
     entry->previous_song_id = order;
     entry->invoker = client;
@@ -401,7 +405,7 @@ std::shared_ptr<PlaylistEntryInfo> Playlist::add_song(ClientDbId client, const s
     auto list_entry = make_shared<PlaylistEntry>();
     list_entry->entry = entry;
 
-    unique_lock list_lock(this->playlist_lock);
+    unique_lock list_lock(this->playlist_mutex);
     if(order == 0) {
         auto end = playlist_end(list_lock);
         entry->previous_song_id = end ? end->entry->song_id : 0;
@@ -427,7 +431,7 @@ std::shared_ptr<PlaylistEntryInfo> Playlist::add_song(ClientDbId client, const s
 }
 
 bool Playlist::delete_song(ts::SongId id) {
-    unique_lock list_lock(this->playlist_lock);
+    unique_lock list_lock(this->playlist_mutex);
     auto song = this->playlist_find(list_lock, id);
     if(!song) return false;
 
@@ -440,7 +444,7 @@ bool Playlist::delete_song(ts::SongId id) {
 }
 
 bool Playlist::reorder_song(ts::SongId song_id, ts::SongId order_id) {
-    unique_lock list_lock(this->playlist_lock);
+    unique_lock list_lock(this->playlist_mutex);
     auto song = this->playlist_find(list_lock, song_id);
     auto order = this->playlist_find(list_lock, order_id);
     if(!song) return false;

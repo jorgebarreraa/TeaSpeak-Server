@@ -309,7 +309,7 @@ namespace ts {
                 }
 
                 inline bool playlist_subscribed(const std::shared_ptr<ts::music::Playlist>& playlist) const {
-                    return this->_subscribed_playlist.lock() == playlist;
+                    return this->subscribed_playlist_.lock() == playlist;
                 }
             protected:
                 std::weak_ptr<ConnectedClient> _this;
@@ -378,7 +378,7 @@ namespace ts {
 
                 std::weak_ptr<MusicClient> selectedBot;
                 std::weak_ptr<MusicClient> subscribed_bot;
-                std::weak_ptr<ts::music::Playlist> _subscribed_playlist{};
+                std::weak_ptr<ts::music::Playlist> subscribed_playlist_{};
 
                 bool loadDataForCurrentServer() override;
 
@@ -541,7 +541,7 @@ namespace ts {
 
                 command_result handleCommandMusicBotQueueList(Command&);  
                 command_result handleCommandMusicBotQueueAdd(Command&); 
-                command_result handleCommandMusicBotQueueRemove(Command&); 
+                command_result handleCommandMusicBotQcueueRemove(Command&);
                 command_result handleCommandMusicBotQueueReorder(Command&); 
 
                 command_result handleCommandMusicBotPlaylistAssign(Command&);

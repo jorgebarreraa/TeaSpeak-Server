@@ -18,7 +18,7 @@ PlayablePlaylist::~PlayablePlaylist() {}
 void PlayablePlaylist::load_songs() {
     Playlist::load_songs();
 
-    unique_lock playlist_lock(this->playlist_lock);
+    unique_lock playlist_lock(this->playlist_mutex);
     auto song_id = this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as_save<SongId>();
     auto current_song = this->playlist_find(playlist_lock, song_id);
     if(!current_song && song_id != 0) {
@@ -113,7 +113,7 @@ std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::playlist_next_entry() {
     if(!this->playlist_head) return nullptr; /* fuzzy check if we're not empty */
     auto replay_mode = this->properties()[property::PLAYLIST_REPLAY_MODE].as<ReplayMode::value>();
 
-    unique_lock playlist_lock(this->playlist_lock);
+    unique_lock playlist_lock(this->playlist_mutex);
     auto old_song = this->playlist_find(playlist_lock, this->currently_playing());
 
     if(replay_mode == ReplayMode::SINGLE_LOOPED) {
@@ -165,7 +165,7 @@ std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::playlist_previous_entry() {
     if(!this->playlist_head) return nullptr; /* fuzzy check if we're not empty */
     auto replay_mode = this->properties()[property::PLAYLIST_REPLAY_MODE].as<ReplayMode::value>();
 
-    unique_lock playlist_lock(this->playlist_lock);
+    unique_lock playlist_lock(this->playlist_mutex);
     this->properties()[property::PLAYLIST_FLAG_FINISHED] = false;
 
     auto current_song = this->playlist_find(playlist_lock, this->currently_playing());
@@ -192,7 +192,7 @@ std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::playlist_previous_entry() {
 
 bool PlayablePlaylist::set_current_song(SongId song_id) {
     {
-        unique_lock playlist_lock(this->playlist_lock);
+        unique_lock playlist_lock(this->playlist_mutex);
         auto current_song = this->playlist_find(playlist_lock, song_id);
         if(!current_song && song_id != 0) return false;
 

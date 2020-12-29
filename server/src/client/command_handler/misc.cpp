@@ -2866,6 +2866,7 @@ command_result ConnectedClient::handleCommandListFeatureSupport(ts::Command &cmd
     REGISTER_FEATURE("log-query", FeatureSupportMode::FULL, 1);
     REGISTER_FEATURE("whisper-echo", FeatureSupportMode::FULL, 1);
     REGISTER_FEATURE("video", FeatureSupportMode::EXPERIMENTAL, 1);
+    REGISTER_FEATURE("sidebar-mode", FeatureSupportMode::FULL, 1);
 
     this->sendCommand(notify);
     return command_result{error::ok};
