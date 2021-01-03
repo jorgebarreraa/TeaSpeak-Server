@@ -29,14 +29,17 @@ namespace ts::server::file::transfer {
     struct Buffer {
         Buffer* next{nullptr};
 
-        size_t capacity{0};
-        size_t length{0};
-        size_t offset{0};
+        std::atomic_uint32_t ref_count{0};
+        uint32_t capacity{0};
+        uint32_t length{0};
+        uint32_t offset{0};
 
         char data[1]{};
     };
+
     [[nodiscard]] extern Buffer* allocate_buffer(size_t);
-    extern void free_buffer(Buffer*);
+    [[nodiscard]] extern Buffer* ref_buffer(Buffer*);
+    extern void deref_buffer(Buffer*);
 
     /* all variables are locked via the state_mutex */
     struct FileClient : std::enable_shared_from_this<FileClient> {
@@ -85,6 +88,7 @@ namespace ts::server::file::transfer {
         } transfer_key{};
 
         struct {
+            /* TODO: Could be a spin lock (never gets locked while writing so no long blocking activity) */
             std::mutex mutex{};
             size_t bytes{0};
 
@@ -126,7 +130,7 @@ namespace ts::server::file::transfer {
 
             pipes::SSL pipe_ssl{};
             bool pipe_ssl_init{false};
-            std::unique_ptr<Buffer, decltype(free_buffer)*> http_header_buffer{nullptr, free_buffer};
+            std::unique_ptr<Buffer, decltype(deref_buffer)*> http_header_buffer{nullptr, deref_buffer};
             HTTPUploadState http_state{HTTPUploadState::HTTP_AWAITING_HEADER};
 
             std::string http_boundary{};
