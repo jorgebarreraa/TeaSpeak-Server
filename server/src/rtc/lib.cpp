@@ -324,6 +324,30 @@ bool Server::client_video_stream_count(uint32_t client_id, uint32_t *camera, uin
     return librtc_client_video_stream_count(this->server_ptr, client_id, camera, desktop) == 0;
 }
 
+VideoBroadcastConfigureResult Server::client_broadcast_video_configure(RTCClientId client_id, VideoBroadcastType broadcast_type,
+                                                                       const VideoBroadcastOptions *options) {
+    auto result = librtc_client_broadcast_video_configure(this->server_ptr, client_id, (uint8_t) broadcast_type, options);
+    switch(result) {
+        case 0x00: return VideoBroadcastConfigureResult::Success;
+        case 0x01: return VideoBroadcastConfigureResult::InvalidBroadcastType;
+        case 0x02: return VideoBroadcastConfigureResult::InvalidClient;
+        case 0x03: return VideoBroadcastConfigureResult::InvalidBroadcast;
+        default: return VideoBroadcastConfigureResult::UnknownError;
+    }
+}
+
+VideoBroadcastConfigureResult Server::client_broadcast_video_config(RTCClientId client_id, VideoBroadcastType broadcast_type,
+                                                                    VideoBroadcastOptions *options) {
+    auto result = librtc_client_broadcast_video_config(this->server_ptr, client_id, (uint8_t) broadcast_type, options);
+    switch(result) {
+        case 0x00: return VideoBroadcastConfigureResult::Success;
+        case 0x01: return VideoBroadcastConfigureResult::InvalidBroadcastType;
+        case 0x02: return VideoBroadcastConfigureResult::InvalidClient;
+        case 0x03: return VideoBroadcastConfigureResult::InvalidBroadcast;
+        default: return VideoBroadcastConfigureResult::UnknownError;
+    }
+}
+
 void Server::reset_rtp_session(RTCClientId client_id) {
     librtc_reset_rtp_session(this->server_ptr, client_id);
 }
@@ -368,7 +392,7 @@ uint32_t Server::create_channel() {
     return librtc_create_channel(this->server_ptr);
 }
 
-ChannelAssignResult Server::assign_channel(uint32_t client_id, uint32_t channel_id) {
+ChannelAssignResult Server::assign_channel(RTCClientId client_id, RTCChannelId channel_id) {
     auto result = librtc_assign_channel(this->server_ptr, client_id, channel_id);
     switch(result) {
         case 0x00: return ChannelAssignResult::Success;
@@ -378,8 +402,22 @@ ChannelAssignResult Server::assign_channel(uint32_t client_id, uint32_t channel_
     }
 }
 
-BroadcastStartResult Server::start_broadcast(uint32_t client_id, uint8_t btype, uint32_t track_id) {
-    auto result = librtc_client_broadcast(this->server_ptr, client_id, btype, track_id);
+BroadcastStartResult Server::start_broadcast_audio(RTCClientId client_id, RTCStreamId track_id) {
+    auto result = librtc_client_broadcast_audio(this->server_ptr, client_id, track_id);
+    switch(result) {
+        case 0x00: return BroadcastStartResult::Success;
+        case 0x01: return BroadcastStartResult::InvalidClient;
+        case 0x02: return BroadcastStartResult::ClientHasNoChannel;
+        case 0x03: return BroadcastStartResult::InvalidBroadcastType;
+        case 0x04: return BroadcastStartResult::InvalidStreamId;
+        default:
+            logCritical(LOG_GENERAL, "Audio broadcast start returned unknown error code: {}", result);
+            return BroadcastStartResult::UnknownError;
+    }
+}
+
+BroadcastStartResult Server::start_broadcast_video(RTCClientId client_id, VideoBroadcastType broadcast_type, RTCStreamId track_id, const VideoBroadcastOptions* options) {
+    auto result = librtc_client_broadcast_video(this->server_ptr, client_id, (uint8_t) broadcast_type, track_id, options);
     switch(result) {
         case 0x00: return BroadcastStartResult::Success;
         case 0x01: return BroadcastStartResult::InvalidClient;

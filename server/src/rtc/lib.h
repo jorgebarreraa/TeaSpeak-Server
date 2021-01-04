@@ -8,6 +8,8 @@ namespace ts::server {
     class SpeakingClient;
 }
 
+struct VideoBroadcastOptions;
+
 namespace ts::rtc {
     typedef uint32_t RTCClientId;
     typedef uint32_t RTCChannelId;
@@ -45,6 +47,14 @@ namespace ts::rtc {
         UnknownError
     };
 
+    enum struct VideoBroadcastConfigureResult {
+        Success,
+        InvalidClient,
+        InvalidBroadcast, /* Client might not be broadcasting */
+        InvalidBroadcastType,
+        UnknownError
+    };
+
     class NativeAudioSourceSupplier;
     class Server {
         public:
@@ -71,14 +81,21 @@ namespace ts::rtc {
             /* channel actions */
             uint32_t create_channel();
             ChannelAssignResult assign_channel(RTCClientId /* client id */, RTCChannelId /* channel id */);
-            BroadcastStartResult start_broadcast(RTCClientId /* client id */, uint8_t /* broadcast type */, RTCStreamId /* stream id */);
-            VideoBroadcastJoinResult join_video_broadcast(RTCClientId /* client id */, RTCClientId /* target id */, VideoBroadcastType /* broadcast type */);
-            void leave_video_broadcast(RTCClientId /* client id */, RTCClientId /* target id */, VideoBroadcastType /* broadcast type */);
             void destroy_channel(RTCChannelId /* channel id */);
 
-            /* whisper actions */
+            /* Audio */
+            BroadcastStartResult start_broadcast_audio(RTCClientId /* client id */, RTCStreamId /* stream id */);
+
             bool configure_whisper_session(std::string& /* error */, RTCClientId /* client id */, uint32_t /* source stream id */, RTCClientId* /* session members */, size_t /* session member count */);
             void reset_whisper_session(RTCClientId /* client id */);
+
+            /* Video */
+            BroadcastStartResult start_broadcast_video(RTCClientId /* client id */, VideoBroadcastType /* broadcast type */, RTCStreamId /* stream id */, const VideoBroadcastOptions* /* options */);
+            VideoBroadcastConfigureResult client_broadcast_video_configure(RTCClientId /* client id */, VideoBroadcastType /* broadcast type */, const VideoBroadcastOptions* /* options */);
+            VideoBroadcastConfigureResult client_broadcast_video_config(RTCClientId /* client id */, VideoBroadcastType /* broadcast type */, VideoBroadcastOptions* /* options */);
+
+            VideoBroadcastJoinResult join_video_broadcast(RTCClientId /* client id */, RTCClientId /* target id */, VideoBroadcastType /* broadcast type */);
+            void leave_video_broadcast(RTCClientId /* client id */, RTCClientId /* target id */, VideoBroadcastType /* broadcast type */);
         private:
             void* server_ptr{nullptr};
     };

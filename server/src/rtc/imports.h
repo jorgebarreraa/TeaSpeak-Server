@@ -45,6 +45,15 @@ struct RtpClientConfigureOptions {
     uint16_t stun_port;
 };
 
+struct VideoBroadcastOptions {
+    constexpr static auto kOptionBitrate{0x01};
+    constexpr static auto kOptionKeyframeInterval{0x02};
+
+    uint32_t update_mask;
+    uint32_t bitrate;
+    uint32_t keyframe_interval;
+};
+
 extern const char* librtc_version();
 extern void librtc_free_str(const char* /* ptr */);
 
@@ -79,13 +88,20 @@ extern void librtc_destroy_audio_source_supplier(void* /* sender */);
 
 extern uint32_t librtc_create_channel(void* /* server */);
 extern uint32_t librtc_assign_channel(void* /* server */, uint32_t /* client id */, uint32_t /* channel id */);
-extern uint32_t librtc_client_broadcast(void* /* server */, uint32_t /* client id */, uint8_t /* broadcast type */, uint32_t /* stream id */);
-extern uint32_t librtc_video_broadcast_join(void* /* server */, uint32_t /* client id */, uint32_t /* target client id */, uint8_t /* broadcast type */);
-extern void librtc_video_broadcast_leave(void* /* server */, uint32_t /* client id */, uint32_t /* target client id */, uint8_t /* broadcast type */);
 extern void librtc_destroy_channel(void* /* server */, uint32_t /* channel */);
 
+/* Audio functions */
+extern uint32_t librtc_client_broadcast_audio(void* /* server */, uint32_t /* client id */, uint32_t /* stream id */);
 extern const char* librtc_whisper_configure(void* /* server */, uint32_t /* client id */, uint32_t /* source stream id */, uint32_t* /* client ids */, uint32_t /* client id count */);
 extern void librtc_whisper_reset(void* /* server */, uint32_t /* client id */);
+
+/* Video functions */
+extern uint32_t librtc_client_broadcast_video(void* /* server */, uint32_t /* client id */, uint8_t /* broadcast type */, uint32_t /* stream id */, const VideoBroadcastOptions* /* options */);
+extern uint32_t librtc_client_broadcast_video_configure(void* /* callback data */, uint32_t /* client id */, uint8_t /* broadcast type */, const VideoBroadcastOptions* /* options */);
+extern uint32_t librtc_client_broadcast_video_config(void* /* callback data */, uint32_t /* client id */, uint8_t /* broadcast type */, VideoBroadcastOptions* /* options */);
+
+extern uint32_t librtc_video_broadcast_join(void* /* server */, uint32_t /* client id */, uint32_t /* target client id */, uint8_t /* broadcast type */);
+extern void librtc_video_broadcast_leave(void* /* server */, uint32_t /* client id */, uint32_t /* target client id */, uint8_t /* broadcast type */);
 
 #ifdef __cplusplus
 };

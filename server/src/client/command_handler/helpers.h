@@ -156,6 +156,8 @@ inline bool permission_require_granted_value(ts::permission::PermissionType type
         case permission::i_client_ban_max_bantime:
         case permission::i_client_max_idletime:
         case permission::i_group_sort_id:
+
+        case permission::i_video_max_kbps:
             return false;
         default:
             return true;

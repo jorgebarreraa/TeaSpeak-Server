@@ -619,7 +619,7 @@ namespace ts {
                 //handleCommandDummy_ConnectFailed
                 //handleCommandDummy_ConnectionLost
 
-                //Not needed - completly useless
+                //Not needed - completely useless
                 //CMD_TODO handleCommandCustomInfo
                 //CMD_TODO handleCommandCustomSearch
                 //CMD_TODO serverquerycmd

@@ -45,7 +45,7 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
 #define CURRENT_DATABASE_VERSION 17
-#define CURRENT_PERMISSION_VERSION 7
+#define CURRENT_PERMISSION_VERSION 8
 
 #define CLIENT_UID_LENGTH "64"
 #define CLIENT_NAME_LENGTH "128"
@@ -841,6 +841,7 @@ bool SqlDataManager::update_permissions(std::string &error) {
 if(!auto_update(permission::update::type, name, {value, value != permNotGranted}, false, false, {granted, granted != permNotGranted})) \
     return false;
 
+                /* Attention: Due to a mistake the "i_video_max_kbps" permission has bit and not kbit values. In version 7 we divide by 1000. */
                 do_auto_update(QUERY_ADMIN, "b_video_screen", 1, 100);
                 do_auto_update(QUERY_ADMIN, "b_video_camera", 1, 100);
                 do_auto_update(QUERY_ADMIN, "i_video_max_kbps", 20 * 1000 * 1000, 100);
@@ -871,6 +872,14 @@ if(!auto_update(permission::update::type, name, {value, value != permNotGranted}
 
                 perm_version(7);
 
+            case 7:
+                result = sql::command(this->sql(), "UPDATE `permissions` SET `value` = `value` / 1000 WHERE permId = 'i_video_max_kbps'").execute();
+                if(!result) {
+                    LOG_SQL_CMD(result);
+                    return false;
+                }
+
+                perm_version(8);
             default:
                 break;
         }
