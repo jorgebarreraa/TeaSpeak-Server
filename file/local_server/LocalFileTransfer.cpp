@@ -19,6 +19,7 @@ Buffer* transfer::allocate_buffer(size_t size) {
     auto buffer = (Buffer*) malloc(total_size);
     new (buffer) Buffer{};
     buffer->capacity = size;
+    buffer->ref_count = 1;
     return buffer;
 }
 
