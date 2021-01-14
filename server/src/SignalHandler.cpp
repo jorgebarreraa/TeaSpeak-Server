@@ -126,6 +126,10 @@ void ts::syssignal::handleStopSignal(int signal) {
     ts::server::shutdownInstance();
 }
 
+void ts::syssignal::handleAbortSignal(int) {
+    logCritical(0, "The server crashed (Abort signal received)!");
+    print_current_exception();
+}
 
 void ts::syssignal::handleTerminate() {
     logCritical(0, "The server crashed (Received a terminate signal)!");
