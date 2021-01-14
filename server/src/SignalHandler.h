@@ -8,5 +8,7 @@ namespace ts {
         extern bool setup();
         extern bool setup_threads();
         extern void handleStopSignal(int);
+        extern void handleAbortSignal(int);
+        extern void handleTerminate();
     }
 }

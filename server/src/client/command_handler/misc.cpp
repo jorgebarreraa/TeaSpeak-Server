@@ -663,8 +663,9 @@ command_result ConnectedClient::handleCommandBanList(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
     ServerId sid = this->getServerId();
-    if (cmd[0].has("sid"))
+    if (cmd[0].has("sid")) {
         sid = cmd["sid"];
+    }
 
     if (sid == 0) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_client_ban_list_global, 1);
@@ -672,8 +673,9 @@ command_result ConnectedClient::handleCommandBanList(Command &cmd) {
         auto server = serverInstance->getVoiceServerManager()->findServerById(sid);
         if (!server) return command_result{error::parameter_invalid};
 
-        if (!permission::v2::permission_granted(1, server->calculate_permission(permission::b_client_ban_list, this->getClientDatabaseId(), this->getType(), 0)))
+        if (!permission::v2::permission_granted(1, server->calculate_permission(permission::b_client_ban_list, this->getClientDatabaseId(), this->getType(), 0))) {
             return command_result{permission::b_client_ban_list};
+        }
     }
 
     //When empty: return command_result{error::database_empty_result};

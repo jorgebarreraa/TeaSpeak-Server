@@ -47,8 +47,9 @@ void ServerCommandExecutor::enqueue_command_execution(ReassembledCommand *comman
 
     if(!command_handling_scheduled) {
         auto voice_server = this->client->getVoiceServer();
-        if(voice_server)
+        if(voice_server) {
             voice_server->schedule_command_handling(&*client);
+        }
     }
 }
 

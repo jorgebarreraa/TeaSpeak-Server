@@ -107,8 +107,9 @@ namespace ts::server::file::networking {
             throttle |= this->right->should_throttle(right_timestamp);
             if(!throttle) return false;
 
-            if(right_timestamp.tv_sec > next_timestamp.tv_sec || (right_timestamp.tv_sec == next_timestamp.tv_sec && right_timestamp.tv_usec > next_timestamp.tv_usec))
+            if(right_timestamp.tv_sec > next_timestamp.tv_sec || (right_timestamp.tv_sec == next_timestamp.tv_sec && right_timestamp.tv_usec > next_timestamp.tv_usec)) {
                 next_timestamp = right_timestamp;
+            }
             return true;
         }
 
@@ -141,8 +142,10 @@ namespace ts::server::file::networking {
             std::lock_guard slock{this->mutex};
             this->total_bytes += bytes;
 
-            if(this->span_index != current_span)
+            if(this->span_index != current_span) {
                 this->history[this->span_index % kAverageTimeCount] = std::exchange(this->span_bytes, 0);
+            }
+
             this->span_index = current_span;
             this->span_bytes += bytes;
         }

@@ -75,7 +75,7 @@ namespace ts::server::server::udp {
 
             spin_mutex write_queue_mutex{};
             protocol::OutgoingServerPacket* resend_queue_head{nullptr};
-            protocol::OutgoingServerPacket** resend_queue_tail{&resend_queue_head};
+            protocol::OutgoingServerPacket** send_queue_tail{&resend_queue_head};
 
             protocol::OutgoingServerPacket* encrypt_queue_head{nullptr};
             protocol::OutgoingServerPacket** encrypt_queue_tail{&encrypt_queue_head};

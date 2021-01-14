@@ -26,6 +26,18 @@ google_breakpad::ExceptionHandler* globalExceptionHandler = nullptr;
     if(signal(s, c) != nullptr) logError(LOG_GENERAL, "Cant setup signal handler for " #s);
 
 
+void print_current_exception() {
+    if(std::current_exception()) {
+        logCritical(LOG_GENERAL, "Exception reached stack root and cause the server to crash!");
+        logCritical(LOG_GENERAL, "  Type: {}", std::current_exception().__cxa_exception_type()->name());
+        try {
+            std::rethrow_exception(std::current_exception());
+        } catch(std::exception& ex) {
+            logCritical(LOG_GENERAL, "  Message: {}", ex.what());
+        } catch(...) {}
+    }
+}
+
 extern bool mainThreadDone;
 #ifdef BREAKPAD_EXCEPTION_HANDLER
 static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, void* context, bool succeeded) {
@@ -41,15 +53,7 @@ static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, 
     } catch (...) {
         logCritical(LOG_GENERAL, "Failed to write/move crash dump!");
     }
-    if(std::current_exception()) {
-        logCritical(LOG_GENERAL, "Exception reached stack root and cause the server to crash!");
-        logCritical(LOG_GENERAL, "  Type: {}", std::current_exception().__cxa_exception_type()->name());
-        try {
-            std::rethrow_exception(std::current_exception());
-        } catch(std::exception& ex) {
-            logCritical(LOG_GENERAL, "  Message: {}", ex.what());
-        } catch(...) {}
-    }
+    print_current_exception();
 
     logCritical(LOG_GENERAL, "Please report this crash to the TeaSpeak maintainer WolverinDEV");
     logCritical(LOG_GENERAL, "Official issue and bug tracker url: https://github.com/TeaSpeak/TeaSpeak/issues");
@@ -58,7 +62,9 @@ static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, 
 
     terminal::finalize_pipe();
     ts::server::shutdownInstance(ts::config::messages::applicationCrashed);
-    while(!mainThreadDone) threads::self::sleep_for(chrono::seconds(1));
+    while(!mainThreadDone) {
+        threads::self::sleep_for(chrono::seconds(1));
+    }
     return succeeded;
 }
 #endif
@@ -75,6 +81,8 @@ bool ts::syssignal::setup() {
         //We cant listen for this signal if stdin ist a atty
         SIG(SIGINT, &ts::syssignal::handleStopSignal);
     }
+    SIG(SIGABRT, &ts::syssignal::handleAbortSignal);
+    std::set_terminate(ts::syssignal::handleTerminate);
 
     return true;
 }
@@ -116,4 +124,10 @@ void ts::syssignal::handleStopSignal(int signal) {
         raise(SIGKILL);
     }
     ts::server::shutdownInstance();
+}
+
+
+void ts::syssignal::handleTerminate() {
+    logCritical(0, "The server crashed (Received a terminate signal)!");
+    print_current_exception();
 }

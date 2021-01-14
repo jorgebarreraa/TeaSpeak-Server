@@ -133,8 +133,10 @@ bool FileClient::enqueue_network_buffer_bytes(const void *snd_buffer, size_t siz
     size_t buffer_size;
     {
         std::lock_guard block{this->network_buffer.mutex};
-        if(this->network_buffer.write_disconnected)
+        if(this->network_buffer.write_disconnected) {
             goto write_disconnected;
+        }
+
         *this->network_buffer.buffer_tail = tbuffer;
         this->network_buffer.buffer_tail = &tbuffer->next;
 
@@ -898,8 +900,9 @@ size_t LocalFileTransfer::handle_transfer_read_raw(const std::shared_ptr<FileCli
         client->transfer_key.provided_bytes += bytes_write;
     }
 
-    if(client->transfer_key.provided_bytes < TRANSFER_KEY_LENGTH)
+    if(client->transfer_key.provided_bytes < TRANSFER_KEY_LENGTH) {
         return 0; /* we need more data */
+    }
 
     if(pipes::SSL::is_ssl((uint8_t*) client->transfer_key.key, client->transfer_key.provided_bytes)) {
         client->networking.protocol = FileClient::PROTOCOL_HTTPS;
@@ -911,12 +914,14 @@ size_t LocalFileTransfer::handle_transfer_read_raw(const std::shared_ptr<FileCli
         memcpy(first_bytes, client->transfer_key.key, TRANSFER_KEY_LENGTH);
         client->transfer_key.provided_bytes = 0;
 
-        if(!this->initialize_client_ssl(client))
+        if(!this->initialize_client_ssl(client)) {
             return (size_t) -1;
+        }
 
         client->networking.pipe_ssl.process_incoming_data(pipes::buffer_view{first_bytes, TRANSFER_KEY_LENGTH});
-        if(length > 0)
+        if(length > 0) {
             client->networking.pipe_ssl.process_incoming_data(pipes::buffer_view{buffer, length});
+        }
         return client->network_buffer.bytes;
     } else {
         client->networking.protocol = FileClient::PROTOCOL_TS_V1;
@@ -1226,8 +1231,9 @@ TransferKeyApplyResult LocalFileTransfer::handle_transfer_key_provided(const std
         }
     }
 
-    if(!client->transfer)
+    if(!client->transfer) {
         return TransferKeyApplyResult::UNKNOWN_KEY;
+    }
 
     if(client->transfer->direction == Transfer::DIRECTION_UPLOAD) {
         auto server = dynamic_pointer_cast<LocalVirtualFileServer>(client->transfer->server);
@@ -1255,14 +1261,16 @@ TransferKeyApplyResult LocalFileTransfer::handle_transfer_key_provided(const std
 
     {
         std::unique_lock slock{client->state_mutex};
-        if(client->state != FileClient::STATE_AWAITING_KEY)
+        if(client->state != FileClient::STATE_AWAITING_KEY) {
             return TransferKeyApplyResult::SUCCESS; /* something disconnected the client */
+        }
 
         client->state = FileClient::STATE_TRANSFERRING;
     }
 
-    if(auto callback{this->callback_transfer_started}; callback)
+    if(auto callback{this->callback_transfer_started}; callback) {
         callback(client->transfer);
+    }
 
     client->timings.key_received = std::chrono::system_clock::now();
     return TransferKeyApplyResult::SUCCESS;
@@ -1283,8 +1291,9 @@ TransferUploadRawResult LocalFileTransfer::handle_transfer_upload_raw(const std:
     client->statistics.file_transferred.increase_bytes(write_length);
     client->enqueue_disk_buffer_bytes(buffer, write_length);
     this->enqueue_disk_io(client);
-    if(bytesWritten)
+    if(bytesWritten) {
         *bytesWritten = write_length;
+    }
 
     return result;
 }

@@ -18,8 +18,6 @@ WhisperHandler::~WhisperHandler() {
 }
 
 bool WhisperHandler::validate_whisper_packet(const protocol::ClientPacketParser &packet, bool& match_last_header, void *&payload_ptr, size_t &payload_length) {
-    std::lock_guard process_lock{this->whisper_head_mutex};
-
     size_t head_length;
     if(packet.flags() & protocol::PacketFlag::NewProtocol) {
         if(packet.payload_length() < 3 + 10) {
@@ -45,19 +43,22 @@ bool WhisperHandler::validate_whisper_packet(const protocol::ClientPacketParser 
     }
 
     auto head_ptr = packet.payload().data_ptr<uint8_t>() + 3;
-    match_last_header = this->whisper_head_length == head_length && memcmp(this->whisper_head_ptr, head_ptr, head_length) == 0;
-    if(!match_last_header) {
-        if(this->whisper_head_capacity < head_length) {
-            if(this->whisper_head_ptr) {
-                ::free(this->whisper_head_ptr);
+    {
+        std::lock_guard process_lock{this->whisper_head_mutex};
+        match_last_header = this->whisper_head_length == head_length && memcmp(this->whisper_head_ptr, head_ptr, head_length) == 0;
+        if(!match_last_header) {
+            if(this->whisper_head_capacity < head_length) {
+                if(this->whisper_head_ptr) {
+                    ::free(this->whisper_head_ptr);
+                }
+
+                this->whisper_head_ptr = malloc(head_length);
+                this->whisper_head_capacity = head_length;
             }
 
-            this->whisper_head_ptr = malloc(head_length);
-            this->whisper_head_capacity = head_length;
+            this->whisper_head_length = head_length;
+            memcpy(this->whisper_head_ptr, head_ptr, head_length);
         }
-
-        this->whisper_head_length = head_length;
-        memcpy(this->whisper_head_ptr, head_ptr, head_length);
     }
 
     assert(packet.payload_length() >= head_length + 3);

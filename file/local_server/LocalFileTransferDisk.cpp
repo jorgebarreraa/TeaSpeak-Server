@@ -116,8 +116,9 @@ bool FileClient::enqueue_disk_buffer_bytes(const void *snd_buffer, size_t size) 
     size_t buffer_size;
     {
         std::lock_guard block{this->disk_buffer.mutex};
-        if(this->disk_buffer.write_disconnected)
+        if(this->disk_buffer.write_disconnected) {
             goto write_disconnected;
+        }
 
         *this->disk_buffer.buffer_tail = tbuffer;
         this->disk_buffer.buffer_tail = &tbuffer->next;

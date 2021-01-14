@@ -18,7 +18,7 @@ void WebClient::handleMessageWrite(int fd, short, void *) {
     auto buffer = this->queue_write[0];
     this->queue_write.pop_front();
 
-    auto written = send(fd, buffer.data_ptr(), buffer.length(), MSG_NOSIGNAL);
+    auto written = send(fd, buffer.data_ptr(), buffer.length(), MSG_NOSIGNAL | MSG_DONTWAIT);
     if(written == -1) {
         buffer_lock.unlock();
 
@@ -66,7 +66,7 @@ void WebClient::handleMessageRead(int fd, short, void *) {
     size_t buffer_length = 1024 * 4;
     uint8_t buffer[buffer_length];
 
-    auto length = read(fd, buffer, buffer_length);
+    auto length = recv(fd, buffer, buffer_length, MSG_NOSIGNAL | MSG_DONTWAIT);
     if(length <= 0){
         if(errno == EINTR || errno == EAGAIN)
             ;
