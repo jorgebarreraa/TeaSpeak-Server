@@ -84,7 +84,14 @@ void QueryClient::postInitialize() {
 
     writeMessage(config::query::motd);
     assert(this->handle);
-    if(this->handle->ip_blacklist) {
+
+    if(this->handle->ip_whitelist) {
+        this->whitelisted = this->handle->ip_whitelist->contains(this->remote_address);
+    } else {
+        this->whitelisted = false;
+    }
+
+    if(!this->whitelisted && this->handle->ip_blacklist) {
         assert(this->handle->ip_blacklist);
         if(this->handle->ip_blacklist->contains(this->remote_address)) {
             Command cmd("error");
@@ -96,12 +103,8 @@ void QueryClient::postInitialize() {
             this->disconnect("blacklisted");
             return;;
         }
-        if(this->handle->ip_whitelist)
-            this->whitelisted = this->handle->ip_whitelist->contains(this->remote_address);
-        else
-            this->whitelisted = false;
-        debugMessage(LOG_QUERY, "Got new query client from {}. Whitelisted: {}", this->getLoggingPeerIp(), this->whitelisted);
     }
+    debugMessage(LOG_QUERY, "Got new query client from {}. Whitelisted: {}", this->getLoggingPeerIp(), this->whitelisted);
 
     if(!this->whitelisted) {
         threads::MutexLock lock(this->handle->loginLock);

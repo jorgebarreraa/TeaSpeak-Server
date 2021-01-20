@@ -595,11 +595,15 @@ command_result ConnectedClient::handleCommandSendTextMessage(Command &cmd) {
         target->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, _this.lock(), target->getClientId(), 0, timestamp, cmd["msg"].string());
         this->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, _this.lock(), target->getClientId(), 0, timestamp, cmd["msg"].string());
     } else if (cmd["targetmode"] == ChatMessageMode::TEXTMODE_CHANNEL) {
-        if(!cmd[0].has("cid")) {
-            cmd["cid"] = 0;
+        if(cmd[0].has("cid")) {
+            cmd["target"] = cmd["cid"].string();
         }
 
-        RESOLVE_CHANNEL_R(cmd["cid"], false);
+        if(!cmd[0].has("target")) {
+            cmd["target"] = 0;
+        }
+
+        RESOLVE_CHANNEL_R(cmd["target"], false);
         auto channel = l_channel ? dynamic_pointer_cast<BasicChannel>(l_channel->entry) : nullptr;
         if(!channel) {
             CMD_REQ_CHANNEL;
