@@ -170,7 +170,7 @@ void VirtualServer::executeServerTick() {
             auto channels = this->channelTree->channels();
             channel_lock.unlock();
 
-            for(const auto& channel : this->channelTree->channels()){
+            for(const auto& channel : channels){
                 if(channel->channelType() == ChannelType::temporary) {
                     auto server_channel = dynamic_pointer_cast<ServerChannel>(channel);
                     assert(server_channel);
