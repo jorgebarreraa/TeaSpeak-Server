@@ -299,9 +299,17 @@ int main(int argc, char** argv) {
     }
     /*
     {
-        void* ptr = malloc(1234);
-        free(ptr);
-        free(ptr);
+        auto a = malloc(10);     // 0xa04010
+        auto b = malloc(10);     // 0xa04030
+        auto c = malloc(10);     // 0xa04050
+
+        free(a);
+        free(b);  // To bypass "double free or corruption (fasttop)" check
+        free(a);  // Double Free !!
+
+        auto d = malloc(10);     // 0xa04010
+        auto e = malloc(10);     // 0xa04030
+        auto f = malloc(10);     // 0xa04010   - Same as 'd' !
     }
     */
     /*

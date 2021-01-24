@@ -10,7 +10,7 @@ set(TEASPEAK_SERVER ON)
 #set(MEMORY_DEBUG_FLAGS " -fsanitize=leak -fsanitize=address -fstack-protector-all ")
 #set(MEMORY_DEBUG_FLAGS "-fsanitize=address -fstack-protector-all")
 #set(MEMORY_DEBUG_FLAGS "-fstack-protector-all")
-set(MEMORY_DEBUG_FLAGS " -fsanitize=address ")
+set(MEMORY_DEBUG_FLAGS " -fsanitize=address -static-libasan")
 
 if (NOT BUILD_OS_ARCH)
     set(BUILD_OS_ARCH $ENV{build_os_arch})
