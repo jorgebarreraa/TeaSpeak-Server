@@ -293,7 +293,7 @@ target_link_libraries(TeaSpeakServer
 
         breakpad::static
         protobuf::libprotobuf
-        jemalloc::shared
+        #jemalloc::shared
 
         tomcrypt::static
         tommath::static

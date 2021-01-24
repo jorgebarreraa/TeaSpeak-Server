@@ -194,6 +194,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 #endif
+
     CLIParser arguments(argc, argv);
     SSL_load_error_strings();
     OpenSSL_add_ssl_algorithms();
@@ -296,6 +297,13 @@ int main(int argc, char** argv) {
             logMessageFmt(true, LOG_GENERAL, "Missing property " + entry.first + ". Value unused!");
         }
     }
+    /*
+    {
+        void* ptr = malloc(1234);
+        free(ptr);
+        free(ptr);
+    }
+    */
     /*
     std::string error;
     if(!interaction::waitForAttach(error)){

@@ -71,14 +71,16 @@ std::string VoiceClientConnection::log_prefix() {
 }
 
 void VoiceClientConnection::triggerWrite() {
-    if(this->current_client->voice_server)
+    if(this->current_client->voice_server) {
         this->current_client->voice_server->triggerWrite(dynamic_pointer_cast<VoiceClient>(this->current_client->_this.lock()));
+    }
 }
 
 void VoiceClientConnection::handle_incoming_datagram(const pipes::buffer_view& buffer) {
     ClientPacketParser packet_parser{buffer};
-    if(!packet_parser.valid())
+    if(!packet_parser.valid()) {
         return;
+    }
 
 #ifndef CONNECTION_NO_STATISTICS
     if(this->current_client) {

@@ -62,8 +62,9 @@ PacketProcessResult PacketDecoder::process_incoming_data(ClientPacketParser &pac
     #endif
 #endif
     auto result = this->decode_incoming_packet(error, packet_parser);
-    if(result != PacketProcessResult::SUCCESS)
+    if(result != PacketProcessResult::SUCCESS) {
         return result;
+    }
 
 #ifdef LOG_INCOMPING_PACKET_FRAGMENTS
     debugMessage(lstream << CLIENT_LOG_PREFIX << "Recived packet. PacketId: " << packet->packetId() << " PacketType: " << packet->type().name() << " Flags: " << packet->flags() << " - " << packet->data() << endl);
@@ -108,13 +109,15 @@ PacketProcessResult PacketDecoder::process_incoming_data(ClientPacketParser &pac
         ReassembledCommand* command{nullptr};
         CommandReassembleResult assemble_result;
         do {
-            if(!queue_lock.owns_lock())
+            if(!queue_lock.owns_lock()) {
                 queue_lock.lock();
+            }
 
             assemble_result = this->try_reassemble_ordered_packet(fragment_buffer, queue_lock, command);
 
-            if(assemble_result == CommandReassembleResult::SUCCESS || assemble_result == CommandReassembleResult::MORE_COMMANDS_PENDING)
+            if(assemble_result == CommandReassembleResult::SUCCESS || assemble_result == CommandReassembleResult::MORE_COMMANDS_PENDING) {
                 this->callback_decoded_command(this->callback_argument, command);
+            }
 
             if(command) {
                 /* ownership hasn't transferred */

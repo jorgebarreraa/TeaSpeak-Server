@@ -295,17 +295,17 @@ bool LicenseServer::handlePacketPropertyUpdate(shared_ptr<ConnectedClient> &clie
 	this->manager->logStatistic(client->key, client->unique_identifier, client->address(), pkt);
 	//TODO test stuff if its possible!
 
-	ts::proto::license::WebCertificate* web_certificate{nullptr};
+	ts::proto::license::WebCertificate* proto_web_certificate{nullptr};
 	if(pkt.has_web_cert_revision()) {
 		logMessage(LOG_GENERAL, "[CLIENT][" + client->address() + "]   -------------------------------");
 		logMessage(LOG_GENERAL, "[CLIENT][" + client->address() + "]   Web cert revision : " + hex::hex(pkt.web_cert_revision()));
 
 		auto cert = this->web_certificate;
 		if(cert && cert->revision != pkt.web_cert_revision()) {
-			web_certificate = new ts::proto::license::WebCertificate{};
-			web_certificate->set_key(cert->key);
-			web_certificate->set_certificate(cert->certificate);
-			web_certificate->set_revision(cert->revision);
+            proto_web_certificate = new ts::proto::license::WebCertificate{};
+			proto_web_certificate->set_key(cert->key);
+			proto_web_certificate->set_certificate(cert->certificate);
+			proto_web_certificate->set_revision(cert->revision);
 		}
 	}
 
@@ -314,7 +314,7 @@ bool LicenseServer::handlePacketPropertyUpdate(shared_ptr<ConnectedClient> &clie
     response.set_reset_speach(pkt.speach_total() < 0);
 	response.set_speach_total_remote(pkt.speach_total());
 	response.set_speach_varianz_corrector(0);
-	response.set_allocated_web_certificate(web_certificate);
+	response.set_allocated_web_certificate(proto_web_certificate);
 	client->sendPacket(protocol::packet{protocol::PACKET_SERVER_PROPERTY_ADJUSTMENT, response});
 	this->disconnectClient(client, "finished");
 
