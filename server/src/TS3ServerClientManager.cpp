@@ -377,14 +377,16 @@ void VirtualServer::client_move(
         std::unique_lock<std::shared_mutex> &server_channel_write_lock) {
 
     TIMING_START(timings);
-    if(server_channel_write_lock.owns_lock())
+    if(server_channel_write_lock.owns_lock()) {
         server_channel_write_lock.unlock();
+    }
 
     lock_guard client_command_lock(target->command_lock);
     server_channel_write_lock.lock();
     TIMING_STEP(timings, "chan tree l");
-    if(target->currentChannel == target_channel)
+    if(target->currentChannel == target_channel) {
         return;
+    }
 
     /* first step: resolve the target channel / or fix missing */
     auto s_target_channel = dynamic_pointer_cast<ServerChannel>(target_channel);

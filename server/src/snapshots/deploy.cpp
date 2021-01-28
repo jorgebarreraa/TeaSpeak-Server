@@ -73,7 +73,6 @@ VirtualServerManager::SnapshotDeployResult VirtualServerManager::deploy_snapshot
         threads::MutexLock l(this->instanceLock);
         this->instances.push_back(server);
     }
-    this->adjust_executor_threads();
 
     if(!server->start(error)) {
         logWarning(server->getServerId(), "Failed to auto start server after snapshot deployment: {}", error);

@@ -21,8 +21,56 @@ using namespace std::chrono;
 using namespace ts;
 using namespace ts::server;
 
-constexpr unsigned int string_hash(const char* str, int h = 0) {
-    return !str[h] ? 5381 : (string_hash(str, h + 1U) * 33U) ^ str[h];
+QueryClientCommandHandler::QueryClientCommandHandler(const std::shared_ptr<QueryClient> &client) : client_ref{client} {}
+
+bool QueryClientCommandHandler::handle_command(const std::string_view &command) {
+    auto client = this->client_ref.lock();
+    if(!client) {
+        return false;
+    }
+
+    if(command.empty()) {
+        logTrace(LOG_QUERY, "[{}:{}] Got query idle command.", client->getLoggingPeerIp(), client->getPeerPort());
+        client->resetIdleTime();
+        return true;
+    }
+
+    unique_ptr<Command> cmd;
+    command_result error{};
+    try {
+        cmd = make_unique<Command>(Command::parse(command, true, !ts::config::server::strict_ut8_mode));
+    } catch(std::invalid_argument& ex) {
+        logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (invalid argument): {}", client->getLoggingPeerIp(), client->getPeerPort(), command);
+        error.reset(command_result{error::parameter_convert});
+        goto handle_error;
+    } catch(std::exception& ex) {
+        logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (exception: {}): {}", client->getLoggingPeerIp(), client->getPeerPort(), ex.what(), command);
+        error.reset(command_result{error::vs_critical, std::string{ex.what()}});
+        goto handle_error;
+    }
+
+    try {
+        std::lock_guard execute_lock{client->command_lock};
+        if(client->state >= ConnectionState::DISCONNECTING) {
+            return false;
+        }
+
+        client->handleCommandFull(*cmd);
+    } catch(std::exception& ex) {
+        error.reset(command_result{error::vs_critical, std::string{ex.what()}});
+        goto handle_error;
+    }
+    return true;
+
+    handle_error:
+    client->notifyError(error);
+    error.release_data();
+
+    return true;
+}
+
+constexpr unsigned int string_hash(const char* str, unsigned int h = 0) {
+    return !str[h] ? 5381 : (string_hash(str, h + 1U) * 33U) ^ (unsigned int) str[h];
 }
 
 command_result QueryClient::handleCommand(Command& cmd) {
@@ -108,7 +156,9 @@ command_result QueryClient::handleCommand(Command& cmd) {
 #else
             auto cmd_str = cmd.build();
             ts::command_parser parser{cmd_str};
-            if(!parser.parse(true)) return command_result{error::vs_critical};
+            if(!parser.parse(true)) {
+                return command_result{error::vs_critical};
+            }
 
             return this->handleCommandServerSnapshotDeployNew(parser);
 #endif
@@ -154,7 +204,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
     auto account = _account ? serverInstance->getQueryServer()->load_password(_account) : nullptr;
 
     {
-        threads::MutexLock lock(this->handle->loginLock);
+        std::lock_guard connect_lock{this->handle->client_connect_mutex};
 
         if(!account) {
             serverInstance->action_logger()->query_authenticate_logger.log_query_authenticate(this->getServerId(), std::dynamic_pointer_cast<QueryClient>(this->ref()), username, log::QueryAuthenticateResult::UNKNOWN_USER);
@@ -163,9 +213,9 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
 
         if (account->password != password) {
             if(!this->whitelisted) {
-                this->handle->loginAttempts[this->getPeerIp()]++;
-                if(this->handle->loginAttempts[this->getPeerIp()] > 3) {
-                    this->handle->queryBann[this->getPeerIp()] = system_clock::now() + seconds(serverInstance->properties()[property::SERVERINSTANCE_SERVERQUERY_BAN_TIME].as<uint64_t>()); //TODO configurable | Disconnect all others?
+                this->handle->client_connect_count[this->getPeerIp()]++;
+                if(this->handle->client_connect_count[this->getPeerIp()] > 3) {
+                    this->handle->client_connect_bans[this->getPeerIp()] = system_clock::now() + seconds(serverInstance->properties()[property::SERVERINSTANCE_SERVERQUERY_BAN_TIME].as<uint64_t>()); //TODO configurable | Disconnect all others?
                     this->postCommandHandler.emplace_back([&](){
                         this->close_connection(system_clock::now() + seconds(1));
                     });
@@ -334,7 +384,7 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
         }
     }
 
-    this->disconnect_from_virtual_server();
+    this->disconnect_from_virtual_server("server switch");
     this->resetEventMask();
 
     //register at current server

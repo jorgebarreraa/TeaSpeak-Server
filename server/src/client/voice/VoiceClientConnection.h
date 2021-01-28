@@ -3,7 +3,7 @@
 #include "./PacketDecoder.h"
 #include "./PacketEncoder.h"
 #include "./PacketStatistics.h"
-#include "./ServerCommandExecutor.h"
+#include "src/client/shared/ServerCommandExecutor.h"
 #include "CryptSetupHandler.h"
 #include "PingHandler.h"
 #include "VoiceClient.h"
@@ -49,7 +49,7 @@ namespace ts {
                 using PacketEncoder = server::server::udp::PacketEncoder;
                 using PingHandler = server::server::udp::PingHandler;
                 using CryptSetupHandler = server::server::udp::CryptSetupHandler;
-                using ReassembledCommand = server::server::udp::ReassembledCommand;
+                using ReassembledCommand = server::command::ReassembledCommand;
 
                 using StatisticsCategory = stats::ConnectionStatistics::category;
             public:

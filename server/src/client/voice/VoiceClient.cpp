@@ -19,9 +19,10 @@ using namespace ts::protocol;
 
 constexpr static auto kMaxWhisperClientNameLength{30};
 constexpr static auto kWhisperClientUniqueIdLength{28}; /* base64 encoded SHA1 hash */
-constexpr static auto kWhisperMaxHeaderLength{2 + 2 + 1 + 2 + kWhisperClientUniqueIdLength + 1 + kMaxWhisperClientNameLength};
 
-VoiceClient::VoiceClient(const std::shared_ptr<VoiceServer>& server, const sockaddr_storage* address) : SpeakingClient(server->server->sql, server->server), voice_server(server) {
+VoiceClient::VoiceClient(const std::shared_ptr<VoiceServer>& server, const sockaddr_storage* address) :
+    SpeakingClient(server->server->sql, server->server),
+    voice_server(server) {
     assert(address);
     memtrack::allocated<VoiceClient>(this);
     memcpy(&this->remote_address, address, sizeof(sockaddr_storage));
@@ -30,7 +31,11 @@ VoiceClient::VoiceClient(const std::shared_ptr<VoiceServer>& server, const socka
 }
 
 void VoiceClient::initialize() {
-    this->event_handle_packet = make_shared<event::ProxiedEventEntry<VoiceClient>>(dynamic_pointer_cast<VoiceClient>(this->ref()), &VoiceClient::execute_handle_packet);
+    auto ref_self = dynamic_pointer_cast<VoiceClient>(this->ref());
+    this->server_command_queue_ = std::make_unique<ServerCommandQueue>(
+            serverInstance->server_command_executor(),
+            std::make_unique<VoiceClientCommandHandler>(ref_self)
+    );
 
     this->properties()[property::CLIENT_TYPE] = ClientType::CLIENT_TEAMSPEAK;
     this->properties()[property::CLIENT_TYPE_EXACT] = ClientType::CLIENT_TEAMSPEAK;
@@ -62,8 +67,8 @@ void VoiceClient::sendCommand0(const std::string_view& cmd, bool low, std::uniqu
 #endif
 }
 
-void VoiceClient::tick(const std::chrono::system_clock::time_point &time) {
-    SpeakingClient::tick(time);
+void VoiceClient::tick_server(const std::chrono::system_clock::time_point &time) {
+    SpeakingClient::tick_server(time);
     {
         ALARM_TIMER(A1, "VoiceClient::tick", milliseconds(3));
         if(this->state == ConnectionState::CONNECTED) {
@@ -257,10 +262,6 @@ void VoiceClient::finalDisconnect() {
     if(this->voice_server) {
         this->voice_server->unregisterConnection(ownLock);
     }
-}
-
-void VoiceClient::execute_handle_packet(const std::chrono::system_clock::time_point &time) {
-    this->server_command_executor_.execute_handle_command_packets(time);
 }
 
 void VoiceClient::send_voice_packet(const pipes::buffer_view &voice_buffer, const SpeakingClient::VoicePacketFlags &flags) {

@@ -157,6 +157,7 @@ namespace ts::config {
     namespace query {
         extern std::string motd;
         extern std::string newlineCharacter;
+        extern size_t max_line_buffer;
 
         extern int sslMode;
         namespace ssl {
@@ -230,11 +231,9 @@ namespace ts::config {
 
     namespace threads {
         extern size_t ticking;
+        extern size_t command_execute;
 
         namespace voice {
-            extern size_t execute_per_server;
-            extern size_t execute_limit;
-
             extern size_t events_per_server;
             extern size_t io_min;
             extern size_t io_per_server;

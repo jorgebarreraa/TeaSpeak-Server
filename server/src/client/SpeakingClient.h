@@ -51,7 +51,7 @@ namespace ts::server {
 
             [[nodiscard]] inline whisper::WhisperHandler& whisper_handler() { return this->whisper_handler_; }
         protected:
-            void tick(const std::chrono::system_clock::time_point &time) override;
+            void tick_server(const std::chrono::system_clock::time_point &time) override;
 
         public:
             void updateChannelClientProperties(bool channel_lock, bool notify) override;

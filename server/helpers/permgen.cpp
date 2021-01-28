@@ -135,7 +135,7 @@ int main(int argc, char** argv) {
 			group.target = line == "2" ? TARGET_QUERY : TARGET_SERVER;
 			read_line(file, line);
 			auto data = "perms " + line;
-			ts::Command group_parms = ts::Command::parse(pipes::buffer_view(data.data(), data.length()));
+			ts::Command group_parms = ts::Command::parse(data);
 
 			map<permission::PermissionType, permission::update::UpdatePermission> grantMapping;
 			for (int index = 0; index < group_parms.bulkCount(); index++) {
@@ -184,7 +184,7 @@ int main(int argc, char** argv) {
 			group.target = TARGET_CHANNEL;
 			read_line(file, line);
 			auto data = "perms " + line;
-			ts::Command group_parms = ts::Command::parse(pipes::buffer_view(data.data(), data.length()));
+			ts::Command group_parms = ts::Command::parse(data);
 
 			map<permission::PermissionType, permission::update::UpdatePermission> grantMapping;
 			for (int index = 0; index < group_parms.bulkCount(); index++) {

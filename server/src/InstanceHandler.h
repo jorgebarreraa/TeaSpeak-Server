@@ -31,6 +31,8 @@ namespace ts {
             class ActionLogger;
         }
 
+        class ServerCommandExecutor;
+
         class InstanceHandler {
             public:
                 explicit InstanceHandler(SqlDataManager*);
@@ -85,6 +87,8 @@ namespace ts {
                 std::shared_ptr<permission::PermissionNameMapper> getPermissionMapper() { return this->permission_mapper; }
                 std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
 
+                [[nodiscard]] inline auto server_command_executor() { return this->server_command_executor_; }
+
                 permission::v2::PermissionFlaggedValue calculate_permission(
                         permission::PermissionType,
                         ClientDbId,
@@ -128,6 +132,8 @@ namespace ts {
                 std::unique_ptr<log::ActionLogger> action_logger_{nullptr};
 
                 ts::Properties* _properties = nullptr;
+
+                std::shared_ptr<ServerCommandExecutor> server_command_executor_{};
 
                 std::shared_ptr<ts::event::EventExecutor> conversation_io = nullptr;
                 std::shared_ptr<webio::LoopManager> web_event_loop = nullptr;

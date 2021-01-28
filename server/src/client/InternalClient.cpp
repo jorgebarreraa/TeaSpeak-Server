@@ -34,8 +34,8 @@ bool InternalClient::close_connection(const std::chrono::system_clock::time_poin
     return true;
 }
 
-void InternalClient::tick(const std::chrono::system_clock::time_point &time) {
-    ConnectedClient::tick(time);
+void InternalClient::tick_server(const std::chrono::system_clock::time_point &time) {
+    ConnectedClient::tick_server(time);
 }
 
 bool InternalClient::disconnect(const std::string &reason) {

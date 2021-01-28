@@ -15,7 +15,7 @@
 #include "VoiceClientConnection.h"
 #include "src/server/PrecomputedPuzzles.h"
 #include "../../lincense/TeamSpeakLicense.h"
-#include "./ServerCommandExecutor.h"
+#include "src/client/shared/ServerCommandExecutor.h"
 
 //#define LOG_INCOMPING_PACKET_FRAGMENTS
 //#define LOG_AUTO_ACK_AUTORESPONSE
@@ -43,6 +43,7 @@ namespace ts {
         }
 
         class VirtualServer;
+        class VoiceClientCommandHandler;
 
         class VoiceClient : public SpeakingClient {
                 friend class VirtualServer;
@@ -53,7 +54,9 @@ namespace ts {
                 friend class io::IOServerHandler;
                 friend class server::udp::ServerCommandExecutor;
                 friend class server::udp::CryptSetupHandler;
-                using ServerCommandExecutor = ts::server::server::udp::ServerCommandExecutor;
+                friend class VoiceClientCommandHandler;
+
+                using ServerCommandExecutor = ts::server::ServerCommandQueue;
             public:
                 VoiceClient(const std::shared_ptr<VoiceServer>& server, const sockaddr_storage*);
                 ~VoiceClient() override;
@@ -76,7 +79,7 @@ namespace ts {
 
                 [[nodiscard]] float current_packet_loss() const;
 
-                [[nodiscard]] inline auto& server_command_executor() { return this->server_command_executor_; }
+                [[nodiscard]] const auto& server_command_queue() { return this->server_command_queue_; }
             private:
                 connection::VoiceClientConnection* connection;
 
@@ -84,10 +87,10 @@ namespace ts {
                 std::shared_ptr<VoiceServer> voice_server;
 
                 void initialize();
-                virtual void tick(const std::chrono::system_clock::time_point &time) override;
+                virtual void tick_server(const std::chrono::system_clock::time_point &time) override;
 
                 /* Attention these handle callbacks are not thread save! */
-                void handlePacketCommand(const pipes::buffer_view&);
+                void handlePacketCommand(const std::string_view&);
             public:
                 void send_voice_packet(const pipes::buffer_view &packet, const VoicePacketFlags &flags) override;
                 void send_voice(const std::shared_ptr<SpeakingClient>& /* source client */, uint16_t /* seq no */, uint8_t /* codec */, const void* /* payload */, size_t /* payload length */);
@@ -114,10 +117,18 @@ namespace ts {
                 //Locked by finalDisconnect, disconnect and close connection
                 std::shared_ptr<std::thread> flushing_thread;
 
-                ServerCommandExecutor server_command_executor_{this};
+                std::unique_ptr<ServerCommandQueue> server_command_queue_{};
+        };
 
-                std::shared_ptr<event::ProxiedEventEntry<VoiceClient>> event_handle_packet;
-                void execute_handle_packet(const std::chrono::system_clock::time_point& /* scheduled */);
+        class VoiceClientCommandHandler : public ts::server::ServerCommandHandler {
+            public:
+                explicit VoiceClientCommandHandler(const std::shared_ptr<VoiceClient>& /* client */);
+
+            protected:
+                bool handle_command(const std::string_view &) override;
+
+            private:
+                std::weak_ptr<VoiceClient> client_ref;
         };
     }
 }

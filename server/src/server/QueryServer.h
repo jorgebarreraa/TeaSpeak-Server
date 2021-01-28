@@ -78,39 +78,50 @@ namespace ts {
 
                 bool rename_query_account(const std::shared_ptr<QueryAccount>& /* account */, const std::string& /* new name */);
                 bool change_query_password(const std::shared_ptr<QueryAccount>& /* account */, const std::string& /* new password */);
-
-                threads::ThreadPool* executePool() { return this->_executePool; }
             private:
                 sql::SqlManager* sql;
 
-                bool active = false;
+                bool active{false};
                 std::deque<std::shared_ptr<Binding>> bindings;
-                std::vector<threads::Thread*> threads;
 
-                std::mutex server_reserve_fd_lock;
-                int server_reserve_fd = -1; /* -1 = unset | 0 = in use | > 0 ready to use */
+                std::mutex server_reserve_fd_lock{};
+                int server_reserve_fd{-1}; /* -1 = unset | 0 = in use | > 0 ready to use */
 
                 std::unique_ptr<IpListManager> ip_whitelist;
                 std::unique_ptr<IpListManager> ip_blacklist;
 
                 //IO stuff
-                event_base* eventLoop = nullptr;
+                event_base* event_io_loop{nullptr};
+                std::thread event_io_thread{};
+
                 std::chrono::system_clock::time_point accept_event_deleted;
 
-                threads::ThreadPool* _executePool = nullptr;
+                std::mutex connected_clients_mutex{};
+                std::deque<std::shared_ptr<QueryClient>> connected_clients{};
+                std::condition_variable connected_client_disconnected_notify{};
 
-                std::mutex connected_clients_lock;
-                std::deque<std::shared_ptr<QueryClient>> connectedClients;
+                std::mutex client_connect_mutex{};
+                std::chrono::system_clock::time_point client_connect_last_decrease{};
+                std::map<std::string, uint32_t> client_connect_count{};
+                std::map<std::string, std::chrono::system_clock::time_point> client_connect_bans{};
 
-                threads::Mutex loginLock;
-                std::chrono::system_clock::time_point lastDecrease;
-                std::map<std::string, uint32_t> loginAttempts;
-                std::map<std::string, std::chrono::system_clock::time_point> queryBann;
+                bool tick_active{false};
+                std::mutex tick_mutex{};
+                std::thread tick_thread{};
+                std::condition_variable tick_notify{};
+                std::deque<std::weak_ptr<QueryClient>> tick_pending_disconnects{};
+                std::deque<std::weak_ptr<QueryClient>> tick_pending_connection_close{};
+                std::chrono::system_clock::time_point tick_next_client_timestamp{};
 
-                threads::Thread* ioThread = nullptr;
-                threads::SchedulingTask tickingId = nullptr;
-                void on_client_receive(int fd, short ev, void *arg);
-                void tick();
+                void on_client_receive(int server_file_descriptor, short ev, void *arg);
+                void tick_clients();
+                void tick_executor();
+
+                void enqueue_query_disconnect(const std::shared_ptr<QueryClient>& /* client */);
+                void execute_query_disconnect(const std::shared_ptr<QueryClient>& /* client */, bool /* shutdown disconnect */);
+
+                void enqueue_query_connection_close(const std::shared_ptr<QueryClient>& /* client */);
+                void execute_query_connection_close(const std::shared_ptr<QueryClient>& /* client */, bool /* warn on unknown client */);
         };
     }
 }

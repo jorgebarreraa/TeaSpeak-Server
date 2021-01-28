@@ -2,9 +2,6 @@
 #include <src/server/QueryServer.h>
 #include "QueryClient.h"
 #include <netinet/tcp.h>
-#include <src/Configuration.h>
-#include <log/LogUtils.h>
-#include <misc/memtracker.h>
 #include "src/InstanceHandler.h"
 #include <pipes/errors.h>
 #include <misc/std_unique_ptr.h>
@@ -13,14 +10,34 @@ using namespace std;
 using namespace std::chrono;
 using namespace ts;
 using namespace ts::server;
+using namespace ts::server::query;
 
 #if defined(TCP_CORK) && !defined(TCP_NOPUSH)
     #define TCP_NOPUSH TCP_CORK
 #endif
 
 //#define DEBUG_TRAFFIC
+NetworkBuffer* NetworkBuffer::allocate(size_t length) {
+    auto result = (NetworkBuffer*) malloc(length + sizeof(NetworkBuffer));
+    new (result) NetworkBuffer{};
+    result->length = length;
+    result->ref_count++;
+    return result;
+}
 
-QueryClient::QueryClient(QueryServer* handle, int sockfd) : ConnectedClient(handle->sql, nullptr), handle(handle), clientFd(sockfd) {
+NetworkBuffer* NetworkBuffer::ref() {
+    this->ref_count++;
+    return this;
+}
+
+void NetworkBuffer::unref() {
+    if(--this->ref_count == 0) {
+        this->NetworkBuffer::~NetworkBuffer();
+        ::free(this);
+    }
+}
+
+QueryClient::QueryClient(QueryServer* handle, int sockfd) : ConnectedClient(handle->sql, nullptr), handle(handle), client_file_descriptor(sockfd) {
     memtrack::allocated<QueryClient>(this);
     int enabled = 1;
     int disabled = 0;
@@ -28,12 +45,10 @@ QueryClient::QueryClient(QueryServer* handle, int sockfd) : ConnectedClient(hand
     if(setsockopt(sockfd, IPPROTO_TCP, TCP_NOPUSH, &disabled, sizeof disabled) < 0) {
         logError(this->getServerId(), "[Query] Could not disable nopush for {} ({}/{})", CLIENT_STR_LOG_PREFIX_(this), errno, strerror(errno));
     }
+
     if(setsockopt(sockfd, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof enabled) < 0) {
         logError(this->getServerId(), "[Query] Could not disable no delay for {} ({}/{})", CLIENT_STR_LOG_PREFIX_(this), errno, strerror(errno));
     }
-
-    this->readEvent = event_new(this->handle->eventLoop, this->clientFd, EV_READ | EV_PERSIST, [](int a, short b, void* c){ ((QueryClient*) c)->handleMessageRead(a, b, c); }, this);
-    this->writeEvent = event_new(this->handle->eventLoop, this->clientFd, EV_WRITE, [](int a, short b, void* c){ ((QueryClient*) c)->handleMessageWrite(a, b, c); }, this);
 
     this->state = ConnectionState::CONNECTED;
     connectedTimestamp = system_clock::now();
@@ -41,17 +56,35 @@ QueryClient::QueryClient(QueryServer* handle, int sockfd) : ConnectedClient(hand
     this->resetEventMask();
 }
 
-void QueryClient::applySelfLock(const std::shared_ptr<ts::server::QueryClient> &cl) {
-    this->_this = cl;
+void QueryClient::initialize_self_reference(const std::shared_ptr<QueryClient> &reference) {
+    this->_this = reference;
+
+    this->command_queue = std::make_unique<ServerCommandQueue>(
+            serverInstance->server_command_executor(),
+            std::make_unique<QueryClientCommandHandler>(reference)
+    );
+
+    this->event_read = event_new(this->handle->event_io_loop, this->client_file_descriptor, EV_READ | EV_PERSIST, [](int a, short b, void* c){
+        ((QueryClient *) c)->handle_event_read(a, b, c); }, this);
+    this->event_write = event_new(this->handle->event_io_loop, this->client_file_descriptor, EV_WRITE, [](int a, short b, void* c){
+        ((QueryClient *) c)->handle_event_write(a, b, c); }, this);
 }
 
 QueryClient::~QueryClient() {
-    memtrack::freed<QueryClient>(this);
-//    if(this->closeLock.tryLock() != 0)
-//        logCritical("Query manager deleted, but is still in usage! (closeLock)");
-//    if(this->bufferLock.tryLock() != 0)
-//        logCritical("Query manager deleted, but is still in usage! (bufferLock)");
+    if(this->line_buffer) {
+        free(this->line_buffer);
+        this->line_buffer = nullptr;
+    }
+
     this->ssl_handler.finalize();
+
+    while(this->write_buffer_head) {
+        auto buffer = std::exchange(this->write_buffer_head, this->write_buffer_head->next_buffer);
+        buffer->unref();
+    }
+    this->write_buffer_tail = nullptr;
+
+    memtrack::freed<QueryClient>(this);
 }
 
 void QueryClient::preInitialize() {
@@ -62,7 +95,6 @@ void QueryClient::preInitialize() {
 
     DatabaseHelper::assignDatabaseId(this->sql, this->getServerId(), _this.lock());
 
-
     if(ts::config::query::sslMode == 0) {
         this->connectionType = ConnectionType::PLAIN;
         this->postInitialize();
@@ -70,11 +102,11 @@ void QueryClient::preInitialize() {
 }
 
 void QueryClient::postInitialize() {
-    lock_guard<recursive_mutex> lock(this->lock_packet_handle); /* we dont want to handle anything while we're initializing */
+    lock_guard command_lock(this->command_lock);
     this->connectTimestamp = system_clock::now();
     this->properties()[property::CLIENT_LASTCONNECTED] = duration_cast<seconds>(this->connectTimestamp.time_since_epoch()).count();
 
-    if(ts::config::query::sslMode == 1 && this->connectionType != ConnectionType::SSL_ENCRIPTED) {
+    if(ts::config::query::sslMode == 1 && this->connectionType != ConnectionType::SSL_ENCRYPTED) {
         command_result error{error::failed_connection_initialisation,  "Please use a SSL encryption!"};
         this->notifyError(error);
         error.release_data();
@@ -82,7 +114,7 @@ void QueryClient::postInitialize() {
         return;
     }
 
-    writeMessage(config::query::motd);
+    send_message(config::query::motd);
     assert(this->handle);
 
     if(this->handle->ip_whitelist) {
@@ -107,314 +139,418 @@ void QueryClient::postInitialize() {
     debugMessage(LOG_QUERY, "Got new query client from {}. Whitelisted: {}", this->getLoggingPeerIp(), this->whitelisted);
 
     if(!this->whitelisted) {
-        threads::MutexLock lock(this->handle->loginLock);
-        if(this->handle->queryBann.count(this->getPeerIp()) > 0) {
-            auto ban = this->handle->queryBann[this->getPeerIp()];
+        std::lock_guard connect_lock{this->handle->connected_clients_mutex};
+        auto address = this->getPeerIp();
+        if(this->handle->client_connect_bans.count(address) > 0) {
+            auto ban = this->handle->client_connect_bans[address];
             Command cmd("error");
             auto err = findError("server_connect_banned");
             cmd["id"] = err.errorId;
             cmd["msg"] = err.message;
             cmd["extra_msg"] = "you may retry in " + to_string(duration_cast<seconds>(ban - system_clock::now()).count()) + " seconds";
             this->sendCommand(cmd);
-            this->disconnect("");
+            this->close_connection(std::chrono::system_clock::now() + std::chrono::seconds{1});
         }
     }
 
     this->update_cached_permissions();
 }
 
-void QueryClient::writeMessage(const std::string& message) {
-    if(this->state == ConnectionState::DISCONNECTED || !this->handle) return;
+void QueryClient::send_message(const std::string_view& message) {
+    if(this->state == ConnectionState::DISCONNECTED || !this->handle) {
+        return;
+    }
 
-    if(this->connectionType == ConnectionType::PLAIN) this->writeRawMessage(message);
-    else if(this->connectionType == ConnectionType::SSL_ENCRIPTED) this->ssl_handler.send(pipes::buffer_view{(void*) message.data(), message.length()});
-    else logCritical(LOG_GENERAL, "Invalid query connection type to write to!");
+    if(this->connectionType == ConnectionType::PLAIN) {
+        this->enqueue_write_buffer(message);
+    } else if(this->connectionType == ConnectionType::SSL_ENCRYPTED) {
+        this->ssl_handler.send(pipes::buffer_view{(void*) message.data(), message.length()});
+    } else {
+        logCritical(LOG_GENERAL, "Invalid query connection type to write to!");
+    }
 }
 
 
 bool QueryClient::disconnect(const std::string &reason) {
     if(!reason.empty()) {
-        Command cmd("disconnect");
-        cmd["reason"] = reason;
-        this->sendCommand(cmd);
+        ts::command_builder notify{"disconnect"};
+        notify.put_unchecked(0, "reason", reason);
+        this->sendCommand(notify, false);
     }
+
     return this->close_connection(system_clock::now() + seconds(1));
 }
 
-bool QueryClient::close_connection(const std::chrono::system_clock::time_point& flushTimeout) {
-    auto ownLock = dynamic_pointer_cast<QueryClient>(_this.lock());
-    if(!ownLock) return false;
+bool QueryClient::close_connection(const std::chrono::system_clock::time_point& flush_timeout_) {
+    this->flush_timeout = flush_timeout_;
 
-    unique_lock<std::recursive_mutex> handleLock(this->lock_packet_handle);
-    unique_lock<threads::Mutex> lock(this->closeLock);
-
-    bool flushing = flushTimeout.time_since_epoch().count() != 0;
-    if(this->state == ConnectionState::DISCONNECTED || (flushing && this->state == ConnectionState::DISCONNECTING)) return false;
-    this->state = flushing ? ConnectionState::DISCONNECTING : ConnectionState::DISCONNECTED;
-
-    if(this->readEvent) { //Attention dont trigger this within the read thread!
-        event_del_block(this->readEvent);
-        event_free(this->readEvent);
-        this->readEvent = nullptr;
-    }
-
-    if(this->server){
-        {
-            unique_lock channel_lock(this->server->channel_tree_lock);
-            this->server->unregisterClient(_this.lock(), "disconnected", channel_lock);
+    bool should_flush = std::chrono::system_clock::now() < flush_timeout;
+    {
+        std::lock_guard network_lock{this->network_mutex};
+        if(this->event_read) {
+            event_del_noblock(this->event_read);
         }
-        this->server->groups->disableCache(this->getClientDatabaseId());
-        this->server = nullptr;
+
+        if(!should_flush && this->event_write) {
+            event_del_noblock(this->event_write);
+        }
     }
 
-    if(flushing){
-        this->flushThread = new threads::Thread(THREAD_SAVE_OPERATIONS | THREAD_EXECUTE_LATER, [ownLock, flushTimeout](){
-            while(ownLock->state == ConnectionState::DISCONNECTING && flushTimeout > system_clock::now()){
-                {
-                    std::lock_guard buffer_lock(ownLock->buffer_lock);
-                    if(ownLock->readQueue.empty() && ownLock->writeQueue.empty()) break;
-                }
-                usleep(10 * 1000);
-            }
-            if(ownLock->state == ConnectionState::DISCONNECTING) ownLock->disconnectFinal();
-        });
-        flushThread->name("Flush thread QC").execute();
+    if(should_flush) {
+        this->handle->enqueue_query_disconnect(dynamic_pointer_cast<QueryClient>(this->ref()));
     } else {
-        threads::MutexLock l1(this->flushThreadLock);
-        handleLock.unlock();
-        lock.unlock();
-        if(this->flushThread){
-            threads::NegatedMutexLock l(this->closeLock);
-            this->flushThread->join();
-        }
-        disconnectFinal();
+        this->handle->enqueue_query_connection_close(dynamic_pointer_cast<QueryClient>(this->ref()));
     }
+
     return true;
 }
 
-void QueryClient::disconnectFinal() {
-    lock_guard<recursive_mutex> lock_tick(this->lock_query_tick);
-    lock_guard<recursive_mutex> lock_handle(this->lock_packet_handle);
-    threads::MutexLock lock_close(this->closeLock);
-    std::unique_lock buffer_lock(this->buffer_lock, try_to_lock);
+void QueryClient::execute_final_disconnect() {
+    assert(!this->server);
 
-    if(final_disconnected) {
-        logError(LOG_QUERY, "Tried to disconnect a client twice!");
-        return;
-    }
-    final_disconnected = true;
-    this->state = ConnectionState::DISCONNECTED;
     {
-        threads::MutexTryLock l(this->flushThreadLock);
-        if(!!l) {
-            if(this->flushThread) {
-                this->flushThread->detach();
-                delete this->flushThread; //Release the captured this lock
-                this->flushThread = nullptr;
-            }
+        std::unique_lock network_lock{this->network_mutex};
+        auto event_read_ = std::exchange(this->event_read, nullptr);
+        auto event_write_ = std::exchange(this->event_write, nullptr);
+        network_lock.unlock();
+
+        if(event_read_) {
+            event_del_block(event_read_);
+            event_free(event_read_);
+        }
+
+        if(event_write_) {
+            event_del_block(event_write_);
+            event_free(event_write_);
         }
     }
 
-    if(this->writeEvent) {
-        event_del_block(this->writeEvent);
-        event_free(this->writeEvent);
-        this->writeEvent = nullptr;
-    }
-    if(this->readEvent) {
-        event_del_block(this->readEvent);
-        event_free(this->readEvent);
-        this->readEvent = nullptr;
-    }
-    if(this->clientFd > 0) {
-        if(shutdown(this->clientFd, SHUT_RDWR) < 0)
+    if(this->client_file_descriptor > 0) {
+        if(shutdown(this->client_file_descriptor, SHUT_RDWR) < 0) {
             debugMessage(LOG_QUERY, "Could not shutdown query client socket! {} ({})", errno, strerror(errno));
-        if(close(this->clientFd) < 0)
+        }
+
+        if(close(this->client_file_descriptor) < 0) {
             debugMessage(LOG_QUERY, "Failed to close the query client socket! {} ({})", errno, strerror(errno));
-        this->clientFd = -1;
-    }
-
-    if(this->server) {
-        {
-            unique_lock channel_lock(this->server->channel_tree_lock);
-            this->server->unregisterClient(_this.lock(), "disconnected", channel_lock);
         }
-        this->server->groups->disableCache(this->getClientDatabaseId());
-        this->server = nullptr;
+
+        this->client_file_descriptor = -1;
     }
-
-    this->readQueue.clear();
-    this->writeQueue.clear();
-
-    if(this->handle)
-        this->handle->unregisterConnection(dynamic_pointer_cast<QueryClient>(_this.lock()));
 }
 
-void QueryClient::writeRawMessage(const std::string &message) {
+void QueryClient::enqueue_write_buffer(const std::string_view &message) {
+    auto buffer = NetworkBuffer::allocate(message.length());
+    memcpy(buffer->data(), message.data(), message.length());
+
     {
-        std::lock_guard lock(this->buffer_lock);
-        this->writeQueue.push_back(message);
-    }
-    if(this->writeEvent) event_add(this->writeEvent, nullptr);
-}
+        std::lock_guard buffer_lock{this->network_mutex};
+        if(this->event_write) {
+            *this->write_buffer_tail = buffer;
+            this->write_buffer_tail = &buffer->next_buffer;
 
-void QueryClient::handleMessageWrite(int fd, short, void *) {
-    auto ownLock = _this.lock();
-
-    std::unique_lock buffer_lock(this->buffer_lock, try_to_lock);
-    if(this->state == ConnectionState::DISCONNECTED) return;
-    if(!buffer_lock.owns_lock()) {
-        if(this->writeEvent)
-            event_add(this->writeEvent, nullptr);
-        return;
-    }
-
-    int writes = 0;
-    string buffer;
-    while(writes < 10 && !this->writeQueue.empty()) {
-        if(buffer.empty()) {
-            buffer = std::move(this->writeQueue.front());
-            this->writeQueue.pop_front();
-        }
-        auto length = send(fd, buffer.data(), buffer.length(), MSG_NOSIGNAL);
-#ifdef DEBUG_TRAFFIC
-        debugMessage("Write " + to_string(buffer.length()));
-        hexDump((void *) buffer.data(), buffer.length());
-#endif
-        if(length == -1) {
-            if (errno == EINTR || errno == EAGAIN) {
-                if(this->writeEvent)
-                    event_add(this->writeEvent, nullptr);
-                return;
-            }
-            else {
-                logError(LOG_QUERY, "{} Failed to write message: {} ({} => {})", CLIENT_STR_LOG_PREFIX, length, errno, strerror(errno));
-                threads::Thread([=](){ ownLock->close_connection(chrono::system_clock::now() + chrono::seconds{5}); }).detach();
-                return;
-            }
-        } else {
-            if(buffer.length() == length)
-                buffer = "";
-            else
-                buffer = buffer.substr(length);
-        }
-        writes++;
-    }
-    if(!buffer.empty())
-        this->writeQueue.push_front(buffer);
-
-    if(!this->writeQueue.empty() && this->writeEvent)
-        event_add(this->writeEvent, nullptr);
-}
-
-void QueryClient::handleMessageRead(int fd, short, void *) {
-    auto ownLock = dynamic_pointer_cast<QueryClient>(_this.lock());
-    if(!ownLock) {
-        logCritical(LOG_QUERY, "Could not get own lock!");
-        return;
-
-    }
-
-    string buffer(1024, 0);
-
-    auto length = read(fd, (void*) buffer.data(), buffer.length());
-    if(length <= 0){
-        if(errno == EINTR || errno == EAGAIN)
-            ;//event_add(this->readEvent, nullptr);
-        else if(length == 0 && errno == 0) {
-            logMessage(LOG_QUERY, "{} Connection closed. Client disconnected.", CLIENT_STR_LOG_PREFIX);
-            event_del_noblock(this->readEvent);
-            std::thread([ownLock]{
-                ownLock->close_connection();
-            }).detach();
-        } else {
-            logError(LOG_QUERY, "{} Failed to read! Code: {} errno: {} message: {}", CLIENT_STR_LOG_PREFIX, length, errno, strerror(errno));
-            event_del_noblock(this->readEvent);
-            threads::Thread(THREAD_SAVE_OPERATIONS, [ownLock](){ ownLock->close_connection(); }).detach();
-        }
-        return;
-    }
-
-    buffer.resize(length);
-    {
-        std::lock_guard buffer_lock(this->buffer_lock);
-        if(this->state == ConnectionState::DISCONNECTED)
+            event_add(this->event_write, nullptr);
             return;
-        this->readQueue.push_back(std::move(buffer));
-#ifdef DEBUG_TRAFFIC
-        debugMessage("Read " + to_string(buffer.length()));
-        hexDump((void *) buffer.data(), buffer.length());
-#endif
+        }
     }
 
-    if(this->handle)
-        this->handle->executePool()->execute([ownLock]() {
-            int counter = 0;
-            while(ownLock->tickIOMessageProgress() && counter++ < 15);
-        });
+    /* We don't have a network write event. Drop the buffer. */
+    buffer->unref();
 }
 
-bool QueryClient::tickIOMessageProgress() {
-    lock_guard<recursive_mutex> lock(this->lock_packet_handle);
-    if(!this->handle || this->state == ConnectionState::DISCONNECTED || this->state == ConnectionState::DISCONNECTING) return false;
-
-    string message;
-    bool next = false;
+void QueryClient::handle_event_write(int fd, short, void *) {
+    NetworkBuffer* write_buffer{nullptr};
     {
-        std::lock_guard buffer_lock(this->buffer_lock);
-        if(this->readQueue.empty()) return false;
-        message = std::move(this->readQueue.front());
-        this->readQueue.pop_front();
-        next |= this->readQueue.empty();
+        std::lock_guard buffer_lock{this->network_mutex};
+        if(this->write_buffer_head) {
+            write_buffer = this->write_buffer_head->ref();
+        }
     }
 
+    while(write_buffer) {
+        auto length = send(fd, (const char*) write_buffer->data() + write_buffer->bytes_written, write_buffer->length - write_buffer->bytes_written, MSG_NOSIGNAL);
+        if(length == -1) {
+            write_buffer->unref();
 
-    if(this->connectionType == ConnectionType::PLAIN) {
-        int count = 0;
-        while(this->handleMessage(pipes::buffer_view{(void*) message.data(), message.length()}) && count++ < 15) message = "";
-        next |= count == 15;
-    } else if(this->connectionType == ConnectionType::SSL_ENCRIPTED) {
-        this->ssl_handler.process_incoming_data(pipes::buffer_view{(void*) message.data(), message.length()});
-    } else if(this->connectionType == ConnectionType::UNKNOWN) {
-        if(config::query::sslMode != 0 && pipes::SSL::isSSLHeader(message)) {
-            this->initializeSSL();
+            if (errno == EINTR || errno == EAGAIN) {
+                std::lock_guard event_lock{this->network_mutex};
+                if(this->event_write) {
+                    event_add(this->event_write, nullptr);
+                }
+            } else {
+                logError(LOG_QUERY, "{} Failed to send message ({}/{}). Closing connection.", CLIENT_STR_LOG_PREFIX, errno, strerror(errno));
+                this->close_connection(std::chrono::system_clock::time_point{});
 
+                {
+                    std::unique_lock event_lock{this->network_mutex};
+                    auto event_write_ = std::exchange(this->event_write, nullptr);
+                    event_lock.unlock();
+
+                    if(event_write_) {
+                        event_del_noblock(event_write_);
+                        event_free(event_write_);
+                    }
+                }
+
+                /* the "this" ptr might be dangling now since we can't join the write event any more! */
+            }
+
+            return;
+        }
+
+        write_buffer->bytes_written += length;
+        assert(write_buffer->bytes_written <= write_buffer->length);
+
+        if(write_buffer->bytes_written == write_buffer->length) {
             /*
-             * - Content
-             * \x16
-             * -Version (1)
-             * \x03 \x00
-             * - length (2)
-             * \x00 \x04
-             *
-             * - Header
-             * \x00 -> hello request (3)
-             * \x05 -> length (4)
+             * Even though we might free the buffer here we could still use the pointer for comparison.
+             * If the buffer is still the head buffer it should not have been deallocated since
+             * the queue itself holds a reference.
              */
+            write_buffer->unref();
 
-            //this->writeRawMessage(string("\x16\x03\x01\x00\x05\x00\x00\x00\x00\x00", 10));
-        } else {
-            this->connectionType = ConnectionType::PLAIN;
-            this->postInitialize();
-        }
-        next = true;
-        {
-            std::lock_guard buffer_lock(this->buffer_lock);
-            this->readQueue.push_front(std::move(message));
+            /* Buffer must be freed, but we don't want do that while holding the lock */
+            NetworkBuffer* cleanup_buffer{nullptr};
+
+            /* Buffer finished, sending next one */
+            {
+                std::lock_guard buffer_lock{this->network_mutex};
+                if(this->write_buffer_head == write_buffer) {
+                    /* Buffer successfully send. Sending the next one. */
+                    cleanup_buffer = this->write_buffer_head;
+
+                    this->write_buffer_head = this->write_buffer_head->next_buffer;
+                    if(this->write_buffer_head) {
+                        /* we've a next buffer */
+                        write_buffer = this->write_buffer_head->ref();
+                    } else {
+                        assert(this->write_buffer_tail == &write_buffer->next_buffer);
+                        write_buffer = nullptr;
+                        this->write_buffer_tail = &this->write_buffer_head;
+                    }
+                } else if(this->write_buffer_head) {
+                    /* Our buffer got dropped (who knows why). Just send the next one. */
+                    write_buffer = this->write_buffer_head->ref();
+                } else {
+                    /*
+                     * Nothing more to write.
+                     */
+                    write_buffer = nullptr;
+                }
+            }
+
+            if(cleanup_buffer) {
+                cleanup_buffer->unref();
+            }
         }
     }
-    return next;
+
+    /* This state should only be reached when no more messages are pending to write */
+    assert(!write_buffer);
+
+    if(this->state == ConnectionState::DISCONNECTING) {
+        this->handle->enqueue_query_connection_close(dynamic_pointer_cast<QueryClient>(this->ref()));
+    }
 }
 
-extern InstanceHandler* serverInstance;
+void QueryClient::handle_event_read(int fd, short, void *) {
+    static const size_t kReadBufferLength = 1024 * 8;
+    uint8_t buffer[kReadBufferLength];
+
+    auto length = read(fd, buffer, kReadBufferLength);
+    if(length <= 0){
+        if(errno == EINTR || errno == EAGAIN) {
+            /* Nothing to read */
+            return;
+        }
+
+        if(length == 0 && errno == 0) {
+            logMessage(LOG_QUERY, "{} Connection closed. Client disconnected.", CLIENT_STR_LOG_PREFIX);
+        } else {
+            logMessage(LOG_QUERY, "{} Failed to received message ({}/{}). Closing connection.", CLIENT_STR_LOG_PREFIX, errno, strerror(errno));
+        }
+
+        this->close_connection(std::chrono::system_clock::time_point{});
+        {
+            std::unique_lock network_lock{this->network_mutex};
+            auto event_read_ = std::exchange(this->event_read, nullptr);
+            network_lock.unlock();
+
+            if(event_read_) {
+                event_del_noblock(event_read_);
+                event_free(event_read_);
+            }
+        }
+
+        /* the "this" ptr might be dangling now since we can't join the read event any more! */
+        return;
+    }
+
+    this->handle_message_read(std::string_view{(const char *) buffer, (size_t) length});
+}
+
+inline bool is_ssl_handshake_header(const std::string_view& buffer) {
+    if(buffer.length() < 0x05) return false; //Header too small!
+
+    if(buffer[0] != 0x16) return false; //recordType=handshake
+
+    if(buffer[1] < 1 || buffer[1] > 3) return false; //SSL version
+    if(buffer[2] < 1 || buffer[2] > 3) return false; //TLS version
+
+    return true;
+}
+
+void QueryClient::handle_message_read(const std::string_view &message) {
+    if(this->state >= ConnectionState::DISCONNECTING) {
+        /* We don't need to handle any messages. */
+        return;
+    }
+
+    switch (this->connectionType) {
+        case ConnectionType::PLAIN:
+            this->handle_decoded_message(message);
+            break;
+
+        case ConnectionType::SSL_ENCRYPTED:
+            this->ssl_handler.process_incoming_data(pipes::buffer_view{message.data(), message.length()});
+            break;
+
+        case ConnectionType::UNKNOWN: {
+            if(config::query::sslMode != 0 && is_ssl_handshake_header(message)) {
+                this->initializeSSL();
+
+                /*
+                 * - Content
+                 * \x16
+                 * -Version (1)
+                 * \x03 \x00
+                 * - length (2)
+                 * \x00 \x04
+                 *
+                 * - Header
+                 * \x00 -> hello request (3)
+                 * \x05 -> length (4)
+                 */
+
+                this->ssl_handler.process_incoming_data(pipes::buffer_view{message.data(), message.length()});
+            } else {
+                this->connectionType = ConnectionType::PLAIN;
+                this->postInitialize();
+                this->handle_decoded_message(message);
+            }
+        }
+    }
+}
+
+inline size_t line_buffer_size(size_t target_size) {
+    return target_size;
+}
+
+void QueryClient::handle_decoded_message(const std::string_view &message) {
+    if(this->line_buffer_length + message.length() > this->line_buffer_capacity) {
+        this->line_buffer_capacity = line_buffer_size(this->line_buffer_length + message.length());
+
+        auto new_buffer = (char*) malloc(this->line_buffer_capacity);
+        memcpy(new_buffer, this->line_buffer, this->line_buffer_length);
+        free(this->line_buffer);
+        this->line_buffer = new_buffer;
+    }
+
+    memcpy(this->line_buffer + this->line_buffer_length, message.data(), message.length());
+    this->line_buffer_length += message.length();
+
+    /*
+     * Now we're analyzing the line buffer.
+     * Note: Telnet commands will be executed as empty (idle commands)
+     */
+    size_t command_start_index{0}, command_end_index, command_start_next;
+    for(; this->line_buffer_scan_offset < this->line_buffer_length; this->line_buffer_scan_offset++) {
+        if(this->line_buffer[this->line_buffer_scan_offset] == '\n') {
+            command_end_index = this->line_buffer_scan_offset;
+            command_start_next = this->line_buffer_scan_offset + 1;
+        } else if((uint8_t) this->line_buffer[this->line_buffer_scan_offset] == 255) {
+            if(this->line_buffer_scan_offset + 3 > this->line_buffer_length) {
+                /* We don't have enough space to fill the telnet command so we use that as the new scan offset */
+                command_end_index = this->line_buffer_scan_offset;
+                command_start_next = this->line_buffer_scan_offset;
+
+                if(command_start_next == command_end_index) {
+                    /* We've no prepended data so we're waiting for the tcp command. Loop finished. */
+                    break;
+                }
+            } else {
+                command_end_index = this->line_buffer_scan_offset;
+                command_start_next = this->line_buffer_scan_offset + 3;
+
+                logTrace(LOG_QUERY, "[{}:{}] Received telnet command, code = {}, option = {}",
+                         this->getLoggingPeerIp(), this->getPeerPort(),
+                         (uint8_t) this->line_buffer[this->line_buffer_scan_offset + 1],
+                         (uint8_t) this->line_buffer[this->line_buffer_scan_offset + 2]
+                );
+            }
+        } else {
+            continue;
+        }
+
+        /* No need to check for the upper bounds since there will be \n or 255 before the end of the line */
+        while(this->line_buffer[command_start_index] == '\r') {
+            command_start_index++;
+        }
+
+        while(command_end_index > command_start_index + 1 && this->line_buffer[command_end_index - 1] == '\r') {
+            command_end_index--;
+        }
+
+        std::string_view command_view{this->line_buffer + command_start_index, command_end_index - command_start_index};
+        logTrace(0, "Found command: '{}'", command_view);
+        this->command_queue->enqueue_command_string(command_view);
+
+        command_start_index = command_start_next;
+        if(this->line_buffer_scan_offset + 1 < command_start_next) {
+            this->line_buffer_scan_offset = command_start_next - 1;
+        }
+    }
+
+    if(command_start_index > 0) {
+        if(command_start_index == this->line_buffer_length) {
+            this->line_buffer_length = 0;
+            this->line_buffer_scan_offset = 0;
+        } else {
+            assert(this->line_buffer_length > command_start_index);
+            assert(this->line_buffer_scan_offset > command_start_index);
+            memcpy(this->line_buffer, this->line_buffer + command_start_index, this->line_buffer_length - command_start_index);
+            this->line_buffer_length -= command_start_index;
+            this->line_buffer_scan_offset -= command_start_index;
+        }
+    }
+
+    if(this->line_buffer_length > ts::config::query::max_line_buffer) {
+        this->line_buffer_length = 0; /* Buffer will be truncated later */
+        logWarning(LOG_QUERY, "[{}] Client exceeded max query line buffer size. Disconnecting client.");
+        this->disconnect("line buffer length exceeded");
+    }
+
+    /* Shrink if possible */
+    if(this->line_buffer_capacity > 8 * 1024 && this->line_buffer_length < 8 * 1024) {
+        this->line_buffer_capacity = 8 * 1024;
+        auto new_buffer = (char*) malloc(this->line_buffer_capacity);
+        memcpy(new_buffer, this->line_buffer, this->line_buffer_length);
+        free(this->line_buffer);
+        this->line_buffer = new_buffer;
+    }
+}
 
 void QueryClient::initializeSSL() {
-    this->connectionType = ConnectionType::SSL_ENCRIPTED;
+    this->connectionType = ConnectionType::SSL_ENCRYPTED;
 
     this->ssl_handler.direct_process(pipes::PROCESS_DIRECTION_OUT, true);
     this->ssl_handler.direct_process(pipes::PROCESS_DIRECTION_IN, true);
 
-    this->ssl_handler.callback_data(std::bind(&QueryClient::handleMessage, this, placeholders::_1));
-    this->ssl_handler.callback_write(std::bind(&QueryClient::writeRawMessage, this, placeholders::_1));
+    this->ssl_handler.callback_data([&](const pipes::buffer_view& buffer) {
+        this->handle_decoded_message(std::string_view{buffer.data_ptr<char>(), buffer.length()});
+    });
+    this->ssl_handler.callback_write([&](const pipes::buffer_view& buffer) {
+        this->enqueue_write_buffer(std::string_view{buffer.data_ptr<char>(), buffer.length()});
+    });
     this->ssl_handler.callback_initialized = std::bind(&QueryClient::postInitialize, this);
 
     this->ssl_handler.callback_error([&](int code, const std::string& message) {
@@ -439,126 +575,23 @@ void QueryClient::initializeSSL() {
     }
 }
 
-bool QueryClient::handleMessage(const pipes::buffer_view& message) {
-    {
-        threads::MutexLock l(this->closeLock);
-        if(this->state == ConnectionState::DISCONNECTED)
-            return false;
-    }
-#ifdef DEBUG_TRAFFIC
-    debugMessage("Handling message " + to_string(message.length()));
-    hexDump((void *) message.data(), message.length());
-#endif
-
-
-    string command;
-    {
-        this->lineBuffer += message.string();
-        int length = 2;
-        auto pos = this->lineBuffer.find("\r\n");
-        if(pos == string::npos) pos = this->lineBuffer.find("\n\r");
-        if(pos == string::npos) {
-            length = 1;
-            pos = this->lineBuffer.find('\n');
-        }
-
-        if(pos != string::npos){
-            command = this->lineBuffer.substr(0, pos);
-            if(this->lineBuffer.size() > pos + length)
-                this->lineBuffer = this->lineBuffer.substr(pos + length);
-            else
-                this->lineBuffer.clear();
-        }
-        if(pos == string::npos) return false;
-    }
-
-    if(command.empty() || command.find_first_not_of(' ') == string::npos) { //Empty command
-        logTrace(LOG_QUERY, "[{}:{}] Got query idle command (Empty command or spaces)", this->getLoggingPeerIp(), this->getPeerPort());
-        CMD_RESET_IDLE; //if idle time over 5 min than connection drop
-        return true;
-    }
-
-    if(auto non_escape{command.find_first_not_of('\r')}; non_escape == std::string::npos) {
-        logTrace(LOG_QUERY, "[{}:{}] Got query idle command (\\r)", this->getLoggingPeerIp(), this->getPeerPort());
-        CMD_RESET_IDLE; //if idle time over 5 min than connection drop
-        return true;
-    } else {
-        command = command.substr(non_escape);
-    }
-
-    if(auto non_escape{command.find_first_not_of('\n')}; non_escape == std::string::npos) {
-        logTrace(LOG_QUERY, "[{}:{}] Got query idle command (\\n)", this->getLoggingPeerIp(), this->getPeerPort());
-        CMD_RESET_IDLE; //if idle time over 5 min than connection drop
-        return true;
-    } else {
-        command = command.substr(non_escape);
-    }
-
-    if((uint8_t) command[0] == 255) {
-        string commands{};
-
-        /* we got a telnet command here */
-        while(command.size() >= 2 && (uint8_t) command[0] == 255) {
-            uint8_t code = command[1];
-            uint8_t option = command[2];
-
-            if(!commands.empty())
-                commands += ", ";
-            commands += to_string(code) + ":" + to_string(option);
-            command = command.substr(3);
-        }
-
-        logTrace(LOG_QUERY, "[{}:{}] Received telnet command(s): {}. Ignoring it.",this->getLoggingPeerIp(), this->getPeerPort(), commands);
-        CMD_RESET_IDLE;
-        if(command.empty())
-            return true;
-    }
-
-    unique_ptr<Command> cmd;
-    command_result error{};
-    try {
-        cmd = make_unique<Command>(Command::parse(pipes::buffer_view{(void*) command.data(), command.length()}, true, !ts::config::server::strict_ut8_mode));
-    } catch(std::invalid_argument& ex) {
-        logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (invalid argument): {}", this->getLoggingPeerIp(), this->getPeerPort(), command);
-        error.reset(command_result{error::parameter_convert});
-        goto handle_error;
-    } catch(std::exception& ex) {
-        logTrace(LOG_QUERY, "[{}:{}] Failed to parse command (exception: {}): {}", this->getLoggingPeerIp(), this->getPeerPort(), ex.what(), command);
-        error.reset(command_result{error::vs_critical, std::string{ex.what()}});
-        goto handle_error;
-    }
-
-    try {
-        this->handleCommandFull(*cmd);
-    } catch(std::exception& ex) {
-        error.reset(command_result{error::vs_critical, std::string{ex.what()}});
-        goto handle_error;
-    }
-    return true;
-
-    handle_error:
-    this->notifyError(error);
-    error.release_data();
-    return false;
-}
-
 void QueryClient::sendCommand(const ts::Command &command, bool) {
     auto cmd = command.build();
-    writeMessage(cmd + config::query::newlineCharacter);
+    send_message(cmd + config::query::newlineCharacter);
     logTrace(LOG_QUERY, "Send command {}", cmd);
 }
 
 void QueryClient::sendCommand(const ts::command_builder &command, bool) {
-    writeMessage(command.build() + config::query::newlineCharacter);
+    send_message(command.build() + config::query::newlineCharacter);
     logTrace(LOG_QUERY, "Send command {}", command.build());
 }
 
-void QueryClient::tick(const std::chrono::system_clock::time_point &time) {
-    ConnectedClient::tick(time);
+void QueryClient::tick_server(const std::chrono::system_clock::time_point &time) {
+    ConnectedClient::tick_server(time);
 }
 
-void QueryClient::queryTick() {
-    lock_guard<recursive_mutex> lock_tick(this->lock_query_tick);
+/* FIXME: TODO: Forbit this while beeing in finalDisconnect! */
+void QueryClient::tick_query() {
     if(this->idleTimestamp.time_since_epoch().count() > 0 && system_clock::now() - this->idleTimestamp > minutes(5)){
         debugMessage(LOG_QUERY, "Dropping client " + this->getLoggingPeerIp() + "|" + this->getDisplayName() + ". (Timeout)");
         this->close_connection(system_clock::now() + seconds(1));
@@ -568,37 +601,39 @@ void QueryClient::queryTick() {
         this->connectionType = ConnectionType::PLAIN;
         this->postInitialize();
     }
-}
 
-bool QueryClient::notifyChannelSubscribed(const deque<shared_ptr<BasicChannel>> &) {
-    return false;
-}
-
-bool QueryClient::notifyChannelUnsubscribed(const deque<shared_ptr<BasicChannel>> &){
-    return false;
+    if(this->flush_timeout.time_since_epoch().count() > 0 && std::chrono::system_clock::now() > this->flush_timeout) {
+        this->handle->enqueue_query_connection_close(dynamic_pointer_cast<QueryClient>(this->ref()));
+    }
 }
 
 bool QueryClient::ignoresFlood() {
     return this->whitelisted || ConnectedClient::ignoresFlood();
 }
 
-void QueryClient::disconnect_from_virtual_server() {
-    threads::MutexLock lock(this->command_lock);
+void QueryClient::disconnect_from_virtual_server(const std::string& reason) {
+    std::lock_guard command_lock{this->command_lock};
 
-    auto server_locked = this->server;
-    if(server_locked) {
-        //unregister manager from old server
+    auto old_server = std::exchange(this->server, nullptr);
+    if(old_server) {
         {
-            unique_lock tree_lock(this->server->channel_tree_lock);
-            if(this->currentChannel)
-                this->server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
-            this->server->unregisterClient(_this.lock(), "server switch", tree_lock);
+            std::unique_lock tree_lock(old_server->channel_tree_lock);
+            if(this->currentChannel) {
+                old_server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
+            }
+
+            old_server->unregisterClient(_this.lock(), reason, tree_lock);
         }
-        server_locked->groups->disableCache(this->getClientDatabaseId());
-        this->channels->reset();
-        this->currentChannel = nullptr;
-        this->server = nullptr;
+
+        {
+            std::lock_guard channel_lock{this->channel_lock};
+            this->channels->reset();
+            this->currentChannel = nullptr;
+        }
+
+        old_server->groups->disableCache(this->getClientDatabaseId());
         this->loadDataForCurrentServer();
     }
+
     serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
 }

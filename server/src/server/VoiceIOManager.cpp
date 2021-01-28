@@ -113,7 +113,7 @@ void VoiceIOManager::shutdownGlobally() {
 //TODO also reduce thread pool!
 void VoiceIOManager::adjustExecutors(size_t size) {
     lock_guard<mutex> l(this->executorLock);
-    size_t targetThreads = size * config::threads::voice::execute_per_server;
+    size_t targetThreads = size * config::threads::voice::events_per_server;
     if(targetThreads > config::threads::voice::io_limit)
         targetThreads = config::threads::voice::io_limit;
     if(targetThreads < config::threads::voice::io_min)

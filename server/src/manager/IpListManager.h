@@ -11,7 +11,7 @@ namespace ts {
                 uint8_t range; /* [0;32] or [0;128] */
             };
         public:
-            IpListManager(const std::string&, const std::deque<std::string>&);
+            IpListManager(std::string , const std::deque<std::string>&);
 
             bool reload(std::string&);
 

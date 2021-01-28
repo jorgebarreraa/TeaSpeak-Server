@@ -577,7 +577,7 @@ void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
 
             if(disconnect_query) {
                 auto qc = dynamic_pointer_cast<QueryClient>(cl);
-                qc->disconnect_from_virtual_server();
+                qc->disconnect_from_virtual_server("server disconnect");
             }
         } else if(cl->getType() == CLIENT_MUSIC) {
             cl->disconnect("");

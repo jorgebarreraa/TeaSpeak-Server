@@ -71,16 +71,7 @@ namespace ts::server {
             udp::PuzzleManager* rsaPuzzles() { return this->puzzles; }
 
             event::EventExecutor* get_join_loop() { return this->join_loop; }
-            event::EventExecutor* get_executor_loop() { return this->execute_loop; }
 
-            inline void adjust_executor_threads() {
-                std::unique_lock instance_lock(this->instanceLock);
-                auto instance_count = this->instances.size();
-                instance_lock.unlock();
-
-                auto threads = std::min(config::threads::voice::execute_per_server * instance_count, config::threads::voice::execute_limit);
-                this->execute_loop->threads(threads);
-            }
             io::VoiceIOManager* ioManager(){ return this->_ioManager; }
 
             /* This must be recursive */
@@ -94,7 +85,6 @@ namespace ts::server {
             std::deque<std::shared_ptr<VirtualServer>> instances;
             udp::PuzzleManager* puzzles{nullptr};
 
-            event::EventExecutor* execute_loop = nullptr;
             event::EventExecutor* join_loop = nullptr;
             threads::Scheduler* handshakeTickers = nullptr;
             io::VoiceIOManager* _ioManager = nullptr;

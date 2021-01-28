@@ -1,4 +1,5 @@
 #include "WebClient.h"
+#include "../shared/RawCommand.h"
 #include <log/LogUtils.h>
 #include <src/server/VoiceServer.h>
 #include <src/InstanceHandler.h>
@@ -83,38 +84,29 @@ void WebClient::handleMessageRead(int fd, short, void *) {
         return;
     }
 
-    auto pbuffer = buffer::allocate_buffer((size_t) length);
-    pbuffer.write(buffer, length);
+    auto command = command::ReassembledCommand::allocate((size_t) length);
+    memcpy(command->command(), buffer, (size_t) length);
 
-    {
-        lock_guard lock(this->queue_mutex);
-        this->queue_read.push_back(std::move(pbuffer));
-    }
-
-    this->registerMessageProcess();
+    this->command_queue->enqueue_command_execution(command);
 }
 
 void WebClient::enqueue_raw_packet(const pipes::buffer_view &msg) {
-    auto buffer = msg.owns_buffer() ? msg.own_buffer() : msg.own_buffer(); /* TODO: Use buffer::allocate_buffer(...) */
+    auto buffer = msg.own_buffer(); /* TODO: Use buffer::allocate_buffer(...) */
     {
         lock_guard queue_lock(this->queue_mutex);
         this->queue_write.push_back(buffer);
     }
     {
         lock_guard lock(this->event_mutex);
-        if(this->writeEvent)
+        if(this->writeEvent) {
             event_add(this->writeEvent, nullptr);
+        }
     }
+
     this->connectionStatistics->logOutgoingPacket(stats::ConnectionStatistics::category::COMMAND, buffer.length());
 }
 
-void WebClient::registerMessageProcess() {
-    auto weakLock = this->_this;
-    if(serverInstance->getVoiceServerManager()->getState() == VirtualServerManager::STARTED)
-        serverInstance->getVoiceServerManager()->get_executor_loop()->schedule(this->event_handle_packet);
-}
-
-inline bool is_ssl_handshake_header(const pipes::buffer_view& buffer) {
+inline bool is_ssl_handshake_header(const std::string_view& buffer) {
     if(buffer.length() < 0x05) return false; //Header too small!
 
     if(buffer[0] != 0x16) return false; //recordType=handshake
@@ -125,36 +117,26 @@ inline bool is_ssl_handshake_header(const pipes::buffer_view& buffer) {
     return true;
 }
 
-void WebClient::processNextMessage(const std::chrono::system_clock::time_point& /* scheduled */) {
+bool WebClient::process_next_message(const std::string_view &buffer) {
     lock_guard execute_lock(this->execute_mutex);
-    if(this->state != ConnectionState::INIT_HIGH && this->state != ConnectionState::INIT_LOW && this->state != ConnectionState::CONNECTED)
-        return;
-
-    unique_lock buffer_lock(this->queue_mutex);
-    if(this->queue_read.empty())
-        return;
-
-    auto buffer = this->queue_read.front();
-    this->queue_read.pop_front();
-    bool has_next = !this->queue_read.empty();
-    buffer_lock.unlock();
+    if(this->state != ConnectionState::INIT_HIGH && this->state != ConnectionState::INIT_LOW && this->state != ConnectionState::CONNECTED) {
+        return false;
+    }
 
     this->connectionStatistics->logIncomingPacket(stats::ConnectionStatistics::category::COMMAND, buffer.length());
     if(!this->ssl_detected) {
         this->ssl_detected = true;
         this->ssl_encrypted = is_ssl_handshake_header(buffer);
-        if(this->ssl_encrypted)
+        if(this->ssl_encrypted) {
             logMessage(this->getServerId(), "[{}] Using encrypted basic connection.", CLIENT_STR_LOG_PREFIX_(this));
-        else
+        } else {
             logMessage(this->getServerId(), "[{}] Using unencrypted basic connection.", CLIENT_STR_LOG_PREFIX_(this));
+        }
     }
     if(this->ssl_encrypted) {
-        this->ssl_handler.process_incoming_data(buffer);
+        this->ssl_handler.process_incoming_data(pipes::buffer_view{buffer.data(), buffer.length()});
     } else {
-        this->ws_handler.process_incoming_data(buffer);
+        this->ws_handler.process_incoming_data(pipes::buffer_view{buffer.data(), buffer.length()});
     }
-
-    if(has_next) {
-        this->registerMessageProcess();
-    }
+    return true;
 }

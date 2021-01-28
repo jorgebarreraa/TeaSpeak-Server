@@ -240,7 +240,16 @@ namespace ts {
 
                 virtual bool notifyConversationMessageDelete(const ChannelId /* conversation id */, const std::chrono::system_clock::time_point& /* begin timestamp */, const std::chrono::system_clock::time_point& /* begin end */, ClientDbId /* client id */, size_t /* messages */);
 
-                /* this method should be callable from everywhere; the method is non blocking! */
+                /**
+                 * Close the network connection.
+                 *
+                 * Note:
+                 * This method could be called from any thread with any locks in hold.
+                 * It's not blocking.
+                 *
+                 * @param timeout The timestamp when to drop the client if not all data has been send.
+                 * @returns `true` if the connection has been closed and `false` if the connection is already closed.
+                 */
                 virtual bool close_connection(const std::chrono::system_clock::time_point &timeout) = 0;
 
                 /* this method should be callable from everywhere; the method is non blocking! */
@@ -382,7 +391,7 @@ namespace ts {
 
                 bool loadDataForCurrentServer() override;
 
-                virtual void tick(const std::chrono::system_clock::time_point &time);
+                virtual void tick_server(const std::chrono::system_clock::time_point &time);
                 //Locked by everything who has something todo with command handling
                 threads::Mutex command_lock; /* Note: This mutex must be recursive! */
                 std::vector<std::function<void()>> postCommandHandler;

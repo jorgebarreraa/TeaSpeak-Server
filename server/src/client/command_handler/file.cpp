@@ -7,7 +7,6 @@
 #include <bitset>
 #include <algorithm>
 #include <openssl/sha.h>
-#include "../../build.h"
 #include "../ConnectedClient.h"
 #include "../InternalClient.h"
 #include "../../server/VoiceServer.h"
@@ -24,13 +23,10 @@
 
 #include <files/FileServer.h>
 
-#include <log/LogUtils.h>
 #include <misc/sassert.h>
 #include <misc/base64.h>
 #include <misc/hex.h>
 #include <misc/rnd.h>
-#include <misc/strobf.h>
-#include <bbcode/bbcodes.h>
 
 using namespace std::chrono;
 using namespace std;
@@ -525,16 +521,18 @@ command_result ConnectedClient::handleCommandFTGetFileInfo(ts::Command &cmd) {
         }
     }
 
-    if(!info_response->wait_for(kFileAPITimeout))
+    if(!info_response->wait_for(kFileAPITimeout)) {
         return command_result{error::file_api_timeout};
+    }
 
     if(!info_response->succeeded()) {
         debugMessage(this->getServerId(), "{} Failed to execute file info query: {} / {}", CLIENT_STR_LOG_PREFIX, (int) info_response->error().error_type, info_response->error().error_message);
         switch(info_response->error().error_type) {
             case ErrorType::UNKNOWN: {
                 auto error_detail = std::to_string((int) info_response->error().error_type);
-                if(!info_response->error().error_message.empty())
+                if(!info_response->error().error_message.empty()) {
                     error_detail += "/" + info_response->error().error_message;
+                }
                 return command_result{error::vs_critical, error_detail};
             }
         }
@@ -547,8 +545,9 @@ command_result ConnectedClient::handleCommandFTGetFileInfo(ts::Command &cmd) {
     ts::command_builder notify_file_info{this->notify_response_command("notifyfileinfo")};
     size_t notify_index{0};
     for(const auto& file : file_status.file_info) {
-        while(response.response(bulk_index).error_code() != error::ok)
+        while(response.response(bulk_index).error_code() != error::ok) {
             bulk_index++;
+        }
 
         using Status = file::filesystem::FileInfoResponse::StatusType;
         switch (file.status) {
@@ -601,16 +600,19 @@ command_result ConnectedClient::handleCommandFTGetFileInfo(ts::Command &cmd) {
             notify_index = 0;
         }
     }
-    if(notify_index > 0)
+    if(notify_index > 0) {
         this->sendCommand(notify_file_info);
+    }
+
     if(as_list && this->getExternalType() == ClientType::CLIENT_TEAMSPEAK) {
         ts::command_builder notify{this->notify_response_command("notifyfileinfofinished")};
         notify.put_unchecked(0, "return_code", cmd["return_code"].string());
         this->sendCommand(notify);
     }
 
-    while(response.length() > bulk_index && response.response(bulk_index).type() == command_result_type::error && response.response(bulk_index).error_code() != error::ok)
+    while(response.length() > bulk_index && response.response(bulk_index).type() == command_result_type::error && response.response(bulk_index).error_code() != error::ok) {
         bulk_index++;
+    }
 
     assert(bulk_index == cmd.bulkCount());
     return command_result{std::move(response)};
@@ -978,11 +980,14 @@ command_result ConnectedClient::handleCommandFTList(ts::Command &cmd) {
     ACTION_REQUIRES_PERMISSION(permission::b_ft_transfer_list, 1, 0);
 
     auto virtual_file_server = file::server()->find_virtual_server(this->getServerId());
-    if(!virtual_file_server) return command_result{error::file_virtual_server_not_registered};
+    if(!virtual_file_server) {
+        return command_result{error::file_virtual_server_not_registered};
+    }
 
     auto list_response = file::server()->file_transfer().list_transfer(); //FIXME: Only for the appropriate servers!
-    if(!list_response->wait_for(kFileAPITimeout))
+    if(!list_response->wait_for(kFileAPITimeout)) {
         return command_result{error::file_api_timeout};
+    }
 
     if(!list_response->succeeded()) {
         using ErrorType = file::transfer::TransferListError;
@@ -998,8 +1003,9 @@ command_result ConnectedClient::handleCommandFTList(ts::Command &cmd) {
 
 
     const auto& transfers = list_response->response();
-    if(transfers.empty())
+    if(transfers.empty()) {
         return command_result{error::database_empty_result};
+    }
 
     ts::command_builder notify{this->notify_response_command("notifyftlist")};
     size_t bulk_index{0};
@@ -1036,11 +1042,14 @@ command_result ConnectedClient::handleCommandFTStop(ts::Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
     auto virtual_file_server = file::server()->find_virtual_server(this->getServerId());
-    if(!virtual_file_server) return command_result{error::file_virtual_server_not_registered};
+    if(!virtual_file_server) {
+        return command_result{error::file_virtual_server_not_registered};
+    }
 
     auto stop_response = file::server()->file_transfer().stop_transfer(virtual_file_server, cmd["serverftfid"], false);
-    if(!stop_response->wait_for(kFileAPITimeout))
+    if(!stop_response->wait_for(kFileAPITimeout)) {
         return command_result{error::file_api_timeout};
+    }
 
     if(!stop_response->succeeded()) {
         using ErrorType = file::transfer::TransferActionError::Type;
@@ -1051,8 +1060,9 @@ command_result ConnectedClient::handleCommandFTStop(ts::Command &cmd) {
 
             case ErrorType::UNKNOWN: {
                 auto error_detail = std::to_string((int) stop_response->error().error_type);
-                if(!stop_response->error().error_message.empty())
+                if(!stop_response->error().error_message.empty()) {
                     error_detail += "/" + stop_response->error().error_message;
+                }
                 return command_result{error::vs_critical, error_detail};
             }
         }

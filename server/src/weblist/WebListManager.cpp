@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <thread>
+#include <ThreadPool/ThreadHelper.h>
 #include "src/VirtualServer.h"
 #include "log/LogUtils.h"
 #include "TeamSpeakWebClient.h"
@@ -13,33 +14,29 @@ using namespace ts::weblist;
 
 WebListManager::WebListManager() {
     this->event_base = event_base_new();
-
-    this->event_base_dispatch = std::thread([&](){
-        system_clock::time_point start;
+    this->event_base_dispatch = std::thread([&]{
         while(this->event_base) {
-            ::event_base_dispatch(this->event_base);
-            if(event_base_got_break(this->event_base)) return;
+            ::event_base_loop(this->event_base, EVLOOP_NO_EXIT_ON_EMPTY);
 
-            {
-                std::unique_lock entry_lock{this->entry_lock};
-                this->entry_cv.wait(entry_lock);
-                if(!this->event_base) return;
+            if(this->event_base) {
+                logWarning(LOG_GENERAL, "WebList report event loop exited without terminating. Rescheduling....");
+                std::this_thread::sleep_for(std::chrono::seconds{1});
+            } else {
+                break;
             }
         }
     });
 }
 WebListManager::~WebListManager() {
-    auto base = this->event_base;
-    {
-        std::unique_lock entry_lock{this->entry_lock};
-        this->event_base = nullptr;
-        this->entry_cv.notify_all();
-        entry_lock.unlock();
+    auto event_base_ = std::exchange(this->event_base, nullptr);
+    if(event_base_) {
+        event_base_loopbreak(event_base_);
     }
-    event_base_loopbreak(base);
-    this->event_base_dispatch.join();
 
-    event_base_free(base);
+    threads::save_join(this->event_base_dispatch, true);
+    if(event_base_) {
+        event_base_free(event_base_);
+    }
 }
 
 void WebListManager::enable_report(const std::shared_ptr<ts::server::VirtualServer> &server) {
@@ -55,8 +52,6 @@ void WebListManager::enable_report(const std::shared_ptr<ts::server::VirtualServ
         entry->scheduled_request = system_clock::now();
         entry->fail_count = 0;
         this->entries.push_back(entry);
-
-        this->entry_cv.notify_all();
     }
 }
 
@@ -82,7 +77,6 @@ void WebListManager::disable_report(const std::shared_ptr<ts::server::VirtualSer
             if(it != this->entries.end())
                 this->entries.erase(it);
             if(copied_entry->current_request) {
-                this->entry_cv.notify_all();
                 lock.unlock();
                 copied_entry->current_request->abort_sync();
             }
@@ -141,12 +135,6 @@ void WebListManager::tick() {
                 /* could be blocking due to gethostbyname. We dont want to have the request deallocated */
                 auto ref_request = entry->current_request;
                 ref_request->report();
-            }
-
-            {
-                /* lets run the event loop */
-                unique_lock lock(this->entry_lock);
-                this->entry_cv.notify_all();
             }
         }
     }

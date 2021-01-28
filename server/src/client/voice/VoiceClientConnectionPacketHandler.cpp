@@ -97,9 +97,11 @@ void VoiceClientConnection::handlePacketCommand(ReassembledCommand* command) {
                 break;
 
             case CommandHandleResult::CONSUME_COMMAND:
+                ReassembledCommand::free(command);
                 return;
 
             case CommandHandleResult::CLOSE_CONNECTION:
+                ReassembledCommand::free(command);
                 auto client = this->getCurrentClient();
                 assert(client); /* FIXME! */
                 client->close_connection(std::chrono::system_clock::time_point{});
@@ -109,9 +111,10 @@ void VoiceClientConnection::handlePacketCommand(ReassembledCommand* command) {
 
     auto client = this->getCurrentClient();
     if(!client) {
+        ReassembledCommand::free(command);
         /* TODO! */
         return;
     }
 
-    client->server_command_executor().enqueue_command_execution(command);
+    client->server_command_queue()->enqueue_command_execution(command);
 }

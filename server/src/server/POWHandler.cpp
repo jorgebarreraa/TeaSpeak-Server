@@ -270,7 +270,7 @@ void POWHandler::handle_puzzle_solve(const std::shared_ptr<ts::server::POWHandle
 
     auto voice_client = this->register_verified_client(client);
     if(voice_client) {
-        auto rcommand = server::udp::ReassembledCommand::allocate(command.length());
+        auto rcommand = command::ReassembledCommand::allocate(command.length());
         memcpy(rcommand->command(), command.data_ptr(), rcommand->length());
         voice_client->connection->handlePacketCommand(rcommand);
         client->state = LowHandshakeState::COMPLETED;

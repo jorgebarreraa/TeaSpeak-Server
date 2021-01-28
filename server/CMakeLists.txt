@@ -57,7 +57,6 @@ set(SERVER_SOURCE_FILES
         src/server/VoiceServer.cpp
         src/server/POWHandler.cpp
         src/client/voice/VoiceClientConnection.cpp
-        #src/client/ConnectedClientCommandHandler.cpp
         src/client/command_handler/channel.cpp
         src/client/command_handler/client.cpp
         src/client/command_handler/server.cpp
@@ -71,8 +70,6 @@ set(SERVER_SOURCE_FILES
         src/Group.cpp
         src/manager/BanManager.cpp
         src/client/InternalClient.cpp
-        #src/weblist/WeblistClient.cpp
-        #src/weblist/WebList.cpp
 
         src/client/DataClient.cpp
         src/server/QueryServer.cpp
@@ -150,7 +147,8 @@ set(SERVER_SOURCE_FILES
 
         src/client/voice/PacketDecoder.cpp
         src/client/voice/PacketEncoder.cpp
-        src/client/voice/ServerCommandExecutor.cpp
+        src/client/shared/ServerCommandExecutor.cpp
+        src/client/shared/RawCommand.cpp
         src/client/voice/PingHandler.cpp
         src/client/voice/CryptSetupHandler.cpp
         src/client/shared/WhisperHandler.cpp

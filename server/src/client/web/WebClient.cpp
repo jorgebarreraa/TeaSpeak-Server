@@ -23,7 +23,10 @@ using namespace ts;
 using namespace ts::server;
 using namespace ts::protocol;
 
-WebClient::WebClient(WebControlServer* server, int fd) : SpeakingClient(server->getTS()->getSql(), server->getTS()), handle(server), whisper_handler_{this} {
+WebClient::WebClient(WebControlServer* server, int fd) :
+    SpeakingClient(server->getTS()->getSql(), server->getTS()),
+    handle{server},
+    whisper_handler_{this} {
     memtrack::allocated<WebClient>(this);
 
     assert(server->getTS());
@@ -34,7 +37,8 @@ WebClient::WebClient(WebControlServer* server, int fd) : SpeakingClient(server->
 }
 
 void WebClient::initialize() {
-    this->event_handle_packet = make_shared<event::ProxiedEventEntry<WebClient>>(dynamic_pointer_cast<WebClient>(this->ref()), &WebClient::processNextMessage);
+    auto ref_this = dynamic_pointer_cast<WebClient>(this->ref());
+    this->command_queue = std::make_unique<ServerCommandQueue>(serverInstance->server_command_executor(), std::make_unique<WebClientCommandHandler>(ref_this));
 
     int enabled = 1;
     int disabled = 0;
@@ -176,7 +180,7 @@ void WebClient::sendCommand(const ts::command_builder &command, bool low) {
         this->sendJson(value);
     } else {
         auto data = command.build();
-        Command parsed_command = Command::parse(pipes::buffer_view{data.data(), data.length()}, true, false);
+        Command parsed_command = Command::parse(data, true, false);
         this->sendCommand(parsed_command, low);
     }
 }
@@ -221,7 +225,6 @@ bool WebClient::close_connection(const std::chrono::system_clock::time_point& ti
 
                 {
                     lock_guard lock(self_lock->queue_mutex);
-                    flag_flushed &= self_lock->queue_read.empty();
                     flag_flushed &= self_lock->queue_write.empty();
                 }
 
@@ -274,8 +277,8 @@ command_result WebClient::handleCommand(Command &command) {
     return SpeakingClient::handleCommand(command);
 }
 
-void WebClient::tick(const std::chrono::system_clock::time_point& point) {
-    SpeakingClient::tick(point);
+void WebClient::tick_server(const std::chrono::system_clock::time_point& point) {
+    SpeakingClient::tick_server(point);
 
     if(this->ping.last_request + seconds(1) < point) {
         if(this->ping.last_response > this->ping.last_request || this->ping.last_response + this->ping.timeout < point) {
@@ -418,6 +421,17 @@ void WebClient::disconnectFinal() {
     /* We do not finalize here since we might still try to send some data */
     /* this->ssl_handler.finalize(); */
     this->handle->unregisterConnection(static_pointer_cast<WebClient>(self_lock));
+}
+
+WebClientCommandHandler::WebClientCommandHandler(const std::shared_ptr<WebClient> &client) : client_ref{client} {}
+
+bool WebClientCommandHandler::handle_command(const std::string_view &command) {
+    auto client = this->client_ref.lock();
+    if(!client) {
+        return false;
+    }
+
+    return client->process_next_message(command);
 }
 
 Json::CharReaderBuilder json_reader_builder = []() noexcept {

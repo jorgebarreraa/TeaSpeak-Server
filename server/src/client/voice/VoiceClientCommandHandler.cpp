@@ -14,7 +14,18 @@ using namespace ts::server;
 using namespace ts::protocol;
 using namespace ts;
 
-void VoiceClient::handlePacketCommand(const pipes::buffer_view& command_string) {
+VoiceClientCommandHandler::VoiceClientCommandHandler(const std::shared_ptr<VoiceClient> &client) : client_ref{client} {}
+bool VoiceClientCommandHandler::handle_command(const std::string_view &command_string) {
+    auto client = this->client_ref.lock();
+    if(!client) {
+        return false;
+    }
+
+    client->handlePacketCommand(command_string);
+    return true;
+}
+
+void VoiceClient::handlePacketCommand(const std::string_view& command_string) {
     std::unique_ptr<Command> command;
     command_result result{};
     try {

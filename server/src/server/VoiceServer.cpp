@@ -120,17 +120,6 @@ void VoiceServer::triggerWrite(const std::shared_ptr<VoiceClient>& client) {
     }
 }
 
-void VoiceServer::schedule_command_handling(const ts::server::VoiceClient *client) {
-    auto vmanager = serverInstance->getVoiceServerManager();
-    if(!vmanager)
-        return;
-    auto evloop = vmanager->get_executor_loop();
-    if(!evloop)
-        return;
-
-    evloop->schedule(client->event_handle_packet);
-}
-
 void VoiceServer::tickHandshakingClients() {
     this->pow_handler->execute_tick();
 
@@ -141,7 +130,7 @@ void VoiceServer::tickHandshakingClients() {
     }
     for(const auto& client : connections)
         if(client->state == ConnectionState::INIT_HIGH || client->state == ConnectionState::INIT_LOW)
-            client->tick(system_clock::now());
+            client->tick_server(system_clock::now());
 }
 
 void VoiceServer::execute_resend(const std::chrono::system_clock::time_point &now, std::chrono::system_clock::time_point &next) {
@@ -317,7 +306,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
                     auto new_address = net::to_string(remote_address);
 
                     auto command = "dummy_ipchange old_ip=" + old_address + " new_ip=" + new_address;
-                    client->server_command_executor().force_insert_command(pipes::buffer_view{command.data(), command.length()});
+                    client->server_command_queue()->enqueue_command_string(command);
                     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
                     udp::DatagramPacket::extract_info(message, client->connection->remote_address_info_);
                 }

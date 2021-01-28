@@ -5,86 +5,115 @@
 #include <protocol/buffers.h>
 #include <pipes/ssl.h>
 #include "misc/queue.h"
+#include "../shared/ServerCommandExecutor.h"
 
 namespace ts::server {
     class QueryServer;
     class QueryAccount;
+    class QueryClientCommandHandler;
+
+    namespace query {
+        struct NetworkBuffer {
+            static NetworkBuffer* allocate(size_t /* length */);
+
+            size_t length;
+            size_t bytes_written{0};
+            NetworkBuffer* next_buffer{nullptr};
+
+            std::atomic_int16_t ref_count{};
+
+            [[nodiscard]] inline const void* data() const { return (const char*) this + sizeof(NetworkBuffer); }
+            [[nodiscard]] inline void* data() { return (char*) this + sizeof(NetworkBuffer); }
+
+            [[nodiscard]] NetworkBuffer* ref();
+            void unref();
+        };
+    }
 
     class QueryClient : public ConnectedClient {
             friend class QueryServer;
+            friend class QueryClientCommandHandler;
+
+            using NetworkBuffer = query::NetworkBuffer;
 
             enum ConnectionType {
                 PLAIN,
-                SSL_ENCRIPTED,
+                SSL_ENCRYPTED,
                 UNKNOWN
             };
         public:
-            QueryClient(QueryServer*, int sockfd);
+            QueryClient(QueryServer* /* server handle */, int /* file descriptor */);
             ~QueryClient() override;
-
-
-            void writeMessage(const std::string&);
 
             void sendCommand(const ts::Command &command, bool low = false) override;
             void sendCommand(const ts::command_builder &command, bool low) override;
 
             bool disconnect(const std::string &reason) override;
-            bool close_connection(const std::chrono::system_clock::time_point& timeout = std::chrono::system_clock::time_point()) override;
-            void disconnectFinal();
+            bool close_connection(const std::chrono::system_clock::time_point& flush_timeout) override;
 
             bool eventActive(QueryEventGroup, QueryEventSpecifier);
             void toggleEvent(QueryEventGroup, QueryEventSpecifier, bool);
             void resetEventMask();
 
             bool ignoresFlood() override;
-            void disconnect_from_virtual_server();
+            void disconnect_from_virtual_server(const std::string& /* reason */);
 
             inline std::shared_ptr<QueryAccount> getQueryAccount() { return this->query_account; }
         protected:
+            void initialize_self_reference(const std::shared_ptr<QueryClient> &reference);
+
             void preInitialize();
-            void postInitialize();
-            void tick(const std::chrono::system_clock::time_point &time) override;
-            void queryTick();
-
-        protected:
             void initializeSSL();
+            void postInitialize();
 
-            bool handleMessage(const pipes::buffer_view&);
-            bool tickIOMessageProgress();
+            /* Will be called by the query server */
+            void execute_final_disconnect();
 
-            void handleMessageRead(int, short, void*);
-            void handleMessageWrite(int, short, void*);
-            void writeRawMessage(const std::string&);
+            /* the ticking method will only be called when connected to a server */
+            void tick_server(const std::chrono::system_clock::time_point &time) override;
+            void tick_query();
 
-            void applySelfLock(const std::shared_ptr<QueryClient> &cl);
+            /* Methods will be called within the io loop (single thread) */
+            void handle_event_read(int, short, void*);
+            void handle_message_read(const std::string_view& /* message */);
+            void handle_decoded_message(const std::string_view& /* message */);
+
+            /* Methods will be called within the io loop (single thread) */
+            void handle_event_write(int, short, void*);
+            void send_message(const std::string_view&);
+            void enqueue_write_buffer(const std::string_view& /* message */);
         private:
             QueryServer* handle;
 
-            ConnectionType connectionType = ConnectionType::UNKNOWN;
+            ConnectionType connectionType{ConnectionType::UNKNOWN};
 
-            bool whitelisted = false;
-            int clientFd = -1;
+            bool whitelisted{false};
+            int client_file_descriptor{-1};
 
-            ::event* readEvent = nullptr;
-            ::event* writeEvent = nullptr;
-            threads::Mutex closeLock;
+            spin_mutex network_mutex{};
+            ::event* event_read{nullptr};
+            ::event* event_write{nullptr};
 
+            /* locked by network_mutex */
+            NetworkBuffer* write_buffer_head{nullptr};
+            NetworkBuffer** write_buffer_tail{&this->write_buffer_head};
+
+            /* pipes::SSL internally thread save */
             pipes::SSL ssl_handler;
 
-            std::mutex buffer_lock;
-            std::deque<std::string> writeQueue;
-            std::deque<std::string> readQueue;
+            std::chrono::system_clock::time_point flush_timeout{};
 
-            threads::Mutex flushThreadLock;
-            threads::Thread* flushThread = nullptr;
-            bool final_disconnected = false;
+            /* The line buffer must only be accessed within the io event loop! */
+            char* line_buffer{nullptr};
+            size_t line_buffer_length{0};
+            size_t line_buffer_capacity{0};
+            size_t line_buffer_scan_offset{0};
 
-            std::string lineBuffer;
+            /* thread save to access */
+            std::unique_ptr<ServerCommandQueue> command_queue{};
+
             std::chrono::time_point<std::chrono::system_clock> connectedTimestamp;
             uint16_t eventMask[QueryEventGroup::QEVENTGROUP_MAX];
-
-            std::recursive_mutex lock_packet_handle;
-            std::recursive_mutex lock_query_tick;
 
             std::shared_ptr<QueryAccount> query_account;
         protected:
@@ -180,5 +209,16 @@ namespace ts::server {
             command_result handleCommandServerNotifyUnregister(Command&);
 
             command_result handleCommandSetCompressionMode(Command&);
+    };
+
+    class QueryClientCommandHandler : public ts::server::ServerCommandHandler {
+        public:
+            explicit QueryClientCommandHandler(const std::shared_ptr<QueryClient>& /* client */);
+
+        protected:
+            bool handle_command(const std::string_view &) override;
+
+        private:
+            std::weak_ptr<QueryClient> client_ref;
     };
 }

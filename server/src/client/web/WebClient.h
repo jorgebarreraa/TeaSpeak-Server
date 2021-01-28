@@ -11,12 +11,15 @@
 #include <json/json.h>
 #include <EventLoop.h>
 #include "../shared/WhisperHandler.h"
+#include "../shared/ServerCommandExecutor.h"
 
 namespace ts::server {
     class WebControlServer;
+    class WebClientCommandHandler;
 
     class WebClient : public SpeakingClient {
             friend class WebControlServer;
+            friend class WebClientCommandHandler;
         public:
             WebClient(WebControlServer*, int socketFd);
             ~WebClient() override;
@@ -34,7 +37,7 @@ namespace ts::server {
             [[nodiscard]] inline std::chrono::nanoseconds client_ping_layer_7() const { return this->js_ping.value; }
 
         protected:
-            void tick(const std::chrono::system_clock::time_point&) override; /* Every 500ms */
+            void tick_server(const std::chrono::system_clock::time_point&) override; /* Every 500ms */
 
             void applySelfLock(const std::shared_ptr<WebClient> &cl){ _this = cl; }
         private:
@@ -51,8 +54,6 @@ namespace ts::server {
             std::mutex event_mutex;
             ::event* readEvent;
             ::event* writeEvent;
-
-            std::shared_ptr<event::ProxiedEventEntry<WebClient>> event_handle_packet;
 
             struct {
                 uint8_t current_id{0};
@@ -73,7 +74,7 @@ namespace ts::server {
             } js_ping;
 
             std::mutex queue_mutex;
-            std::deque<pipes::buffer> queue_read;
+            std::unique_ptr<ServerCommandQueue> command_queue{};
             std::deque<pipes::buffer> queue_write;
             threads::Mutex execute_mutex; /* needs to be recursive! */
 
@@ -88,8 +89,8 @@ namespace ts::server {
             void handleMessageWrite(int, short, void*);
             void enqueue_raw_packet(const pipes::buffer_view& /* buffer */);
 
-            void processNextMessage(const std::chrono::system_clock::time_point& /* scheduled */);
-            void registerMessageProcess();
+            /* TODO: Put the message processing part into the IO loop and not into command processing! */
+            bool process_next_message(const std::string_view& buffer);
 
             //WS events
             void onWSConnected();
@@ -109,6 +110,17 @@ namespace ts::server {
 
             command_result handleCommandWhisperSessionInitialize(Command &command);
             command_result handleCommandWhisperSessionReset(Command &command);
+    };
+
+    class WebClientCommandHandler : public ts::server::ServerCommandHandler {
+        public:
+            explicit WebClientCommandHandler(const std::shared_ptr<WebClient>& /* client */);
+
+        protected:
+            bool handle_command(const std::string_view &) override;
+
+        private:
+            std::weak_ptr<WebClient> client_ref;
     };
 }
 #endif

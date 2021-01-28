@@ -138,8 +138,8 @@ void MusicClient::replay_song(const shared_ptr<music::PlayableSong> &entry, cons
     this->notifySongChange(entry);
 }
 
-void MusicClient::tick(const std::chrono::system_clock::time_point &time) {
-    ConnectedClient::tick(time);
+void MusicClient::tick_server(const std::chrono::system_clock::time_point &time) {
+    ConnectedClient::tick_server(time);
 
     if(this->_player_state == ReplayState::SLEEPING)
         this->handle_event_song_dry();

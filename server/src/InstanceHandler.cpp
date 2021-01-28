@@ -25,8 +25,8 @@
     #define _POSIX_SOURCE
 #endif
 #include <unistd.h>
-#include <files/FileServer.h>
 #include "./manager/ActionLogger.h"
+#include "./client/shared/ServerCommandExecutor.h"
 
 #undef _POSIX_SOURCE
 
@@ -251,10 +251,14 @@ inline vector<string> split_hosts(const std::string& message, char delimiter) {
 }
 
 bool InstanceHandler::startInstance() {
-    if (this->active)
+    if (this->active) {
         return false;
+    }
+
     active = true;
     string errorMessage;
+
+    this->server_command_executor_ = std::make_shared<ServerCommandExecutor>(ts::config::threads::command_execute);
 
     this->web_list->enabled = ts::config::server::enable_teamspeak_weblist;
 
@@ -412,6 +416,7 @@ void InstanceHandler::stopInstance() {
         this->activeCon.notify_all();
     }
     this->web_list->enabled = false;
+    this->server_command_executor_->shutdown();
 
     threads::MutexLock lock_tick(this->lock_tick);
     this->scheduler()->cancelTask(INSTANCE_TICK_NAME);
@@ -447,6 +452,7 @@ void InstanceHandler::stopInstance() {
     this->web_event_loop = nullptr;
 
     this->license_service_->shutdown();
+    this->server_command_executor_ = nullptr;
 }
 
 void InstanceHandler::tickInstance() {

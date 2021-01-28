@@ -81,7 +81,7 @@ bool ts::syssignal::setup() {
         //We cant listen for this signal if stdin ist a atty
         SIG(SIGINT, &ts::syssignal::handleStopSignal);
     }
-    SIG(SIGABRT, &ts::syssignal::handleAbortSignal);
+    //SIG(SIGABRT, &ts::syssignal::handleAbortSignal);
     std::set_terminate(ts::syssignal::handleTerminate);
 
     return true;

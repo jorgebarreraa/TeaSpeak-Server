@@ -92,6 +92,7 @@ bool config::voice::allow_session_reinitialize;
 
 std::string config::query::motd;
 std::string config::query::newlineCharacter;
+size_t config::query::max_line_buffer;
 int config::query::sslMode;
 std::string config::query::ssl::certFile;
 std::string config::query::ssl::keyFile;
@@ -121,8 +122,7 @@ std::string config::messages::timeout::packet_resend_failed;
 std::string config::messages::timeout::connection_reinitialized;
 
 size_t config::threads::ticking;
-size_t config::threads::voice::execute_limit;
-size_t config::threads::voice::execute_per_server;
+size_t config::threads::command_execute;
 size_t config::threads::voice::events_per_server;
 size_t config::threads::voice::io_min;
 size_t config::threads::voice::io_per_server;
@@ -1121,13 +1121,18 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
     {
         BIND_GROUP(query);
         {
-            CREATE_BINDING("nl_char", 0);
+            CREATE_BINDING("nl_char", FLAG_RELOADABLE);
             BIND_STRING(config::query::newlineCharacter, "\n");
             ADD_DESCRIPTION("Change the query newline character");
             ADD_NOTE("NOTE: TS3 - Compatible bots may require \"\n\r\"");
         }
         {
-            CREATE_BINDING("motd", 0);
+            CREATE_BINDING("max_line_buffer", FLAG_RELOADABLE);
+            BIND_INTEGRAL(config::query::max_line_buffer, 1024 * 1024, 1024 * 8, 1024 * 1024 * 512);
+            ADD_DESCRIPTION("Max number of characters one query command could contain.");
+        }
+        {
+            CREATE_BINDING("motd", FLAG_RELOADABLE);
             BIND_STRING(config::query::motd, "TeaSpeak\nWelcome on the TeaSpeak ServerQuery interface.\n");
             ADD_DESCRIPTION("The query welcome message");
 
@@ -1143,7 +1148,7 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             ADD_DESCRIPTION("Available modes:");
             ADD_DESCRIPTION("  0: Disabled");
             ADD_DESCRIPTION("  1: Enabled (Enforced encryption)");
-            ADD_DESCRIPTION("  2: Hybrid (Prefer encryption but fallback when it isnt available)");
+            ADD_DESCRIPTION("  2: Hybrid (Prefer encryption but fallback when it isn't available)");
         }
         {
             BIND_GROUP(ssl);
@@ -1826,23 +1831,17 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             ADD_SENSITIVE();
         }
         {
+            CREATE_BINDING("command_execute", 0);
+            BIND_INTEGRAL(config::threads::command_execute, 4, 1, 128);
+            ADD_DESCRIPTION("Command executors");
+            ADD_SENSITIVE();
+        }
+        {
             BIND_GROUP(voice)
             {
                 CREATE_BINDING("events_per_server", 0);
                 BIND_INTEGRAL(config::threads::voice::events_per_server, 2, 1, 16);
                 ADD_DESCRIPTION("Kernel events per server");
-                ADD_SENSITIVE();
-            }
-            {
-                CREATE_BINDING("execute_per_server", 0);
-                BIND_INTEGRAL(config::threads::voice::execute_per_server, 2, 1, 128);
-                ADD_DESCRIPTION("Threads per server for command executing");
-                ADD_SENSITIVE();
-            }
-            {
-                CREATE_BINDING("execute_limit", 0);
-                BIND_INTEGRAL(config::threads::voice::execute_limit, 5, 1, 1024);
-                ADD_DESCRIPTION("Max number of threads for command handling threads within the instance");
                 ADD_SENSITIVE();
             }
             {

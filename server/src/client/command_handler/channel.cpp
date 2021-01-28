@@ -526,7 +526,7 @@ command_result ConnectedClient::handleCommandChannelGroupAddPerm(Command &cmd) {
     if (!channelGroup || channelGroup->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "invalid channel group id"};
     ACTION_REQUIRES_GROUP_PERMISSION(channelGroup, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
 
-    command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
     if (!pparser.validate(this->ref(), 0)) {
         return pparser.build_command_result();
     }
@@ -581,7 +581,7 @@ command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
     if (!channelGroup || channelGroup->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "invalid channel group id"};
     ACTION_REQUIRES_GROUP_PERMISSION(channelGroup, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
 
-    command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
     if (!pparser.validate(this->ref(), 0))
         return pparser.build_command_result();
 
@@ -2142,7 +2142,7 @@ command_result ConnectedClient::handleCommandChannelAddPerm(Command &cmd) {
 
     ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_channel_needed_permission_modify_power, permission::i_channel_permission_modify_power, true);
 
-    command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
     if (!pparser.validate(this->ref(), channel->channelId())) {
         return pparser.build_command_result();
     }
@@ -2219,7 +2219,7 @@ command_result ConnectedClient::handleCommandChannelDelPerm(Command &cmd) {
 
     ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_channel_needed_permission_modify_power, permission::i_channel_permission_modify_power, true);
 
-    command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
     if (!pparser.validate(this->ref(), channel->channelId()))
         return pparser.build_command_result();
 
@@ -2332,7 +2332,7 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
         ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, required_permissions, channel_id);
     }
 
-    command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
     if (!pparser.validate(this->ref(), channel->channelId()))
         return pparser.build_command_result();
 
@@ -2400,7 +2400,7 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
     auto required_permissions = this->server->calculate_permission(permission::i_client_needed_permission_modify_power, cmd["cldbid"], ClientType::CLIENT_TEAMSPEAK, channel_id);
     ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, required_permissions, channel_id);
 
-    command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
     if (!pparser.validate(this->ref(), channel->channelId()))
         return pparser.build_command_result();
 

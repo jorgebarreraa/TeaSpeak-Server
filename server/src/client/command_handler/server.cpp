@@ -919,7 +919,7 @@ command_result ConnectedClient::handleCommandServerGroupAddPerm(Command &cmd) {
     }
      */
 
-    command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
     if(!pparser.validate(this->ref(), 0))
         return pparser.build_command_result();
 
@@ -985,7 +985,7 @@ command_result ConnectedClient::handleCommandServerGroupDelPerm(Command &cmd) {
     }
      */
 
-    command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
     if(!pparser.validate(this->ref(), 0))
         return pparser.build_command_result();
 
@@ -1059,7 +1059,7 @@ command_result ConnectedClient::handleCommandServerGroupAutoAddPerm(ts::Command&
     if(groups.empty())
         return command_result{error::ok};
 
-    command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
     if(!pparser.validate(this->ref(), 0))
         return pparser.build_command_result();
 
@@ -1138,7 +1138,7 @@ command_result ConnectedClient::handleCommandServerGroupAutoDelPerm(ts::Command&
 
     if(groups.empty()) return command_result{error::ok};
 
-    command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
     if(!pparser.validate(this->ref(), 0))
         return pparser.build_command_result();
 

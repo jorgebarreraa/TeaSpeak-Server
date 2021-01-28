@@ -225,3 +225,11 @@ bool QueryClient::notifyMusicPlayerSongChange(const std::shared_ptr<MusicClient>
     CHK_EVENT(QEVENTGROUP_MUSIC, QEVENTSPECIFIER_MUSIC_PLAYER);
     return ConnectedClient::notifyMusicPlayerSongChange(bot, newEntry);
 }
+
+bool QueryClient::notifyChannelSubscribed(const deque<shared_ptr<BasicChannel>> &) {
+    return false;
+}
+
+bool QueryClient::notifyChannelUnsubscribed(const deque<shared_ptr<BasicChannel>> &){
+    return false;
+}

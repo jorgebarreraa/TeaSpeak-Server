@@ -95,7 +95,7 @@ namespace ts::server {
 
             void broadcast_text_message(const std::string &message);
 
-            void tick(const std::chrono::system_clock::time_point &time) override;
+            void tick_server(const std::chrono::system_clock::time_point &time) override;
             std::chrono::system_clock::time_point next_music_tick;
 
             void execute_music_tick(const std::shared_ptr<ts::music::PlayableSong>&);

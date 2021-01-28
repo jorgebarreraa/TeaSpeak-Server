@@ -43,7 +43,6 @@ namespace ts {
                 std::thread event_base_dispatch{};
 
                 std::mutex entry_lock{};
-                std::condition_variable entry_cv{};
                 std::deque<std::shared_ptr<Entry>> entries{};
         };
     }

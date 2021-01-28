@@ -19,6 +19,6 @@ namespace ts::server {
             bool close_connection(const std::chrono::system_clock::time_point& timeout = std::chrono::system_clock::time_point()) override;
             bool disconnect(const std::string &reason) override;
         protected:
-            void tick(const std::chrono::system_clock::time_point &time) override;
+            void tick_server(const std::chrono::system_clock::time_point &time) override;
     };
 }

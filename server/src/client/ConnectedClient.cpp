@@ -38,7 +38,9 @@ ConnectedClient::~ConnectedClient() {
 
 bool ConnectedClient::loadDataForCurrentServer() {
     auto result = DataClient::loadDataForCurrentServer();
-    if(!result) return false;
+    if(!result) {
+        return false;
+    }
 
     this->properties()[property::CONNECTION_CLIENT_IP] = this->getLoggingPeerIp();
     return true;
@@ -720,7 +722,7 @@ void ConnectedClient::sendChannelDescription(const std::shared_ptr<BasicChannel>
     this->sendCommand(cmd, true);
 }
 
-void ConnectedClient::tick(const std::chrono::system_clock::time_point &time) {
+void ConnectedClient::tick_server(const std::chrono::system_clock::time_point &time) {
     ALARM_TIMER(A1, "ConnectedClient::tick", milliseconds(2));
     if(this->state == ConnectionState::CONNECTED) {
         if(this->requireNeededPermissionResend)
