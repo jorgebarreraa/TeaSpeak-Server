@@ -23,6 +23,7 @@ namespace ts::server {
 
         public:
             ServerCommandHandler() = default;
+            virtual ~ServerCommandHandler() = default;
 
         protected:
             /**
