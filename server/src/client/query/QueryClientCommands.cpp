@@ -29,7 +29,7 @@ bool QueryClientCommandHandler::handle_command(const std::string_view &command) 
         return false;
     }
 
-    if(command.empty()) {
+    if(command.empty() || command.find_first_not_of(' ') == std::string::npos) {
         logTrace(LOG_QUERY, "[{}:{}] Got query idle command.", client->getLoggingPeerIp(), client->getPeerPort());
         client->resetIdleTime();
         return true;

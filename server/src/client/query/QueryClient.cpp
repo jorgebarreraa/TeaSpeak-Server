@@ -501,7 +501,6 @@ void QueryClient::handle_decoded_message(const std::string_view &message) {
         }
 
         std::string_view command_view{this->line_buffer + command_start_index, command_end_index - command_start_index};
-        logTrace(0, "Found command: '{}'", command_view);
         this->command_queue->enqueue_command_string(command_view);
 
         command_start_index = command_start_next;
