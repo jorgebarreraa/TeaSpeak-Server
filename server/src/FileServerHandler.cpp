@@ -151,8 +151,9 @@ void FileServerHandler::callback_transfer_statistics(const std::shared_ptr<trans
         client->getConnectionStatistics()->logFileTransferOut(statistics.delta_file_bytes_transferred);
     }
 
-    if(client->getType() == ClientType::CLIENT_TEAMSPEAK)
+    if(client->getType() == ClientType::CLIENT_TEAMSPEAK) {
         return; /* TS3 does not know this notify */
+    }
 
     ts::command_builder notify{"notifyfiletransferprogress"};
     notify.put_unchecked(0, "clientftfid", transfer->client_transfer_id);
@@ -176,7 +177,9 @@ void FileServerHandler::callback_transfer_started(const std::shared_ptr<transfer
     if(!server) return; /* well that's bad */
 
     auto client = server->find_client_by_id(transfer->client_id);
-    if(!client || client->getUid() != transfer->client_unique_id) return;
+    if(!client || client->getUid() != transfer->client_unique_id) {
+        return;
+    }
 
 
     ts::command_builder notify{"notifyfiletransferstarted"};
@@ -186,14 +189,19 @@ void FileServerHandler::callback_transfer_started(const std::shared_ptr<transfer
 
 void FileServerHandler::callback_transfer_finished(const std::shared_ptr<transfer::Transfer> &transfer) {
     auto server = this->instance_->getVoiceServerManager()->findServerById(transfer->server->server_id());
-    if(!server) return; /* well that's bad */
+    if(!server) {
+        return; /* well that's bad */
+    }
 
     auto client = server->find_client_by_id(transfer->client_id);
-    if(!client || client->getUid() != transfer->client_unique_id) return;
-
-
-    if(client->getType() == ClientType::CLIENT_TEAMSPEAK)
+    if(!client || client->getUid() != transfer->client_unique_id) {
         return;
+    }
+
+
+    if(client->getType() == ClientType::CLIENT_TEAMSPEAK) {
+        return;
+    }
 
     ts::command_builder notify{"notifystatusfiletransfer"};
 

@@ -55,6 +55,7 @@ namespace ts::server::server::udp {
 
             /* if the result is true, ownership has been transferred */
             BufferPopResult pop_write_buffer(protocol::OutgoingServerPacket*& /* packet */);
+            void reenqueue_failed_buffer(protocol::OutgoingServerPacket* /* packet */);
 
             [[nodiscard]] inline auto& acknowledge_manager() { return this->acknowledge_manager_; }
 
@@ -74,8 +75,8 @@ namespace ts::server::server::udp {
             connection::AcknowledgeManager acknowledge_manager_{};
 
             spin_mutex write_queue_mutex{};
-            protocol::OutgoingServerPacket* resend_queue_head{nullptr};
-            protocol::OutgoingServerPacket** send_queue_tail{&resend_queue_head};
+            protocol::OutgoingServerPacket* send_queue_head{nullptr};
+            protocol::OutgoingServerPacket** send_queue_tail{&send_queue_head};
 
             protocol::OutgoingServerPacket* encrypt_queue_head{nullptr};
             protocol::OutgoingServerPacket** encrypt_queue_tail{&encrypt_queue_head};
@@ -85,6 +86,6 @@ namespace ts::server::server::udp {
 
 
             /* thread save function */
-            bool prepare_outgoing_packet(protocol::OutgoingServerPacket* /* packet */);
+            bool encrypt_outgoing_packet(protocol::OutgoingServerPacket* /* packet */);
     };
 }

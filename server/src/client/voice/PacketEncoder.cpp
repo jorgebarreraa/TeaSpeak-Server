@@ -35,10 +35,10 @@ void PacketEncoder::reset() {
     {
         std::lock_guard wlock{this->write_queue_mutex};
         whead = std::exchange(this->encrypt_queue_head, nullptr);
-        rhead = std::exchange(this->resend_queue_head, nullptr);
+        rhead = std::exchange(this->send_queue_head, nullptr);
 
         this->encrypt_queue_tail = &this->encrypt_queue_head;
-        this->send_queue_tail = &this->resend_queue_head;
+        this->send_queue_tail = &this->send_queue_head;
     }
 
     while(whead) {
@@ -238,7 +238,7 @@ void PacketEncoder::encrypt_pending_packets() {
     auto packet = packets_head;
     auto packet_tail = packet;
     while(packet) {
-        this->prepare_outgoing_packet(packet);
+        this->encrypt_outgoing_packet(packet);
         packet = packet->next;
 
         if(packet) {
@@ -253,7 +253,7 @@ void PacketEncoder::encrypt_pending_packets() {
     }
 }
 
-bool PacketEncoder::prepare_outgoing_packet(ts::protocol::OutgoingServerPacket *packet) {
+bool PacketEncoder::encrypt_outgoing_packet(ts::protocol::OutgoingServerPacket *packet) {
     if(packet->type_and_flags & protocol::PacketFlag::Unencrypted) {
         this->crypt_handler_->write_default_mac(packet->mac);
     } else {
@@ -284,18 +284,18 @@ bool PacketEncoder::prepare_outgoing_packet(ts::protocol::OutgoingServerPacket *
 }
 
 PacketEncoder::BufferPopResult PacketEncoder::pop_write_buffer(protocol::OutgoingServerPacket *&result) {
-    bool need_prepare_packet{false}, more_packets;
+    bool need_encrypt{false}, more_packets;
     {
         std::lock_guard wlock{this->write_queue_mutex};
-        if(this->resend_queue_head) {
-            result = this->resend_queue_head;
+        if(this->send_queue_head) {
+            result = this->send_queue_head;
             if(result->next) {
                 assert(this->send_queue_tail != &result->next);
-                this->resend_queue_head = result->next;
+                this->send_queue_head = result->next;
             } else {
                 assert(this->send_queue_tail == &result->next);
-                this->resend_queue_head = nullptr;
-                this->send_queue_tail = &this->resend_queue_head;
+                this->send_queue_head = nullptr;
+                this->send_queue_tail = &this->send_queue_head;
             }
         } else if(this->encrypt_queue_head) {
             result = this->encrypt_queue_head;
@@ -307,19 +307,28 @@ PacketEncoder::BufferPopResult PacketEncoder::pop_write_buffer(protocol::Outgoin
                 this->encrypt_queue_head = nullptr;
                 this->encrypt_queue_tail = &this->encrypt_queue_head;
             }
-            need_prepare_packet = true;
+            need_encrypt = true;
         } else {
             return BufferPopResult::DRAINED;
         }
         result->next = nullptr;
-        more_packets = this->resend_queue_head != nullptr || this->encrypt_queue_head != nullptr;
+        more_packets = this->send_queue_head != nullptr || this->encrypt_queue_head != nullptr;
     }
 
-    if(need_prepare_packet) {
-        this->prepare_outgoing_packet(result);
+    if(need_encrypt) {
+        this->encrypt_outgoing_packet(result);
     }
 
     return more_packets ? BufferPopResult::MORE_AVAILABLE : BufferPopResult::DRAINED;
+}
+
+void PacketEncoder::reenqueue_failed_buffer(protocol::OutgoingServerPacket *packet) {
+    std::lock_guard wlock{this->write_queue_mutex};
+    if(!this->send_queue_head) {
+        this->send_queue_tail = &packet->next;
+    }
+    packet->next = this->send_queue_head;
+    this->send_queue_head = packet;
 }
 
 void PacketEncoder::execute_resend(const std::chrono::system_clock::time_point &now, std::chrono::system_clock::time_point &next) {
@@ -367,7 +376,7 @@ bool PacketEncoder::wait_empty_write_and_prepare_queue(std::chrono::time_point<s
             if(this->encrypt_queue_head)
                 goto _wait;
 
-            if(this->resend_queue_head)
+            if(this->send_queue_head)
                 goto _wait;
         }
         break;

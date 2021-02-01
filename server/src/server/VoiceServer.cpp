@@ -438,8 +438,8 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
                 ssize_t res = write_datagram(io, client->remote_address, &client->connection->remote_address_info_, packet->packet_length(), packet->packet_data());
                 if(res != packet->packet_length()) {
                     if(errno == EAGAIN) {
-                        logCritical(voice_server->server->getServerId(), "Failed to write datagram packet for client {} (EAGAIN).", client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()));
-                        packet->unref();
+                        client->connection->packet_encoder().reenqueue_failed_buffer(packet);
+                        logTrace(voice_server->server->getServerId(), "Failed to write datagram packet for client {} (EAGAIN). Rescheduling packet.", client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()));
                         return;
                     } else if(errno == EINVAL || res == -0xFEB) {
                         /* needs more debug */
