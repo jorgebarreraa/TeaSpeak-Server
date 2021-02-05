@@ -75,7 +75,7 @@ void PacketEncoder::send_packet(ts::protocol::OutgoingServerPacket *packet) {
     this->callback_request_write(this->callback_data);
 }
 
-void PacketEncoder::send_packet(protocol::PacketType type, protocol::PacketFlag::PacketFlags flag, const void *payload, size_t payload_size) {
+void PacketEncoder::send_packet(protocol::PacketType type, const protocol::PacketFlags& flag, const void *payload, size_t payload_size) {
     auto packet = protocol::allocate_outgoing_packet(payload_size);
 
     packet->type_and_flags = (uint8_t) type | (uint8_t) flag;
@@ -89,7 +89,7 @@ void PacketEncoder::send_packet_acknowledge(uint16_t pid, bool low) {
     le2be16(pid, buffer);
 
     auto pflags = protocol::PacketFlag::Unencrypted | protocol::PacketFlag::NewProtocol;
-    this->send_packet(low ? protocol::PacketType::ACK_LOW : protocol::PacketType::ACK, (protocol::PacketFlag::PacketFlag) pflags, buffer, 2);
+    this->send_packet(low ? protocol::PacketType::ACK_LOW : protocol::PacketType::ACK, pflags, buffer, 2);
 }
 
 
@@ -271,10 +271,14 @@ bool PacketEncoder::encrypt_outgoing_packet(ts::protocol::OutgoingServerPacket *
             }
         }
 
-        auto crypt_result = this->crypt_handler_->encrypt((char*) packet->packet_data() + protocol::ServerPacketP::kHeaderOffset, protocol::ServerPacketP::kHeaderLength,
-                                                        packet->payload, packet->payload_size,
-                                                        packet->mac,
-                                                        crypt_key, crypt_nonce, error);
+        auto crypt_result = this->crypt_handler_->encrypt(
+                (char*) packet->packet_data() + protocol::ServerPacketParser::kHeaderOffset,
+                protocol::ServerPacketParser::kHeaderLength,
+                packet->payload, packet->payload_size,
+                packet->mac,
+                crypt_key, crypt_nonce,
+                error
+        );
         if(!crypt_result) {
             this->callback_crypt_error(this->callback_data, CryptError::KEY_GENERATION_FAILED, error);
             return false;

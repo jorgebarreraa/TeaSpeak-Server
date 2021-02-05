@@ -127,10 +127,6 @@ namespace ts {
                     inline static category::value from_type(uint8_t type){
                         return lookup_table[type & 0xFU];
                     }
-
-                    inline static category::value from_type(const protocol::PacketTypeInfo& type){
-                        return from_type(type.type());
-                    }
                 };
                 explicit ConnectionStatistics(std::shared_ptr<ConnectionStatistics>  /* root */);
                 ~ConnectionStatistics();

@@ -261,7 +261,7 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientEk(const 
         le2be16(1, buffer);
 
         auto pflags = protocol::PacketFlag::NewProtocol;
-        this->connection->send_packet(protocol::PacketType::ACK, (protocol::PacketFlag::PacketFlag) pflags, buffer, 2);
+        this->connection->send_packet(protocol::PacketType::ACK, (protocol::PacketFlags) pflags, buffer, 2);
         //Send the encrypted acknowledge (most the times the second packet; If not we're going into the resend loop)
         //We cant use the send_packet_acknowledge function since it sends the acknowledge unencrypted
     }

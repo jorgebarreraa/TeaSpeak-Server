@@ -266,11 +266,11 @@ void VoiceClient::finalDisconnect() {
 }
 
 void VoiceClient::send_voice_packet(const pipes::buffer_view &voice_buffer, const SpeakingClient::VoicePacketFlags &flags) {
-    PacketFlag::PacketFlags packet_flags{PacketFlag::None};
-    packet_flags |= flags.encrypted ? 0U : PacketFlag::Unencrypted;
-    packet_flags |= flags.head ? PacketFlag::Compressed : 0U;
-    packet_flags |= flags.fragmented ? PacketFlag::Fragmented : 0U;
-    packet_flags |= flags.new_protocol ? PacketFlag::NewProtocol : 0U;
+    protocol::PacketFlags packet_flags{(uint8_t) PacketFlag::None};
+    packet_flags |= flags.encrypted ? PacketFlag::None : PacketFlag::Unencrypted;
+    packet_flags |= flags.head ? PacketFlag::Compressed : PacketFlag::None;
+    packet_flags |= flags.fragmented ? PacketFlag::Fragmented : PacketFlag::None;
+    packet_flags |= flags.new_protocol ? PacketFlag::NewProtocol : PacketFlag::None;
 
     this->connection->send_packet(PacketType::VOICE, packet_flags, voice_buffer.data_ptr<void>(), voice_buffer.length());
 }

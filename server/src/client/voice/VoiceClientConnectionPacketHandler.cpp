@@ -23,7 +23,7 @@ void VoiceClientConnection::handlePacketPing(const protocol::ClientPacketParser&
 #endif
     char buffer[2];
     le2be16(packet.packet_id(), buffer);
-    this->send_packet(PacketType::PONG, PacketFlag::Unencrypted, buffer, 2);
+    this->send_packet(PacketType::PONG, (uint8_t) PacketFlag::Unencrypted, buffer, 2);
 }
 
 void VoiceClientConnection::handlePacketVoice(const protocol::ClientPacketParser& packet) {

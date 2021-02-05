@@ -222,7 +222,7 @@ void VoiceClientConnection::reset_remote_address() {
     memset(&this->remote_address_info_, 0, sizeof(this->remote_address_info_));
 }
 
-void VoiceClientConnection::send_packet(protocol::PacketType type, protocol::PacketFlag::PacketFlags flag, const void *payload, size_t payload_size) {
+void VoiceClientConnection::send_packet(protocol::PacketType type, const protocol::PacketFlags& flag, const void *payload, size_t payload_size) {
     this->packet_encoder_.send_packet(type, flag, payload, payload_size);
 }
 

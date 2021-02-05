@@ -81,7 +81,7 @@ namespace ts::server::server::udp {
             connection::CryptHandler* crypt_handler_{nullptr};
 
             spin_mutex incoming_generation_estimator_lock{};
-            std::array<protocol::generation_estimator, 9> incoming_generation_estimators{}; /* implementation is thread save */
+            std::array<protocol::GenerationEstimator, 9> incoming_generation_estimators{}; /* implementation is thread save */
 
             std::recursive_mutex packet_buffer_lock;
             command_packet_reassembler _command_fragment_buffers;
