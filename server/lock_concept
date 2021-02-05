@@ -1,3 +1,9 @@
+Locking Order:
+Channel Tree:
+1. Server Channel Tree
+2. Client Channel Tree
+
+
 CommandResult handleCommandClientUpdate(Command&);
 CommandResult handleCommandClientEdit(Command&);
 CommandResult handleCommandClientEdit(Command&, const std::shared_ptr<ConnectedClient>& /* target */);
@@ -55,4 +61,4 @@ Move client acts like access server channel tree: write lock channel_tree_lock =
 TODO: Some kind of perm channel lock
 TODO: Fix handleCommandChannelEdit
 
-Test: Channel hide & show with clients! Multible clients as well!
+Test: Channel hide & show with clients! Multiple clients as well!

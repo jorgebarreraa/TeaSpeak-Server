@@ -94,9 +94,9 @@ void PacketEncoder::send_packet_acknowledge(uint16_t pid, bool low) {
 
 
 #define MAX_COMMAND_PACKET_PAYLOAD_LENGTH (487)
-void PacketEncoder::send_command(const std::string_view &command, bool low, std::unique_ptr<threads::Future<bool>> ack_listener) {
+void PacketEncoder::send_command(const std::string_view &command, bool low, std::unique_ptr<std::function<void(bool)>> ack_listener) {
     bool own_data_buffer{false};
-    void* own_data_buffer_ptr; /* imutable! */
+    void* own_data_buffer_ptr; /* immutable! */
 
     const char* data_buffer{command.data()};
     size_t data_length{command.length()};

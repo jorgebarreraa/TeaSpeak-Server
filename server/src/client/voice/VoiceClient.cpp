@@ -59,7 +59,7 @@ VoiceClient::~VoiceClient() {
     memtrack::freed<VoiceClient>(this);
 }
 
-void VoiceClient::sendCommand0(const std::string_view& cmd, bool low, std::unique_ptr<threads::Future<bool>> listener) {
+void VoiceClient::sendCommand0(const std::string_view& cmd, bool low, std::unique_ptr<std::function<void(bool)>> listener) {
     this->connection->send_command(cmd, low, std::move(listener));
 
 #ifdef PKT_LOG_CMD
@@ -146,21 +146,22 @@ bool VoiceClient::disconnect(ts::ViewReasonId reason_id, const std::string &reas
             this->currentChannel = nullptr;
         }
 
-        auto listener = make_unique<threads::Future<bool>>();
         auto weak_self = this->_this;
-        listener->waitAndGetLater([weak_self](bool* success) {
-            if(weak_self.expired()) return;
+        this->sendCommand0(cmd.build(), false, std::make_unique<std::function<void(bool)>>([weak_self](bool success) {
             auto self = weak_self.lock();
-            if(!self) return;
+            if(!self) {
+                return;
+            }
 
-            if(!success || !*success) {
+            if(!success) {
+                /* In theory we have no need to disconnect the client any more since a failed acknowledge would do the trick for us */
                 debugMessage(self->getServerId(), "{} Failed to receive disconnect acknowledge!", CLIENT_STR_LOG_PREFIX_(self));
-            } else
+            } else {
                 debugMessage(self->getServerId(), "{} Received disconnect acknowledge!", CLIENT_STR_LOG_PREFIX_(self));
+            }
 
             self->close_connection(chrono::system_clock::time_point{}); /* we received the ack, we do not need to flush anything */
-        }, system_clock::now() + seconds(5));
-        this->sendCommand0(cmd.build(), false, std::move(listener));
+        }));
     } else {
         //TODO: Extra case for INIT_HIGH?
         this->close_connection(chrono::system_clock::now() + chrono::seconds{5});
