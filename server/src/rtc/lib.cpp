@@ -7,6 +7,7 @@
 #include "../client/SpeakingClient.h"
 #include "../client/voice/VoiceClient.h"
 #include <Definitions.h>
+#include <log/LogUtils.h>
 
 using namespace ts;
 using namespace ts::server;

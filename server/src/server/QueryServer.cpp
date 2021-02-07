@@ -11,6 +11,7 @@
 #include <misc/rnd.h>
 #include <src/InstanceHandler.h>
 #include <ThreadPool/ThreadHelper.h>
+#include <log/LogUtils.h>
 
 using namespace std;
 using namespace std::chrono;
@@ -33,10 +34,11 @@ void QueryServer::unregisterConnection(const shared_ptr<QueryClient> &client) {
     {
         lock_guard lock(this->connected_clients_mutex);
         auto found = std::find(this->connected_clients.begin(), this->connected_clients.end(), client);
-        if(found != this->connected_clients.end())
+        if(found != this->connected_clients.end()) {
             this->connected_clients.erase(found);
-        else
+        } else {
             logError(LOG_QUERY, "Attempted to unregister an invalid connection!");
+        }
     }
 
     if(client->server) {

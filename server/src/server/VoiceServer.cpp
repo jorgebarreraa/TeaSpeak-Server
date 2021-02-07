@@ -405,7 +405,7 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
     auto event_handle = (io::IOEventLoopEntry*) _event_handle;
     auto voice_server = event_handle->voice_server;
 
-    bool retrigger = false;
+    bool retrigger{false};
 
     IOData<0x100> io{};
     io.file_descriptor = fd;
@@ -497,8 +497,9 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
             if(res != packet->data_length) {
                 if(errno == EAGAIN) {
                     event_handle->push_dg_write_queue(packet);
-                } else
+                } else {
                     udp::DatagramPacket::destroy(packet);
+                }
 
                 logError(voice_server->server->getServerId(), "Failed to send datagram. Wrote {} out of {}. {}/{}", res, packet->data_length, errno, strerror(errno));
                 retrigger = false;
@@ -509,8 +510,9 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
 
         retrigger |= packet != nullptr; /* memory stored at packet is not accessible anymore. But anyways pop_dg_write_queue returns 0 if there is nothing more */
     }
-    if(retrigger)
+    if(retrigger) {
         event_add(event_handle->event_write, nullptr);
+    }
 }
 
 void VoiceServer::send_datagram(int socket, udp::DatagramPacket* packet) {

@@ -7,6 +7,7 @@
 #include "../manager/PermissionNameMapper.h"
 #include "music/MusicClient.h"
 #include <misc/sassert.h>
+#include <log/LogUtils.h>
 #include "./web/WebClient.h"
 
 using namespace std::chrono;

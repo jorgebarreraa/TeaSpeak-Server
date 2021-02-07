@@ -8,11 +8,11 @@ namespace ts::server {
     class VoiceClient;
 }
 
-namespace ts::server {
-    namespace command {
-        struct ReassembledCommand;
-    }
+namespace ts::command {
+    struct ReassembledCommand;
+}
 
+namespace ts::server {
     class ServerCommandExecutor;
     class ServerCommandQueue;
     struct ServerCommandQueueInner;

@@ -5,8 +5,8 @@
 #include <deque>
 #include <protocol/Packet.h>
 #include <protocol/AcknowledgeManager.h>
+#include <protocol/PacketStatistics.h>
 #include <src/ConnectionStatistics.h>
-#include "./PacketStatistics.h"
 
 namespace ts::connection {
     class CryptHandler;
@@ -37,7 +37,7 @@ namespace ts::server::server::udp {
 
             typedef void(*callback_connection_stats_t)(void* /* user data */, StatisticsCategory::value, size_t /* bytes */);
 
-            explicit PacketEncoder(connection::CryptHandler* /* crypt handler */, client::PacketStatistics* /* packet stats */);
+            explicit PacketEncoder(connection::CryptHandler* /* crypt handler */, protocol::PacketStatistics* /* packet stats */);
             ~PacketEncoder();
 
             void reset();
@@ -71,7 +71,7 @@ namespace ts::server::server::udp {
             callback_connection_stats_t callback_connection_stats{[](auto, auto, auto){}};
         private:
             connection::CryptHandler* crypt_handler_{nullptr};
-            client::PacketStatistics* packet_statistics_{nullptr};
+            protocol::PacketStatistics* packet_statistics_{nullptr};
             connection::AcknowledgeManager acknowledge_manager_{};
 
             spin_mutex write_queue_mutex{};

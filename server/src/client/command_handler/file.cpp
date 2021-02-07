@@ -28,6 +28,8 @@
 #include <misc/hex.h>
 #include <misc/rnd.h>
 
+#include <log/LogUtils.h>
+
 using namespace std::chrono;
 using namespace std;
 using namespace ts;

@@ -160,15 +160,34 @@ void WebClient::sendJson(const Json::Value& json) {
 }
 
 void WebClient::sendCommand(const ts::Command &command, bool low) {
+    auto command_payload = command.build();
     if(this->allow_raw_commands) {
         Json::Value value{};
         value["type"] = "command-raw";
-        value["payload"] = command.build();
+        value["payload"] = std::move(command_payload);
         this->sendJson(value);
     } else {
-        Json::Value value = command.buildJson();
-        value["type"] = "command";
-        this->sendJson(value);
+        /* TODO: Fully remove this mode. */
+        ts::command_parser parser{command_payload};
+
+        std::string_view key{};
+        std::string value{};
+
+        Json::Value json_command{};
+        json_command["type"] = "command";
+        json_command["command"] = std::string{parser.identifier()};
+
+        int bulk_index{0};
+        for(auto& bulk : parser.bulks()) {
+            auto& json_bulk = json_command["data"][bulk_index++];
+
+            size_t index{0};
+            while(bulk.next_entry(index, key, value)) {
+                json_bulk[std::string{key}] = std::move(value);
+            }
+        }
+
+        this->sendJson(json_command);
     }
 }
 

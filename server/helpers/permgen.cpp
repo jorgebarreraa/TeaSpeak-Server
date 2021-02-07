@@ -1,10 +1,7 @@
 #include <fstream>
 #include <query/Command.h>
-#include <cstring>
-#include <utility>
 
 #include <functional> /* required from permission manager */
-#include "log/LogUtils.h"
 #include "Definitions.h"
 #include "PermissionManager.h"
 

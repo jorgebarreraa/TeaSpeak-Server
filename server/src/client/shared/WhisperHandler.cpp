@@ -5,6 +5,7 @@
 #include "WhisperHandler.h"
 #include "src/client/voice/VoiceClientConnection.h"
 #include <misc/endianness.h>
+#include <log/LogUtils.h>
 
 using namespace ts::server::whisper;
 
@@ -17,7 +18,7 @@ WhisperHandler::~WhisperHandler() {
     }
 }
 
-bool WhisperHandler::validate_whisper_packet(const protocol::ClientPacketParser &packet, bool& match_last_header, void *&payload_ptr, size_t &payload_length) {
+bool WhisperHandler::validate_whisper_packet(const protocol::PacketParser &packet, bool& match_last_header, void *&payload_ptr, size_t &payload_length) {
     size_t head_length;
     if(packet.flags() & protocol::PacketFlag::NewProtocol) {
         if(packet.payload_length() < 3 + 10) {
@@ -68,7 +69,7 @@ bool WhisperHandler::validate_whisper_packet(const protocol::ClientPacketParser 
     return true;
 }
 
-bool WhisperHandler::process_packet(const protocol::ClientPacketParser &packet, void *&payload_ptr, size_t &payload_length) {
+bool WhisperHandler::process_packet(const protocol::PacketParser &packet, void *&payload_ptr, size_t &payload_length) {
     bool match_last_header;
     if(!this->validate_whisper_packet(packet, match_last_header, payload_ptr, payload_length)) {
         return false;

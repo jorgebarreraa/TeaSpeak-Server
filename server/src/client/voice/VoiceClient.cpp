@@ -277,12 +277,13 @@ void VoiceClient::send_voice_packet(const pipes::buffer_view &voice_buffer, cons
 
 void VoiceClient::send_voice(const std::shared_ptr<SpeakingClient> &source_client, uint16_t seq_no, uint8_t codec, const void *payload, size_t payload_length) {
     /* TODO: Somehow set the head (compressed) flag for beginning voice packets? */
-    auto packet = protocol::allocate_outgoing_packet(payload_length + 5);
-    packet->type_and_flags = protocol::PacketType::VOICE;
+    auto packet = protocol::allocate_outgoing_server_packet(payload_length + 5);
+    packet->type_and_flags_ = protocol::PacketType::VOICE;
 
-    *((uint16_t*) packet->payload + 0) = htons(seq_no);
-    *((uint16_t*) packet->payload + 1) = htons(source_client->getClientId());
-    packet->payload[4] = codec;
+    auto packet_payload = (uint8_t*) packet->payload;
+    *((uint16_t*) packet_payload + 0) = htons(seq_no);
+    *((uint16_t*) packet_payload + 1) = htons(source_client->getClientId());
+    packet_payload[4] = codec;
 
     if(payload) {
         memcpy(packet->payload + 5, payload, payload_length);
@@ -320,8 +321,9 @@ void VoiceClient::send_voice_whisper(const std::shared_ptr<SpeakingClient> &sour
             return;
         }
 
-        packet = protocol::allocate_outgoing_packet(payload_length + 5 + kWhisperClientUniqueIdLength + 1 + nickname.length());
-        packet->type_and_flags |= protocol::PacketFlag::Compressed;
+        packet = protocol::allocate_outgoing_server_packet(
+                payload_length + 5 + kWhisperClientUniqueIdLength + 1 + nickname.length());
+        packet->type_and_flags_ |= protocol::PacketFlag::Compressed;
 
         memset(packet->payload + payload_offset, 0, kWhisperClientUniqueIdLength);
         memcpy(packet->payload + payload_offset, uniqueId.data(), uniqueId.length());
@@ -331,9 +333,9 @@ void VoiceClient::send_voice_whisper(const std::shared_ptr<SpeakingClient> &sour
         memcpy(packet->payload + payload_offset, nickname.data(), nickname.length());
         payload_offset += nickname.length();
     } else {
-        packet = protocol::allocate_outgoing_packet(payload_length + 5);
+        packet = protocol::allocate_outgoing_server_packet(payload_length + 5);
     }
-    packet->type_and_flags |= protocol::PacketType::VOICE_WHISPER;
+    packet->type_and_flags_ |= protocol::PacketType::VOICE_WHISPER;
 
     *((uint16_t*) &packet->payload[payload_offset]) = htons(seq_no);
     payload_offset += 2;

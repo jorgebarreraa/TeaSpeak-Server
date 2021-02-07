@@ -8,6 +8,7 @@
 #include <ThreadPool/ThreadHelper.h>
 #include <misc/endianness.h>
 #include <shared/include/license/client.h>
+#include <log/LogUtils.h>
 #include "shared/include/license/client.h"
 #include "crypt.h"
 

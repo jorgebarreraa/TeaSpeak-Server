@@ -10,6 +10,7 @@
 #include <protocol/ringbuffer.h>
 #include "VoiceIOManager.h"
 #include "./voice/DatagramPacket.h"
+#include "Definitions.h"
 
 namespace ts {
     namespace protocol {

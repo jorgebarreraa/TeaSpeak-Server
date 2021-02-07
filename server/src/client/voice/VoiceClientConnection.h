@@ -1,21 +1,19 @@
 #pragma once
 
-#include "./PacketDecoder.h"
 #include "./PacketEncoder.h"
-#include "./PacketStatistics.h"
 #include "src/client/shared/ServerCommandExecutor.h"
 #include "CryptSetupHandler.h"
-#include "PingHandler.h"
 #include "VoiceClient.h"
-#include "protocol/AcknowledgeManager.h"
-#include "src/client/shared/WhisperHandler.h"
-#include <ThreadPool/Mutex.h>
-#include <ThreadPool/Thread.h>
+#include "../shared/WhisperHandler.h"
 #include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <event.h>
 #include <pipes/buffer.h>
+#include <protocol/PingHandler.h>
+#include <protocol/PacketDecoder.h>
+#include <protocol/PacketStatistics.h>
+#include <protocol/AcknowledgeManager.h>
 #include <protocol/CompressionHandler.h>
 #include <protocol/CryptHandler.h>
 #include <protocol/buffers.h>
@@ -45,11 +43,11 @@ namespace ts {
                 friend class server::VoiceClient;
                 friend class server::POWHandler;
 
-                using PacketDecoder = server::server::udp::PacketDecoder;
+                using PacketDecoder = protocol::PacketDecoder;
                 using PacketEncoder = server::server::udp::PacketEncoder;
                 using PingHandler = server::server::udp::PingHandler;
                 using CryptSetupHandler = server::server::udp::CryptSetupHandler;
-                using ReassembledCommand = server::command::ReassembledCommand;
+                using ReassembledCommand = command::ReassembledCommand;
 
                 using StatisticsCategory = stats::ConnectionStatistics::category;
             public:
@@ -96,7 +94,7 @@ namespace ts {
                 server::udp::pktinfo_storage remote_address_info_{};
 
                 CryptHandler crypt_handler; /* access to CryptHandler is thread save */
-                server::client::PacketStatistics packet_statistics_{};
+                protocol::PacketStatistics packet_statistics_{};
 
                 PacketDecoder packet_decoder_;
                 PacketEncoder packet_encoder_;
@@ -104,7 +102,7 @@ namespace ts {
                 CryptSetupHandler crypt_setup_handler_;
                 PingHandler ping_handler_{};
 
-                static void callback_packet_decoded(void*, const protocol::ClientPacketParser&);
+                static void callback_packet_decoded(void*, const protocol::PacketParser&);
                 static void callback_command_decoded(void*, ReassembledCommand*&);
                 static void callback_send_acknowledge(void*, uint16_t, bool);
                 static void callback_request_write(void*);
@@ -118,12 +116,12 @@ namespace ts {
 
                 /* Attention: All packet callbacks are called from the IO threads and are not thread save! */
                 void handlePacketCommand(ReassembledCommand* /* command */); /* The ownership will be transferred */
-                void handlePacketAck(const protocol::ClientPacketParser&);
-                void handlePacketAckLow(const protocol::ClientPacketParser&);
-                void handlePacketVoice(const protocol::ClientPacketParser&);
-                void handlePacketVoiceWhisper(const protocol::ClientPacketParser&);
-                void handlePacketPing(const protocol::ClientPacketParser&);
-                void handlePacketPong(const protocol::ClientPacketParser&);
+                void handlePacketAck(const protocol::PacketParser&);
+                void handlePacketAckLow(const protocol::PacketParser&);
+                void handlePacketVoice(const protocol::PacketParser&);
+                void handlePacketVoiceWhisper(const protocol::PacketParser&);
+                void handlePacketPing(const protocol::PacketParser&);
+                void handlePacketPong(const protocol::PacketParser&);
         };
     }
 }

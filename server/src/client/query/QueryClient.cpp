@@ -5,6 +5,7 @@
 #include "src/InstanceHandler.h"
 #include <pipes/errors.h>
 #include <misc/std_unique_ptr.h>
+#include <log/LogUtils.h>
 
 using namespace std;
 using namespace std::chrono;

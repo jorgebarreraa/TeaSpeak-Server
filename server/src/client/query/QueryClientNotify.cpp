@@ -5,6 +5,7 @@
 #include <src/VirtualServerManager.h>
 #include <src/InstanceHandler.h>
 #include "QueryClient.h"
+#include <log/LogUtils.h>
 
 using namespace std;
 using namespace std::chrono;

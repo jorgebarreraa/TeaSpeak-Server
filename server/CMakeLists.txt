@@ -48,7 +48,6 @@ set(SERVER_SOURCE_FILES
         src/client/voice/VoiceClientHandschake.cpp
         src/client/voice/VoiceClientCommandHandler.cpp
         src/client/voice/VoiceClientConnectionPacketHandler.cpp
-        src/client/voice/PacketStatistics.cpp
         src/TS3ServerClientManager.cpp
         src/VirtualServer.cpp
         src/FileServerHandler.cpp
@@ -145,11 +144,8 @@ set(SERVER_SOURCE_FILES
         src/client/SpeakingClientHandshake.cpp
         src/client/command_handler/music.cpp src/client/command_handler/file.cpp
 
-        src/client/voice/PacketDecoder.cpp
         src/client/voice/PacketEncoder.cpp
         src/client/shared/ServerCommandExecutor.cpp
-        src/client/shared/RawCommand.cpp
-        src/client/voice/PingHandler.cpp
         src/client/voice/CryptSetupHandler.cpp
         src/client/shared/WhisperHandler.cpp
 
@@ -175,42 +171,12 @@ endif ()
 
 add_executable(PermHelper helpers/permgen.cpp)
 target_link_libraries(PermHelper
-        ${LIBRARY_PATH_ED255}
-
-        TeaSpeak            #Static
-        TeaLicenseHelper    #Static
-        TeaMusic            #Static
-        ${LIBRARY_PATH_THREAD_POOL}    #Static
-        ${LIBRARY_PATH_TERMINAL}   #Static
-        ${LIBRARY_PATH_VARIBALES}
-        ${LIBRARY_PATH_YAML}
-        pthread
+        TeaSpeak
         stdc++fs
-        ${LIBEVENT_PATH}/libevent.a
-        ${LIBEVENT_PATH}/libevent_pthreads.a
-        ${LIBRARY_PATH_OPUS}
-        ${LIBRARY_PATH_JSON}
-        ${LIBRARY_PATH_PROTOBUF}
-
-        #${LIBWEBRTC_LIBRARIES} #ATTENTIAN! WebRTC does not work with crypto! (Already contains a crypto version)
-        ${LIBRARY_TOM_CRYPT}
-        ${LIBRARY_TOM_MATH}
-
-        #We're forsed to use boringssl caused by the fact that boringssl is already within webrtc!
-
-        #Require a so
-        sqlite3
-
-        ${LIBRARY_PATH_BREAKPAD}
-        ${LIBRARY_PATH_JDBC}
-        ${LIBRARY_PATH_PROTOBUF}
-
-        ${LIBRARY_PATH_DATA_PIPES}
-        ${LIBRARY_PATH_BORINGSSL_SSL}
-        ${LIBRARY_PATH_BORINGSSL_CRYPTO}
-        dl
-        jemalloc
-        )
+        CXXTerminal::static
+        libevent::core libevent::pthreads
+        ${StringVariable_LIBRARIES_STATIC}
+)
 
 add_executable(PermMapHelper helpers/PermMapGen.cpp)
 target_link_libraries(PermMapHelper
@@ -357,6 +323,5 @@ target_link_libraries(Snapshots-Permissions-Test PUBLIC
 
     tomcrypt::static
     tommath::static
-    ${glib20_DIR}/lib/x86_64-linux-gnu/libffi.so.7 ${nice_DIR}/lib/libnice.so.10
 )
 target_include_directories(Snapshots-Permissions-Test PUBLIC ${CMAKE_SOURCE_DIR}/server/src/)

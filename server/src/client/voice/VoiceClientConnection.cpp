@@ -92,7 +92,7 @@ void VoiceClientConnection::handle_incoming_datagram(const pipes::buffer_view& b
 
     std::string error{};
     auto result = this->packet_decoder_.process_incoming_data(packet_parser, error);
-    using PacketProcessResult = server::server::udp::PacketProcessResult;
+    using PacketProcessResult = protocol::PacketProcessResult;
     switch (result) {
         case PacketProcessResult::SUCCESS:
         case PacketProcessResult::FUZZ_DROPPED: /* maybe some kind of log? */
@@ -152,7 +152,7 @@ void VoiceClientConnection::callback_send_acknowledge(void *ptr_this, uint16_t p
     reinterpret_cast<VoiceClientConnection*>(ptr_this)->packet_encoder_.send_packet_acknowledge(packet_id, command_low);
 }
 
-void VoiceClientConnection::callback_packet_decoded(void *ptr_this, const ts::protocol::ClientPacketParser &packet) {
+void VoiceClientConnection::callback_packet_decoded(void *ptr_this, const ts::protocol::PacketParser &packet) {
     auto connection = reinterpret_cast<VoiceClientConnection*>(ptr_this);
     switch (packet.type()) {
         case protocol::VOICE:
@@ -198,7 +198,7 @@ void VoiceClientConnection::callback_command_decoded(void *ptr_this, Reassembled
 }
 
 bool VoiceClientConnection::verify_encryption(const pipes::buffer_view &buffer /* incl. mac etc */) {
-    return this->packet_decoder_.verify_encryption(buffer);
+    return this->packet_decoder_.verify_encryption_client_packet(buffer);
 }
 
 std::shared_ptr<ts::server::VoiceClient> VoiceClientConnection::getCurrentClient() {
@@ -293,10 +293,10 @@ void VoiceClientConnection::callback_outgoing_connection_statistics(void *ptr_th
 void VoiceClientConnection::callback_ping_send(void *ptr_this, uint16_t &id) {
     auto connection = reinterpret_cast<VoiceClientConnection*>(ptr_this);
 
-    auto packet = protocol::allocate_outgoing_packet(0);
+    auto packet = protocol::allocate_outgoing_server_packet(0);
     packet->ref();
 
-    packet->type_and_flags = (uint8_t) PacketType::PING | (uint8_t) PacketFlag::Unencrypted;
+    packet->type_and_flags_ = (uint8_t) PacketType::PING | (uint8_t) PacketFlag::Unencrypted;
     connection->packet_encoder_.send_packet(packet);
     id = packet->packet_id();
 

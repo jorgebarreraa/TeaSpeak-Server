@@ -3,6 +3,7 @@
 //
 #include "PacketEncoder.h"
 
+#include <log/LogUtils.h>
 #include <protocol/buffers.h>
 #include <protocol/CompressionHandler.h>
 #include <protocol/CryptHandler.h>
@@ -11,7 +12,7 @@
 using namespace ts;
 using namespace ts::server::server::udp;
 
-PacketEncoder::PacketEncoder(ts::connection::CryptHandler *crypt_handler, client::PacketStatistics* pstats)
+PacketEncoder::PacketEncoder(ts::connection::CryptHandler *crypt_handler, protocol::PacketStatistics* pstats)
     : crypt_handler_{crypt_handler}, packet_statistics_{pstats} {
 
     this->acknowledge_manager_.callback_data = this;
@@ -76,9 +77,9 @@ void PacketEncoder::send_packet(ts::protocol::OutgoingServerPacket *packet) {
 }
 
 void PacketEncoder::send_packet(protocol::PacketType type, const protocol::PacketFlags& flag, const void *payload, size_t payload_size) {
-    auto packet = protocol::allocate_outgoing_packet(payload_size);
+    auto packet = protocol::allocate_outgoing_server_packet(payload_size);
 
-    packet->type_and_flags = (uint8_t) type | (uint8_t) flag;
+    packet->type_and_flags_ = (uint8_t) type | (uint8_t) flag;
     memcpy(packet->payload, payload, payload_size);
 
     this->send_packet(packet);
@@ -137,8 +138,8 @@ void PacketEncoder::send_command(const std::string_view &command, bool low, std:
 
         while(true) {
             auto bytes = std::min(chunk_size, data_length);
-            auto packet = protocol::allocate_outgoing_packet(bytes);
-            packet->type_and_flags = ptype_and_flags;
+            auto packet = protocol::allocate_outgoing_server_packet(bytes);
+            packet->type_and_flags_ = ptype_and_flags;
             memcpy(packet->payload, data_buffer, bytes);
 
             *packets_tail = packet;
@@ -146,15 +147,15 @@ void PacketEncoder::send_command(const std::string_view &command, bool low, std:
 
             data_length -= bytes;
             if(data_length == 0) {
-                packet->type_and_flags |= protocol::PacketFlag::Fragmented;
+                packet->type_and_flags_ |= protocol::PacketFlag::Fragmented;
                 break;
             }
             data_buffer += bytes;
         }
-        packets_head->type_and_flags |= protocol::PacketFlag::Fragmented;
+        packets_head->type_and_flags_ |= protocol::PacketFlag::Fragmented;
     } else {
-        auto packet = protocol::allocate_outgoing_packet(data_length);
-        packet->type_and_flags = ptype_and_flags;
+        auto packet = protocol::allocate_outgoing_server_packet(data_length);
+        packet->type_and_flags_ = ptype_and_flags;
 
         memcpy(packet->payload, data_buffer, data_length);
 
@@ -179,7 +180,7 @@ void PacketEncoder::send_command(const std::string_view &command, bool low, std:
             head = head->next;
         }
     }
-    packets_head->type_and_flags |= head_pflags;
+    packets_head->type_and_flags_ |= head_pflags;
 
     /* general stats */
     {
@@ -254,7 +255,7 @@ void PacketEncoder::encrypt_pending_packets() {
 }
 
 bool PacketEncoder::encrypt_outgoing_packet(ts::protocol::OutgoingServerPacket *packet) {
-    if(packet->type_and_flags & protocol::PacketFlag::Unencrypted) {
+    if(packet->type_and_flags_ & protocol::PacketFlag::Unencrypted) {
         this->crypt_handler_->write_default_mac(packet->mac);
     } else {
         connection::CryptHandler::key_t crypt_key{};

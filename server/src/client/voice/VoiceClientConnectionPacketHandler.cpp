@@ -9,7 +9,7 @@ using namespace std::chrono;
 using namespace ts::connection;
 using namespace ts::protocol;
 
-void VoiceClientConnection::handlePacketPong(const ts::protocol::ClientPacketParser &packet) {
+void VoiceClientConnection::handlePacketPong(const ts::protocol::PacketParser &packet) {
     if(packet.payload_length() < 2) {
         return;
     }
@@ -17,7 +17,7 @@ void VoiceClientConnection::handlePacketPong(const ts::protocol::ClientPacketPar
     this->ping_handler_.received_pong(be2le16((char*) packet.payload().data_ptr()));
 }
 
-void VoiceClientConnection::handlePacketPing(const protocol::ClientPacketParser& packet) {
+void VoiceClientConnection::handlePacketPing(const protocol::PacketParser& packet) {
 #ifdef PKT_LOG_PING
     logMessage(this->getServerId(), "{}[Ping] Sending pong for client requested ping {}", CLIENT_STR_LOG_PREFIX, packet->packetId());
 #endif
@@ -26,7 +26,7 @@ void VoiceClientConnection::handlePacketPing(const protocol::ClientPacketParser&
     this->send_packet(PacketType::PONG, (uint8_t) PacketFlag::Unencrypted, buffer, 2);
 }
 
-void VoiceClientConnection::handlePacketVoice(const protocol::ClientPacketParser& packet) {
+void VoiceClientConnection::handlePacketVoice(const protocol::PacketParser& packet) {
     auto client = this->getCurrentClient();
     if(!client) {
         return;
@@ -46,7 +46,7 @@ void VoiceClientConnection::handlePacketVoice(const protocol::ClientPacketParser
     client->updateSpeak(false, std::chrono::system_clock::now());
 }
 
-void VoiceClientConnection::handlePacketVoiceWhisper(const ts::protocol::ClientPacketParser &packet) {
+void VoiceClientConnection::handlePacketVoiceWhisper(const ts::protocol::PacketParser &packet) {
     auto client = this->getCurrentClient();
     if(!client) return;
 
@@ -68,7 +68,7 @@ void VoiceClientConnection::handlePacketVoiceWhisper(const ts::protocol::ClientP
     client->updateSpeak(false, std::chrono::system_clock::now());
 }
 
-void VoiceClientConnection::handlePacketAck(const protocol::ClientPacketParser& packet) {
+void VoiceClientConnection::handlePacketAck(const protocol::PacketParser& packet) {
     if(packet.payload_length() < 2) {
         return;
     }
@@ -83,7 +83,7 @@ void VoiceClientConnection::handlePacketAck(const protocol::ClientPacketParser& 
     }
 }
 
-void VoiceClientConnection::handlePacketAckLow(const ts::protocol::ClientPacketParser &packet) {
+void VoiceClientConnection::handlePacketAckLow(const ts::protocol::PacketParser &packet) {
     this->handlePacketAck(packet);
 }
 

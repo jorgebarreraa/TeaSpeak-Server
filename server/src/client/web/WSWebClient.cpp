@@ -1,5 +1,5 @@
 #include "WebClient.h"
-#include "../shared/RawCommand.h"
+#include "protocol/RawCommand.h"
 #include <log/LogUtils.h>
 #include <src/server/VoiceServer.h>
 #include <src/InstanceHandler.h>
