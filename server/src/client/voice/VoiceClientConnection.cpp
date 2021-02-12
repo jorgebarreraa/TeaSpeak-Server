@@ -31,7 +31,7 @@ using namespace ts::server;
 VoiceClientConnection::VoiceClientConnection(VoiceClient* client)
     : current_client{client},
       crypt_handler{},
-      packet_decoder_{&this->crypt_handler},
+      packet_decoder_{&this->crypt_handler, true},
       packet_encoder_{&this->crypt_handler, &this->packet_statistics_},
       crypt_setup_handler_{this} {
     memtrack::allocated<VoiceClientConnection>(this);
