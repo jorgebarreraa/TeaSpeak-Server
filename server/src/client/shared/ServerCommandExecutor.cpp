@@ -258,8 +258,11 @@ void ServerCommandExecutor::executor() {
         }
 
         executor->executing = true;
+        executor->next_handler = nullptr;
         handler_lock.unlock();
+
         auto reschedule = executor->execute_handling();
+
         handler_lock.lock();
         executor->executing = false;
 
