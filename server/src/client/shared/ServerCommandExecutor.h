@@ -39,6 +39,7 @@ namespace ts::server {
             /* locked by ServerCommandExecutor::handler_mutex */
             std::shared_ptr<ServerCommandHandler> next_handler{nullptr};
             bool executing{false};
+            bool reschedule{false};
 
             /**
              * @returns `true` if more commands need to be handled and `false` if all commands have been handled.
