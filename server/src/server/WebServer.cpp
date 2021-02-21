@@ -172,7 +172,7 @@ void WebControlServer::on_client_receive(int _server_file_descriptor, short ev, 
 
     shared_ptr<WebClient> client = std::make_shared<WebClient>(this, file_descriptor);
     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
-    client->applySelfLock(client);
+    client->initialize_weak_reference(client);
     client->initialize();
 
     this->clientLock.lock();

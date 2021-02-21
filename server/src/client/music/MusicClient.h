@@ -42,11 +42,6 @@ namespace ts::server {
             MusicClient(const std::shared_ptr<VirtualServer>&,const std::string&);
             virtual ~MusicClient() override;
 
-            void setSharedLock(const std::shared_ptr<ConnectedClient> &_this){
-                assert(_this.get() == this);
-                this->_this = _this;
-            }
-
             //Basic TeaSpeak stuff
             void sendCommand(const ts::Command &command, bool low) override;
             void sendCommand(const ts::command_builder &command, bool low) override;

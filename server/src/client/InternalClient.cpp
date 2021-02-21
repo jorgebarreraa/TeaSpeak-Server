@@ -29,7 +29,7 @@ bool InternalClient::close_connection(const std::chrono::system_clock::time_poin
     logError(this->getServerId(), "Internal client is force to disconnect?");
 
     if(this->server)
-        this->server->unregisterInternalClient(static_pointer_cast<InternalClient>(_this.lock()));
+        this->server->unregisterInternalClient(static_pointer_cast<InternalClient>(this->ref()));
     this->properties()[property::CLIENT_ID] = 0;
     return true;
 }

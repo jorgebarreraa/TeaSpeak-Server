@@ -258,7 +258,7 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
         this->server->client_move(
                 client.client,
                 channel,
-                client.client == this ? nullptr : _this.lock(),
+                client.client == this ? nullptr : this->ref(),
                 "",
                 client.client == this ? ViewReasonId::VREASON_USER_ACTION : ViewReasonId::VREASON_MOVED,
                 true,
@@ -334,7 +334,7 @@ command_result ConnectedClient::handleCommandClientPoke(Command &cmd) {
         return command_result{error::parameter_invalid_size, "msg"};
 
     for(auto& client : clients)
-        client->notifyClientPoke(_this.lock(), message);
+        client->notifyClientPoke(this->ref(), message);
 
     return command_result{std::forward<command_result_bulk>(result)};
 }
@@ -347,7 +347,7 @@ command_result ConnectedClient::handleCommandClientChatComposing(Command &cmd) {
     ConnectedLockedClient client{this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     if (!client) return command_result{error::client_invalid_id};
 
-    client->notifyClientChatComposing(_this.lock());
+    client->notifyClientChatComposing(this->ref());
     return command_result{error::ok};
 }
 
@@ -369,7 +369,7 @@ command_result ConnectedClient::handleCommandClientChatClosed(Command &cmd) {
             return weak.lock().get() == this;
         }), client->open_private_conversations.end());
     }
-    client->notifyClientChatClosed(_this.lock());
+    client->notifyClientChatClosed(this->ref());
     return command_result{error::ok};
 }
 
@@ -719,7 +719,7 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
 }
 
 command_result ConnectedClient::handleCommandClientUpdate(Command &cmd) {
-    return this->handleCommandClientEdit(cmd, _this.lock());
+    return this->handleCommandClientEdit(cmd, this->ref());
 }
 
 command_result ConnectedClient::handleCommandClientMute(Command &cmd) {
@@ -737,7 +737,7 @@ command_result ConnectedClient::handleCommandClientMute(Command &cmd) {
     }
 
     if (config::voice::notifyMuted)
-        client->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, _this.lock(), client->getClientId(), 0, system_clock::now(), config::messages::mute_notify_message);
+        client->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, this->ref(), client->getClientId(), 0, system_clock::now(), config::messages::mute_notify_message);
 
     return command_result{error::ok};
 }
@@ -758,7 +758,7 @@ command_result ConnectedClient::handleCommandClientUnmute(Command &cmd) {
     }
 
     if (config::voice::notifyMuted)
-        client->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, _this.lock(), client->getClientId(), 0, system_clock::now(), config::messages::unmute_notify_message);
+        client->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, this->ref(), client->getClientId(), 0, system_clock::now(), config::messages::unmute_notify_message);
 
     return command_result{error::ok};
 }
@@ -976,7 +976,7 @@ command_result ConnectedClient::handleCommandClientAddPerm(Command &cmd) {
     auto onlineClients = this->server->findClientsByCldbId(cldbid);
     if (!onlineClients.empty())
         for (const auto &elm : onlineClients) {
-            if(elm->update_cached_permissions()) /* update cached calculated permissions */
+            if(elm->update_client_needed_permissions()) /* update cached calculated permissions */
                 elm->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
             if(update_channels)
                 elm->updateChannelClientProperties(true, true);
@@ -1019,7 +1019,7 @@ command_result ConnectedClient::handleCommandClientDelPerm(Command &cmd) {
     auto onlineClients = this->server->findClientsByCldbId(cldbid);
     if (!onlineClients.empty())
         for (const auto &elm : onlineClients) {
-            if(elm->update_cached_permissions()) /* update cached calculated permissions */
+            if(elm->update_client_needed_permissions()) /* update cached calculated permissions */
                 elm->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
             if(update_channels)
                 elm->updateChannelClientProperties(true, true);

@@ -435,7 +435,7 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
 
     auto client = std::make_shared<QueryClient>(this, client_file_descriptor);
     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
-    client->initialize_self_reference(client);
+    client->initialize_weak_reference(client);
 
     {
         lock_guard lock(this->connected_clients_mutex);

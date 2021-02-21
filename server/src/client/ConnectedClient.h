@@ -4,6 +4,7 @@
 #include <misc/net.h>
 #include <cstdint>
 #include <src/music/PlayablePlaylist.h>
+#include <misc/task_executor.h>
 #include "music/Song.h"
 #include "../channel/ClientChannelView.h"
 #include "DataClient.h"
@@ -273,7 +274,8 @@ namespace ts {
 
                 inline std::shared_ptr<ClientChannelView> channel_view() { return this->channels; }
 
-                inline std::shared_ptr<ConnectedClient> ref() { return _this.lock(); }
+                [[nodiscard]] inline std::shared_ptr<ConnectedClient> ref() { return this->_this.lock(); }
+                [[nodiscard]] inline std::weak_ptr<ConnectedClient> weak_ref() { return this->_this; }
 
                 std::shared_mutex& get_channel_lock() { return this->channel_lock; }
 
@@ -284,19 +286,7 @@ namespace ts {
                 /*
                  * permission stuff
                  */
-                /*
-                inline permission::PermissionValue cached_permission_value(permission::PermissionType type) const {
-                    std::lock_guard lock(this->cached_permissions_lock);
-                    auto index = this->cached_permissions.find(type);
-                    if(index != this->cached_permissions.end())
-                        return index->second;
-
-                     We're only caching permissions which are granted to reduce memory
-                    //logError(this->getServerId(), "{} Looked up cached permission, which hasn't been cached!", CLIENT_STR_LOG_PREFIX);
-                    return permNotGranted;
-                }
-                 */
-                bool update_cached_permissions();
+                bool update_client_needed_permissions();
 
                 std::shared_lock<std::shared_mutex> require_connected_state(bool blocking = false) {
                     //try_to_lock_t
@@ -373,13 +363,16 @@ namespace ts {
                 std::shared_ptr<ClientChannelView> channels;
                 std::shared_mutex channel_lock;
 
-                std::mutex cached_permissions_lock;
-                std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> cached_permissions; /* contains all needed permissions which are set */
+                /* The permission overview which the client itself has (for basic client actions ) */
+                std::mutex client_needed_permissions_lock;
+                std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> client_needed_permissions;
 
                 permission::v2::PermissionFlaggedValue channels_view_power{0, false};
                 permission::v2::PermissionFlaggedValue channels_ignore_view{0, false};
                 permission::v2::PermissionFlaggedValue cpmerission_whisper_power{0, false};
                 permission::v2::PermissionFlaggedValue cpmerission_needed_whisper_power{0, false};
+
+                virtual void initialize_weak_reference(const std::shared_ptr<ConnectedClient>& /* self reference */);
 
                 bool subscribeToAll = false;
                 uint16_t join_state_id = 1; /* default channel value is 0 and by default we need to calculate at least once, so we use 1 */
@@ -388,6 +381,8 @@ namespace ts {
                 std::weak_ptr<MusicClient> selectedBot;
                 std::weak_ptr<MusicClient> subscribed_bot;
                 std::weak_ptr<ts::music::Playlist> subscribed_playlist_{};
+
+                multi_shot_task task_update_needed_permissions{};
 
                 bool loadDataForCurrentServer() override;
 

@@ -412,7 +412,7 @@ command_result ConnectedClient::handleCommandChannelGroupDel(Command &cmd) {
         if (this->server) {
             this->server->forEachClient([&](shared_ptr<ConnectedClient> cl) {
                 if (this->server->notifyClientPropertyUpdates(cl, this->server->groups->update_server_group_property(cl, true, cl->getChannel()))) {
-                    if (cl->update_cached_permissions())  /* update cached calculated permissions */
+                    if (cl->update_client_needed_permissions())  /* update cached calculated permissions */
                         cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                 }
                 cl->notifyChannelGroupList();
@@ -559,7 +559,7 @@ command_result ConnectedClient::handleCommandChannelGroupAddPerm(Command &cmd) {
         this->server->forEachClient([channelGroup](shared_ptr<ConnectedClient> cl) {
             unique_lock client_channel_lock(cl->channel_lock); /* while we're updating groups we dont want to change anything! */
             if (cl->channelGroupAssigned(channelGroup, cl->getChannel())) {
-                if (cl->update_cached_permissions()) {
+                if (cl->update_client_needed_permissions()) {
                     cl->sendNeededPermissions(false); /* update the needed permissions */
                 }
                 cl->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
@@ -609,7 +609,7 @@ command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
         this->server->forEachClient([channelGroup](shared_ptr<ConnectedClient> cl) {
             unique_lock client_channel_lock(cl->channel_lock); /* while we're updating groups we dont want to change anything! */
             if (cl->channelGroupAssigned(channelGroup, cl->getChannel())) {
-                if (cl->update_cached_permissions())  /* update cached calculated permissions */
+                if (cl->update_client_needed_permissions())  /* update cached calculated permissions */
                     cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                 cl->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
             }
@@ -955,7 +955,7 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
     }
 
     if (this->server) {
-        const auto self_lock = _this.lock();
+        const auto self_lock = this->ref();
 
         GroupId adminGroup = this->server->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_ADMIN_GROUP];
         auto channel_admin_group = this->server->groups->findGroup(adminGroup);
@@ -2057,7 +2057,7 @@ command_result ConnectedClient::handleCommandChannelMove(Command &cmd) {
                         deletions.push_back(action.second->channelId());
                         break;
                     case ClientChannelView::MOVE:
-                        client->notifyChannelMoved(action.second->channel(), action.second->previous_channel, _this.lock());
+                        client->notifyChannelMoved(action.second->channel(), action.second->previous_channel, this->ref());
                         break;
                     case ClientChannelView::REORDER:
                         client->notifyChannelEdited(action.second->channel(), {property::CHANNEL_ORDER}, self_rev, false);
@@ -2354,7 +2354,7 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
     auto onlineClients = this->server->findClientsByCldbId(cldbid);
     if (!onlineClients.empty()) {
         for (const auto &elm : onlineClients) {
-            if (elm->update_cached_permissions())  /* update cached calculated permissions */
+            if (elm->update_client_needed_permissions())  /* update cached calculated permissions */
                 elm->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
 
             if (elm->currentChannel == channel) {
@@ -2423,7 +2423,7 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
     auto onlineClients = this->server->findClientsByCldbId(cldbid);
     if (!onlineClients.empty())
         for (const auto &elm : onlineClients) {
-            if (elm->update_cached_permissions())  /* update cached calculated permissions */
+            if (elm->update_client_needed_permissions())  /* update cached calculated permissions */
                 elm->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
 
             if (elm->currentChannel == channel) {

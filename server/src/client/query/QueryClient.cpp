@@ -57,12 +57,12 @@ QueryClient::QueryClient(QueryServer* handle, int sockfd) : ConnectedClient(hand
     this->resetEventMask();
 }
 
-void QueryClient::initialize_self_reference(const std::shared_ptr<QueryClient> &reference) {
-    this->_this = reference;
+void QueryClient::initialize_weak_reference(const std::shared_ptr<ConnectedClient> &self) {
+    ConnectedClient::initialize_weak_reference(self);
 
     this->command_queue = std::make_unique<ServerCommandQueue>(
             serverInstance->server_command_executor(),
-            std::make_unique<QueryClientCommandHandler>(reference)
+            std::make_unique<QueryClientCommandHandler>(dynamic_pointer_cast<QueryClient>(self))
     );
 
     this->event_read = event_new(this->handle->event_io_loop, this->client_file_descriptor, EV_READ | EV_PERSIST, [](int a, short b, void* c){
@@ -94,7 +94,7 @@ void QueryClient::preInitialize() {
     this->properties()[property::CLIENT_UNIQUE_IDENTIFIER] = "UnknownQuery";
     this->properties()[property::CLIENT_NICKNAME] = string() + "ServerQuery#" + this->getLoggingPeerIp() + "/" + to_string(this->getPeerPort());
 
-    DatabaseHelper::assignDatabaseId(this->sql, this->getServerId(), _this.lock());
+    DatabaseHelper::assignDatabaseId(this->sql, this->getServerId(), this->ref());
 
     if(ts::config::query::sslMode == 0) {
         this->connectionType = ConnectionType::PLAIN;
@@ -154,7 +154,7 @@ void QueryClient::postInitialize() {
         }
     }
 
-    this->update_cached_permissions();
+    this->update_client_needed_permissions();
 }
 
 void QueryClient::send_message(const std::string_view& message) {
@@ -622,7 +622,7 @@ void QueryClient::disconnect_from_virtual_server(const std::string& reason) {
                 old_server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
             }
 
-            old_server->unregisterClient(_this.lock(), reason, tree_lock);
+            old_server->unregisterClient(this->ref(), reason, tree_lock);
         }
 
         {

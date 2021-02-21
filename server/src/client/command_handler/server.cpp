@@ -41,7 +41,7 @@ using namespace ts::token;
 
 command_result ConnectedClient::handleCommandServerGetVariables(Command &cmd) {
     CMD_REQ_SERVER;
-    this->notifyServerUpdated(_this.lock());
+    this->notifyServerUpdated(this->ref());
     return command_result{error::ok};
 }
 
@@ -238,13 +238,13 @@ command_result ConnectedClient::handleCommandServerEdit(Command &cmd) {
         if (group_update)
             target_server->forEachClient([&](const shared_ptr<ConnectedClient>& client) {
                 if(target_server->notifyClientPropertyUpdates(client, target_server->groups->update_server_group_property(client, true, client->getChannel()))) {
-                    if(client->update_cached_permissions()) /* update cached calculated permissions */
+                    if(client->update_client_needed_permissions()) /* update cached calculated permissions */
                         client->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                 }
             });
 
         if (!keys.empty())
-            target_server->notifyServerEdited(_this.lock(), keys);
+            target_server->notifyServerEdited(this->ref(), keys);
     }
     return command_result{error::ok};
 }
@@ -579,7 +579,7 @@ command_result ConnectedClient::handleCommandServerGroupDel(Command &cmd) {
         if(this->server)
             this->server->forEachClient([&](shared_ptr<ConnectedClient> cl) {
                 if(this->server->notifyClientPropertyUpdates(cl, this->server->groups->update_server_group_property(cl, true, cl->getChannel()))) {
-                    if(cl->update_cached_permissions()) /* update cached calculated permissions */
+                    if(cl->update_client_needed_permissions()) /* update cached calculated permissions */
                         cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                 }
                 cl->notifyServerGroupList();
@@ -727,9 +727,9 @@ command_result ConnectedClient::handleCommandServerGroupAddClient(Command &cmd) 
                 for (const auto &client : _server->getClients()) {
                     if(client->isClientVisible(targetClient, true) || client == targetClient)
                         for(const auto& group : applied_groups)
-                            client->notifyServerGroupClientAdd(_this.lock(), targetClient, group);
+                            client->notifyServerGroupClientAdd(this->ref(), targetClient, group);
                 }
-                if(targetClient->update_cached_permissions()) /* update cached calculated permissions */
+                if(targetClient->update_client_needed_permissions()) /* update cached calculated permissions */
                     targetClient->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                 targetClient->updateChannelClientProperties(true, true);
             }
@@ -866,9 +866,9 @@ command_result ConnectedClient::handleCommandServerGroupDelClient(Command &cmd) 
                 for (const auto &client : _server->getClients()) {
                     if(client->isClientVisible(targetClient, true) || client == targetClient)
                         for(const auto& group : applied_groups)
-                            client->notifyServerGroupClientRemove(_this.lock(), targetClient, group);
+                            client->notifyServerGroupClientRemove(this->ref(), targetClient, group);
                 }
-                if(targetClient->update_cached_permissions()) /* update cached calculated permissions */
+                if(targetClient->update_client_needed_permissions()) /* update cached calculated permissions */
                     targetClient->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                 targetClient->updateChannelClientProperties(true, true);
             }
@@ -945,7 +945,7 @@ command_result ConnectedClient::handleCommandServerGroupAddPerm(Command &cmd) {
 
     //TODO may update for every server?
     if(this->server) {
-        auto lock = this->_this.lock();
+        auto lock = this->ref();
         auto server = this->server;
         threads::Thread([update_talk_power, update_server_group_list, serverGroup, lock, server]() {
             if(update_server_group_list)
@@ -954,7 +954,7 @@ command_result ConnectedClient::handleCommandServerGroupAddPerm(Command &cmd) {
                 });
             server->forEachClient([serverGroup, update_talk_power](shared_ptr<ConnectedClient> cl) {
                 if (cl->serverGroupAssigned(serverGroup)) {
-                    if(cl->update_cached_permissions()) /* update cached calculated permissions */
+                    if(cl->update_client_needed_permissions()) /* update cached calculated permissions */
                         cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                     if (update_talk_power)
                         cl->updateChannelClientProperties(true, true);
@@ -1009,7 +1009,7 @@ command_result ConnectedClient::handleCommandServerGroupDelPerm(Command &cmd) {
         serverGroup->apply_properties_from_permissions();
 
     if(this->server) {
-        auto lock = this->_this.lock();
+        auto lock = this->ref();
         auto server = this->server;
         threads::Thread([update_talk_power, update_server_group_list, serverGroup, lock, server]() {
             if(update_server_group_list)
@@ -1019,7 +1019,7 @@ command_result ConnectedClient::handleCommandServerGroupDelPerm(Command &cmd) {
             server->forEachClient([serverGroup, update_talk_power](shared_ptr<ConnectedClient> cl) {
                 if (cl->serverGroupAssigned(serverGroup)) {
 
-                    if(cl->update_cached_permissions()) /* update cached calculated permissions */
+                    if(cl->update_client_needed_permissions()) /* update cached calculated permissions */
                         cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                     if (update_talk_power)
                         cl->updateChannelClientProperties(true, true);
@@ -1085,7 +1085,7 @@ command_result ConnectedClient::handleCommandServerGroupAutoAddPerm(ts::Command&
         for(auto& group : groups)
             group->apply_properties_from_permissions();
 
-    auto lock = this->_this.lock();
+    auto lock = this->ref();
     if(ref_server) {
         threads::Thread([update_clients, update_server_group_list, groups, lock, ref_server]() {
             if(update_server_group_list)
@@ -1095,7 +1095,7 @@ command_result ConnectedClient::handleCommandServerGroupAutoAddPerm(ts::Command&
             ref_server->forEachClient([groups, update_clients](shared_ptr<ConnectedClient> cl) {
                 for(const auto& serverGroup : groups) {
                     if (cl->serverGroupAssigned(serverGroup)) {
-                        if(cl->update_cached_permissions()) {/* update cached calculated permissions */
+                        if(cl->update_client_needed_permissions()) {/* update cached calculated permissions */
                             cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                         }
                         if (update_clients) {
@@ -1166,7 +1166,7 @@ command_result ConnectedClient::handleCommandServerGroupAutoDelPerm(ts::Command&
     }
 
     if(ref_server) {
-        auto lock = this->_this.lock();
+        auto lock = this->ref();
         threads::Thread([update_clients, update_server_group_list, groups, lock, ref_server]() {
             if(update_server_group_list)
                 ref_server->forEachClient([](shared_ptr<ConnectedClient> cl) {
@@ -1175,7 +1175,7 @@ command_result ConnectedClient::handleCommandServerGroupAutoDelPerm(ts::Command&
             ref_server->forEachClient([groups, update_clients](shared_ptr<ConnectedClient> cl) {
                 for(const auto& serverGroup : groups) {
                     if (cl->serverGroupAssigned(serverGroup)) {
-                        if(cl->update_cached_permissions()) /* update cached calculated permissions */
+                        if(cl->update_client_needed_permissions()) /* update cached calculated permissions */
                             cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
                         if (update_clients)
                             cl->updateChannelClientProperties(true, true);

@@ -38,8 +38,6 @@ namespace ts::server {
 
         protected:
             void tick_server(const std::chrono::system_clock::time_point&) override; /* Every 500ms */
-
-            void applySelfLock(const std::shared_ptr<WebClient> &cl){ _this = cl; }
         private:
             WebControlServer* handle;
 

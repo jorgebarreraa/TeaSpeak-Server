@@ -87,7 +87,7 @@ bool MusicClient::close_connection(const std::chrono::system_clock::time_point&)
 
     /*
     if(this->server)
-        this->server->unregisterInternalClient(static_pointer_cast<InternalClient>(_this.lock()));
+        this->server->unregisterInternalClient(static_pointer_cast<InternalClient>(this->ref()));
         */
     //TODO!
     this->properties()[property::CLIENT_ID] = 0;
@@ -133,8 +133,8 @@ void MusicClient::initialize_bot() {
     auto channel = this->server->getChannelTree()->findChannel(last);
     if(!channel) channel = this->server->getChannelTree()->getDefaultChannel();
 
-    if(this->getClientId() == 0 || this->server->find_client_by_id(this->getClientId()) != _this.lock()) {
-        this->server->registerClient(_this.lock());
+    if(this->getClientId() == 0 || this->server->find_client_by_id(this->getClientId()) != this->ref()) {
+        this->server->registerClient(this->ref());
     }
     {
         unique_lock server_channel_lock(this->server->channel_tree_lock);
@@ -190,12 +190,12 @@ void MusicClient::changePlayerState(ReplayState state) {
     this->_player_state = state;
     this->properties()[property::CLIENT_PLAYER_STATE] = state;
     this->properties()[property::CLIENT_FLAG_TALKING] = state == ReplayState::PLAYING;
-    this->server->notifyClientPropertyUpdates(_this.lock(), deque<property::ClientProperties>{property::CLIENT_PLAYER_STATE});
+    this->server->notifyClientPropertyUpdates(this->ref(), deque<property::ClientProperties>{property::CLIENT_PLAYER_STATE});
 }
 
 void MusicClient::notifySongChange(const std::shared_ptr<music::SongInfo>& song) {
     this->server->forEachClient([&](shared_ptr<ConnectedClient> client) {
-        client->notifyMusicPlayerSongChange(dynamic_pointer_cast<MusicClient>(_this.lock()), song);
+        client->notifyMusicPlayerSongChange(dynamic_pointer_cast<MusicClient>(this->ref()), song);
     });
 }
 

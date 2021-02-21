@@ -189,11 +189,11 @@ command_result ConnectedClient::handleCommandMusicBotSetSubscription(ts::Command
     {
         auto old_bot = this->subscribed_bot.lock();
         if(old_bot)
-            old_bot->remove_subscriber(_this.lock());
+            old_bot->remove_subscriber(this->ref());
     }
 
     if(bot) {
-        bot->add_subscriber(_this.lock());
+        bot->add_subscriber(this->ref());
         this->subscribed_bot = bot;
     }
 
@@ -912,7 +912,7 @@ command_result ConnectedClient::handleCommandPlaylistSongAdd(ts::Command &cmd) {
         loader_string = "ChannelProvider";
     }
 
-    auto song = playlist->add_song(_this.lock(), cmd["url"], loader_string, cmd["previous"]);
+    auto song = playlist->add_song(this->ref(), cmd["url"], loader_string, cmd["previous"]);
     if(!song) return command_result{error::vs_critical};
 
     return command_result{error::ok};
@@ -1069,11 +1069,11 @@ command_result ConnectedClient::handleCommandMusicBotQueueAdd(Command& cmd) {
     }
     if(!loader) return command_result{error::music_invalid_action};
 
-    auto entry = bot->queue()->insertEntry(cmd["url"], _this.lock(), loader);
+    auto entry = bot->queue()->insertEntry(cmd["url"], this->ref(), loader);
     if(!entry) return command_result{error::vs_critical};
 
     this->server->forEachClient([&](shared_ptr<ConnectedClient> client) {
-        client->notifyMusicQueueAdd(bot, entry, bot->queue()->queueEntries().size() - 1, _this.lock());
+        client->notifyMusicQueueAdd(bot, entry, bot->queue()->queueEntries().size() - 1, this->ref());
     });
 
     return command_result{error::ok};
@@ -1106,7 +1106,7 @@ command_result ConnectedClient::handleCommandMusicBotQueueRemove(Command& cmd) {
     for(const auto& entry : songs)
         bot->queue()->deleteEntry(dynamic_pointer_cast<music::PlayableSong>(entry));
     this->server->forEachClient([&](shared_ptr<ConnectedClient> client) {
-        client->notifyMusicQueueRemove(bot, songs, _this.lock());
+        client->notifyMusicQueueRemove(bot, songs, this->ref());
     });
     return command_result{error::ok};
     */
@@ -1130,7 +1130,7 @@ command_result ConnectedClient::handleCommandMusicBotQueueReorder(Command& cmd) 
     auto order = bot->queue()->changeOrder(entry, cmd["index"]);
     if(order < 0) return command_result{error::vs_critical};
     this->server->forEachClient([&](shared_ptr<ConnectedClient> client) {
-        client->notifyMusicQueueOrderChange(bot, entry, order, _this.lock());
+        client->notifyMusicQueueOrderChange(bot, entry, order, this->ref());
     });
     return command_result{error::ok};
      */
@@ -1177,7 +1177,7 @@ command_result ConnectedClient::handleCommandPlaylistSetSubscription(ts::Command
     {
         auto old_playlist = this->subscribed_playlist_.lock();
         if(old_playlist) {
-            old_playlist->remove_subscriber(_this.lock());
+            old_playlist->remove_subscriber(this->ref());
         }
     }
 
@@ -1186,7 +1186,7 @@ command_result ConnectedClient::handleCommandPlaylistSetSubscription(ts::Command
             return command_result{perr};
         }
 
-        playlist->add_subscriber(_this.lock());
+        playlist->add_subscriber(this->ref());
         this->subscribed_playlist_ = playlist;
     }
 

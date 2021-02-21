@@ -182,7 +182,7 @@ std::shared_ptr<::music::MusicPlayer> MusicClient::current_player() {
 }
 
 void MusicClient::playMusic() {
-    auto self = dynamic_pointer_cast<MusicClient>(_this.lock());
+    auto self = dynamic_pointer_cast<MusicClient>(this->ref());
     ts::music::MusicBotManager::tick_music.execute([self]{
         auto playlist = self->playlist();
         if(playlist->properties()[property::PLAYLIST_FLAG_FINISHED].as<bool>()) {
@@ -199,7 +199,7 @@ void MusicClient::playMusic() {
 }
 
 void MusicClient::stopMusic() {
-    auto self = dynamic_pointer_cast<MusicClient>(_this.lock());
+    auto self = dynamic_pointer_cast<MusicClient>(this->ref());
     ts::music::MusicBotManager::tick_music.execute([self]{
         auto player = self->current_player();
         if(player)
@@ -210,7 +210,7 @@ void MusicClient::stopMusic() {
 }
 
 void MusicClient::player_pause() {
-    auto self = dynamic_pointer_cast<MusicClient>(_this.lock());
+    auto self = dynamic_pointer_cast<MusicClient>(this->ref());
     ts::music::MusicBotManager::tick_music.execute([self]{
         auto player = self->current_player();
         if(player)
@@ -311,7 +311,7 @@ void MusicClient::musicEventHandler(const std::weak_ptr<ts::music::PlayableSong>
 void MusicClient::volume_modifier(float vol) {
     this->playback.volume_modifier = vol;
     this->properties()[property::CLIENT_PLAYER_VOLUME] = this->playback.volume_modifier;
-    this->server->notifyClientPropertyUpdates(_this.lock(), std::deque<property::ClientProperties>{property::CLIENT_PLAYER_VOLUME});
+    this->server->notifyClientPropertyUpdates(this->ref(), std::deque<property::ClientProperties>{property::CLIENT_PLAYER_VOLUME});
 }
 
 void MusicClient::schedule_music_tick(const unique_lock<recursive_timed_mutex>& song_lock, const std::shared_ptr<ts::music::PlayableSong> &song, const std::chrono::system_clock::time_point& timepoint, bool ignore_lock) {
@@ -384,7 +384,7 @@ void MusicClient::broadcast_music_stop() {
 
     SpeakingClient::VoicePacketFlags flags{};
     for(const auto& cl : this->server->getClientsByChannel<SpeakingClient>(this->currentChannel)) {
-        if(cl->shouldReceiveVoice(_this.lock())) {
+        if(cl->shouldReceiveVoice(this->ref())) {
             cl->send_voice_packet(pipes::buffer_view{voice_buffer, voice_header_length}, flags);
         }
     }
@@ -445,7 +445,7 @@ void MusicClient::execute_music_tick(const shared_ptr<ts::music::PlayableSong>& 
 
             auto buffer = pipes::buffer_view{voice_buffer, voice_header_length + length};
             for(const auto& cl : this->server->getClientsByChannel<SpeakingClient>(this->currentChannel))
-                if(cl->shouldReceiveVoice(_this.lock()))
+                if(cl->shouldReceiveVoice(this->ref()))
                     cl->send_voice_packet(buffer, flags);
         }
     } else {

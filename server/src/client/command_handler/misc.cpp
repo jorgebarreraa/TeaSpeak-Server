@@ -293,7 +293,7 @@ command_result ConnectedClient::handleCommandGetConnectionInfo(Command &cmd) {
     if (!client) return command_result{error::client_invalid_id};
 
     bool send_temp{false};
-    auto info = client->request_connection_info(_this.lock(), send_temp);
+    auto info = client->request_connection_info(this->ref(), send_temp);
     if (info || send_temp) {
         this->notifyConnectionInfo(client.client, info);
     } else if(this->getType() != ClientType::CLIENT_TEAMSPEAK)
@@ -329,7 +329,7 @@ command_result ConnectedClient::handleCommandSetConnectionInfo(Command &cmd) {
         this->connection_info.data_age = system_clock::now();
     }
     for(const auto& receiver : receivers)
-        receiver->notifyConnectionInfo(_this.lock(), info);
+        receiver->notifyConnectionInfo(this->ref(), info);
     return command_result{error::ok};
 }
 
@@ -506,7 +506,7 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
         shared_lock client_channel_lock_r(targetClient->channel_lock);
         auto result = this->server->notifyClientPropertyUpdates(targetClient, updates);
         if (result) {
-            if(targetClient->update_cached_permissions()) /* update cached calculated permissions */
+            if(targetClient->update_client_needed_permissions()) /* update cached calculated permissions */
                 targetClient->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
 
             if(targetClient->properties()[property::CLIENT_CHANNEL_GROUP_INHERITED_CHANNEL_ID] == channel->channelId()) { //Only if group assigned over the channel
@@ -515,7 +515,7 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
                     shared_lock viewer_channel_lock(viewer->channel_lock, defer_lock);
                     if(viewer != targetClient)
                         viewer_channel_lock.lock();
-                    viewer->notifyClientChannelGroupChanged(_this.lock(), targetClient, targetClient->getChannel(), channel, serverGroup, false);
+                    viewer->notifyClientChannelGroupChanged(this->ref(), targetClient, targetClient->getChannel(), channel, serverGroup, false);
                 }
             }
         }
@@ -592,8 +592,8 @@ command_result ConnectedClient::handleCommandSendTextMessage(Command &cmd) {
             return command_result{error::ok};
         }
 
-        target->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, _this.lock(), target->getClientId(), 0, timestamp, cmd["msg"].string());
-        this->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, _this.lock(), target->getClientId(), 0, timestamp, cmd["msg"].string());
+        target->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, this->ref(), target->getClientId(), 0, timestamp, cmd["msg"].string());
+        this->notifyTextMessage(ChatMessageMode::TEXTMODE_PRIVATE, this->ref(), target->getClientId(), 0, timestamp, cmd["msg"].string());
     } else if (cmd["targetmode"] == ChatMessageMode::TEXTMODE_CHANNEL) {
         if(cmd[0].has("cid")) {
             cmd["target"] = cmd["cid"].string();
@@ -648,7 +648,7 @@ command_result ConnectedClient::handleCommandSendTextMessage(Command &cmd) {
             if (type == ClientType::CLIENT_INTERNAL || type == ClientType::CLIENT_MUSIC)
                 continue;
 
-            client->notifyTextMessage(ChatMessageMode::TEXTMODE_SERVER, _this.lock(), this->getClientId(), 0, timestamp, cmd["msg"].string());
+            client->notifyTextMessage(ChatMessageMode::TEXTMODE_SERVER, this->ref(), this->getClientId(), 0, timestamp, cmd["msg"].string());
         }
 
         {
@@ -773,7 +773,7 @@ command_result ConnectedClient::handleCommandBanAdd(Command &cmd) {
     }
 
     for(auto server : (this->server ? std::deque<shared_ptr<VirtualServer>>{this->server} : serverInstance->getVoiceServerManager()->serverInstances()))
-        server->testBanStateChange(_this.lock());
+        server->testBanStateChange(this->ref());
     return command_result{error::ok};
 }
 
@@ -930,7 +930,7 @@ command_result ConnectedClient::handleCommandBanClient(Command &cmd) {
             ban_ids.push_back(id);
         }
     }
-    this->server->testBanStateChange(_this.lock());
+    this->server->testBanStateChange(this->ref());
 
     if (this->getType() == CLIENT_QUERY) {
         Command notify("");
@@ -1102,17 +1102,17 @@ command_result ConnectedClient::handleCommandTokenUse(Command &cmd) {
         }
     }
 
-    if (this->server->notifyClientPropertyUpdates(_this.lock(), this->server->groups->update_server_group_property(_this.lock(), true, this->getChannel()))) {
-        if(this->update_cached_permissions()) /* update cached calculated permissions */
+    if (this->server->notifyClientPropertyUpdates(this->ref(), this->server->groups->update_server_group_property(this->ref(), true, this->getChannel()))) {
+        if(this->update_client_needed_permissions()) /* update cached calculated permissions */
             this->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
 
         {
             for (auto &viewer : this->server->getClients()) {
-                if(viewer->isClientVisible(_this.lock(), true))
-                    viewer->notifyServerGroupClientAdd(this->server->serverRoot, _this.lock(), serverGroup);
+                if(viewer->isClientVisible(this->ref(), true))
+                    viewer->notifyServerGroupClientAdd(this->server->serverRoot, this->ref(), serverGroup);
             }
         }
-        this->notifyServerGroupClientAdd(this->server->serverRoot, _this.lock(), serverGroup);
+        this->notifyServerGroupClientAdd(this->server->serverRoot, this->ref(), serverGroup);
     }
 
     return command_result{error::ok};
@@ -1149,26 +1149,26 @@ command_result ConnectedClient::handleCommandPluginCmd(Command &cmd) {
     if (mode == PluginTargetMode::PLUGINCMD_CURRENT_CHANNEL) {
         CMD_REQ_CHANNEL;
         for (auto &cl : this->server->getClientsByChannel(this->currentChannel))
-            cl->notifyPluginCmd(cmd["name"], cmd["data"], _this.lock());
+            cl->notifyPluginCmd(cmd["name"], cmd["data"], this->ref());
     } else if (mode == PluginTargetMode::PLUGINCMD_SUBSCRIBED_CLIENTS) {
         for (auto &cl : this->server->getClients())
-            if (cl->isClientVisible(_this.lock(), true))
-                cl->notifyPluginCmd(cmd["name"], cmd["data"], _this.lock());
+            if (cl->isClientVisible(this->ref(), true))
+                cl->notifyPluginCmd(cmd["name"], cmd["data"], this->ref());
     } else if (mode == PluginTargetMode::PLUGINCMD_SERVER) {
         for (auto &cl : this->server->getClients())
-            cl->notifyPluginCmd(cmd["name"], cmd["data"], _this.lock());
+            cl->notifyPluginCmd(cmd["name"], cmd["data"], this->ref());
     } else if (mode == PluginTargetMode::PLUGINCMD_CLIENT) {
         for (int index = 0; index < cmd.bulkCount(); index++) {
             auto target = cmd[index]["target"].as<ClientId>();
             ConnectedLockedClient cl{this->server->find_client_by_id(target)};
             if (!cl) return command_result{error::client_invalid_id};
-            cl->notifyPluginCmd(cmd["name"], cmd["data"], _this.lock());
+            cl->notifyPluginCmd(cmd["name"], cmd["data"], this->ref());
         }
     }
 
         /*
         else if(mode == PluginTargetMode::PLUGINCMD_SEND_COMMAND) {
-            auto target = _this.lock();
+            auto target = this->ref();
             if(cmd[0].has("target"))
                 target = this->server->findClient(cmd["target"].as<ClientId>());
             if(!target) return command_result{error::client_invalid_id, "invalid target id"};
@@ -2547,7 +2547,7 @@ command_result ConnectedClient::handleCommandDummy_IpChange(ts::Command &cmd) {
         if(loc) {
             logMessage(this->getServerId(), "[{}] Received new ip location. IP {} traced to {} ({}).", CLIENT_STR_LOG_PREFIX, this->getLoggingPeerIp(), loc->name, loc->identifier);
             this->properties()[property::CLIENT_COUNTRY] = loc->identifier;
-            server->notifyClientPropertyUpdates(_this.lock(),  deque<property::ClientProperties>{property::CLIENT_COUNTRY});
+            server->notifyClientPropertyUpdates(this->ref(),  deque<property::ClientProperties>{property::CLIENT_COUNTRY});
             new_country = loc->identifier;
         } else {
             logError(this->getServerId(), "[{}] Failed to resolve ip location for IP {}.", CLIENT_STR_LOG_PREFIX, this->getLoggingPeerIp());

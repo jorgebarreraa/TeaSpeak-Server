@@ -245,7 +245,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
             unique_lock tree_lock(this->server->channel_tree_lock);
             if(joined_channel)
                 this->server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
-            this->server->unregisterClient(_this.lock(), "login", tree_lock);
+            this->server->unregisterClient(this->ref(), "login", tree_lock);
         }
         this->server->groups->disableCache(this->getClientDatabaseId());
     } else serverInstance->getGroupManager()->disableCache(this->getClientDatabaseId());
@@ -266,15 +266,15 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
     }
     this->server = target_server;
 
-    DatabaseHelper::assignDatabaseId(this->sql, static_cast<ServerId>(target_server ? target_server->getServerId() : 0), _this.lock());
+    DatabaseHelper::assignDatabaseId(this->sql, static_cast<ServerId>(target_server ? target_server->getServerId() : 0), this->ref());
     if(target_server) {
         target_server->groups->enableCache(this->getClientDatabaseId());
-        target_server->registerClient(_this.lock());
+        target_server->registerClient(this->ref());
 
         {
             shared_lock server_tree_lock(target_server->channel_tree_lock);
             if(joined_channel) /* needs only notify if we were already on that server within a channel */
-                target_server->notifyClientPropertyUpdates(_this.lock(), deque<property::ClientProperties>{property::CLIENT_NICKNAME, property::CLIENT_UNIQUE_IDENTIFIER});
+                target_server->notifyClientPropertyUpdates(this->ref(), deque<property::ClientProperties>{property::CLIENT_NICKNAME, property::CLIENT_UNIQUE_IDENTIFIER});
 
             unique_lock client_tree_lock(this->channel_lock);
             this->channels->reset();
@@ -289,10 +289,10 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
         } else if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1)))
             this->server->assignDefaultChannel(this->ref(), true);
         else
-            this->update_cached_permissions();
+            this->update_client_needed_permissions();
     } else {
         serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
-        this->update_cached_permissions();
+        this->update_client_needed_permissions();
     }
 
     this->properties()[property::CLIENT_TOTALCONNECTIONS]++;
@@ -314,14 +314,14 @@ command_result QueryClient::handleCommandLogout(Command &) {
             unique_lock tree_lock(this->server->channel_tree_lock);
             if(joined)
                 this->server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
-            this->server->unregisterClient(_this.lock(), "logout", tree_lock);
+            this->server->unregisterClient(this->ref(), "logout", tree_lock);
         }
         this->server->groups->disableCache(this->getClientDatabaseId());
     } else serverInstance->getGroupManager()->disableCache(this->getClientDatabaseId());
 
     this->properties()[property::CLIENT_UNIQUE_IDENTIFIER] = "UnknownQuery"; //TODO load from table
     this->properties()[property::CLIENT_NICKNAME] = string() + "ServerQuery#" + this->getLoggingPeerIp() + "/" + to_string(ntohs(this->getPeerPort()));
-    DatabaseHelper::assignDatabaseId(this->sql, static_cast<ServerId>(this->server ? this->server->getServerId() : 0), _this.lock());
+    DatabaseHelper::assignDatabaseId(this->sql, static_cast<ServerId>(this->server ? this->server->getServerId() : 0), this->ref());
 
     if(this->server){
         this->server->groups->enableCache(this->getClientDatabaseId());
@@ -342,11 +342,11 @@ command_result QueryClient::handleCommandLogout(Command &) {
         } else if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1))) {
             this->server->assignDefaultChannel(this->ref(), true);
         } else {
-            this->update_cached_permissions();
+            this->update_client_needed_permissions();
         }
     } else {
         serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
-        this->update_cached_permissions();
+        this->update_client_needed_permissions();
     }
 
     this->updateChannelClientProperties(true, true);
@@ -397,10 +397,10 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
     if(cmd[0].has("client_nickname"))
         this->properties()[property::CLIENT_NICKNAME] = cmd["client_nickname"].string();
 
-    DatabaseHelper::assignDatabaseId(this->sql, static_cast<ServerId>(this->server ? this->server->getServerId() : 0), _this.lock());
+    DatabaseHelper::assignDatabaseId(this->sql, static_cast<ServerId>(this->server ? this->server->getServerId() : 0), this->ref());
     if(this->server) {
         this->server->groups->enableCache(this->getClientDatabaseId());
-        this->server->registerClient(_this.lock());
+        this->server->registerClient(this->ref());
 
         {
             shared_lock server_channel_lock(target->channel_tree_lock);
@@ -415,10 +415,10 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
         if(!negated_enforce_join)
             this->server->assignDefaultChannel(this->ref(), true);
         else
-            this->update_cached_permissions();
+            this->update_client_needed_permissions();
     } else {
         serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
-        this->update_cached_permissions();
+        this->update_client_needed_permissions();
     }
     this->updateChannelClientProperties(true, true);
     serverInstance->action_logger()->query_logger.log_query_switch(std::dynamic_pointer_cast<QueryClient>(this->ref()), this->properties()[property::CLIENT_LOGIN_NAME].value(), old_server_id, this->getServerId());

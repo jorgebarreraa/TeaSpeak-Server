@@ -207,7 +207,7 @@ void WebClient::sendCommand(const ts::command_builder &command, bool low) {
 bool WebClient::close_connection(const std::chrono::system_clock::time_point& timeout) {
     bool flushing = timeout.time_since_epoch().count() > 0;
 
-    auto self_lock = dynamic_pointer_cast<WebClient>(_this.lock());
+    auto self_lock = dynamic_pointer_cast<WebClient>(this->ref());
     auto server_lock = this->server;
     assert(self_lock);
 
@@ -225,7 +225,7 @@ bool WebClient::close_connection(const std::chrono::system_clock::time_point& ti
     if(this->server){
         {
             unique_lock server_channel_lock(this->server->channel_tree_lock);
-            this->server->unregisterClient(_this.lock(), "disconnected", server_channel_lock);
+            this->server->unregisterClient(this->ref(), "disconnected", server_channel_lock);
         }
         this->server->groups->disableCache(this->getClientDatabaseId());
         //this->server = nullptr;
@@ -395,7 +395,7 @@ void WebClient::onWSMessage(const pipes::WSMessage &message) {
 
 /* called while helding close_lock*/
 void WebClient::disconnectFinal() {
-    auto self_lock = this->_this.lock();
+    auto self_lock = this->ref();
     {
         /* waiting to finish all executes */
         lock_guard lock(this->execute_mutex);
@@ -546,7 +546,7 @@ bool WebClient::disconnect(const std::string &reason) {
             this->notifyClientLeftViewKicked(this->ref(), nullptr, reason, this->server->serverRoot, false);
         }
         this->server->client_move(this->ref(), nullptr, this->server->serverRoot, reason, ViewReasonId::VREASON_SERVER_KICK, false, server_channel_lock);
-        this->server->unregisterClient(_this.lock(), "disconnected", server_channel_lock);
+        this->server->unregisterClient(this->ref(), "disconnected", server_channel_lock);
     }
     return this->close_connection(system_clock::now() + seconds(1));
 }

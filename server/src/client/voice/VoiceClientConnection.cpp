@@ -72,7 +72,7 @@ std::string VoiceClientConnection::log_prefix() {
 
 void VoiceClientConnection::triggerWrite() {
     if(this->current_client->voice_server) {
-        this->current_client->voice_server->triggerWrite(dynamic_pointer_cast<VoiceClient>(this->current_client->_this.lock()));
+        this->current_client->voice_server->triggerWrite(dynamic_pointer_cast<VoiceClient>(this->current_client->ref()));
     }
 }
 

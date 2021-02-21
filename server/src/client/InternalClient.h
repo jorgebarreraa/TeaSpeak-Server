@@ -9,9 +9,8 @@ namespace ts::server {
             InternalClient(sql::SqlManager*, const std::shared_ptr<VirtualServer>&, std::string, bool);
             ~InternalClient();
 
-            void setSharedLock(const std::shared_ptr<ConnectedClient>& _this){
-                assert(_this.get() == this);
-                this->_this = _this;
+            void initialize_weak_reference(const std::shared_ptr<ConnectedClient> &client) override {
+                ConnectedClient::initialize_weak_reference(client);
             }
 
             void sendCommand(const ts::Command &command, bool low) override;

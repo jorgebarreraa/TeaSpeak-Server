@@ -77,7 +77,7 @@ std::shared_ptr<server::MusicClient> MusicBotManager::createBot(ClientDbId owner
 
     auto uid = base64::encode(digest::sha1("music#" + rnd_string(15)));
     auto musicBot = make_shared<MusicClient>(this->handle.lock(), uid);
-    musicBot->_this = musicBot;
+    musicBot->initialize_weak_reference(musicBot);
     musicBot->manager = this;
     musicBot->server = handle;
     DatabaseHelper::assignDatabaseId(handle->getSql(), handle->getServerId(), musicBot);
@@ -233,7 +233,7 @@ int MusicBotManager::sqlCreateMusicBot(int length, std::string* values, std::str
     if(botId == 0 || uid.empty()) return 0;
 
     auto musicBot = make_shared<MusicClient>(handle, uid);
-    musicBot->_this = musicBot;
+    musicBot->initialize_weak_reference(musicBot);
     musicBot->manager = this;
     DatabaseHelper::assignDatabaseId(handle->getSql(), handle->getServerId(), musicBot);
     musicBot->properties()[property::CLIENT_OWNER] = owner;

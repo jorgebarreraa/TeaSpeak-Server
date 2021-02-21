@@ -142,11 +142,11 @@ bool VoiceClient::disconnect(ts::ViewReasonId reason_id, const std::string &reas
             threads::MutexLock lock(this->command_lock);
             auto server_channel = dynamic_pointer_cast<ServerChannel>(this->currentChannel);
             if(server_channel)
-                server_channel->unregister_client(_this.lock());
+                server_channel->unregister_client(this->ref());
             this->currentChannel = nullptr;
         }
 
-        auto weak_self = this->_this;
+        auto weak_self = this->weak_ref();
         this->sendCommand0(cmd.build(), false, std::make_unique<std::function<void(bool)>>([weak_self](bool success) {
             auto self = weak_self.lock();
             if(!self) {
@@ -170,7 +170,7 @@ bool VoiceClient::disconnect(ts::ViewReasonId reason_id, const std::string &reas
 }
 
 bool VoiceClient::close_connection(const system_clock::time_point &timeout) {
-    auto self_lock  = dynamic_pointer_cast<VoiceClient>(_this.lock());
+    auto self_lock  = dynamic_pointer_cast<VoiceClient>(this->ref());
     assert(self_lock); //Should never happen!
 
     bool flush = timeout.time_since_epoch().count() > 0;
@@ -240,7 +240,7 @@ bool VoiceClient::close_connection(const system_clock::time_point &timeout) {
 }
 
 void VoiceClient::finalDisconnect() {
-    auto ownLock = dynamic_pointer_cast<VoiceClient>(_this.lock());
+    auto ownLock = dynamic_pointer_cast<VoiceClient>(this->ref());
     assert(ownLock);
 
     lock_guard disconnect_lock_final(this->finalDisconnectLock);

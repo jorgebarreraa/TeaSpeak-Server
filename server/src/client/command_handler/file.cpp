@@ -328,7 +328,7 @@ command_result ConnectedClient::handleCommandFTDeleteFile(Command &cmd) {
                     file_log_info.emplace_back(0, "/avatar_" + avId);
                 } else {
                     this->properties()[property::CLIENT_FLAG_AVATAR] = "";
-                    this->server->notifyClientPropertyUpdates(_this.lock(), deque<property::ClientProperties>{property::CLIENT_FLAG_AVATAR});
+                    this->server->notifyClientPropertyUpdates(this->ref(), deque<property::ClientProperties>{property::CLIENT_FLAG_AVATAR});
                     delete_files.push_back("/avatar_" + this->getAvatarId());
                     file_log_info.emplace_back(0, "/avatar_" + this->getAvatarId());
                 }

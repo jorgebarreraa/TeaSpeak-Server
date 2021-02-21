@@ -295,7 +295,7 @@ shared_ptr<VoiceClient> POWHandler::register_verified_client(const std::shared_p
 
     if(!voice_client) {
         voice_client = std::make_shared<VoiceClient>(this->server->get_server()->getVoiceServer(), &client->address);
-        voice_client->_this = voice_client;
+        voice_client->initialize_weak_reference(voice_client);
         voice_client->initialize();
 
         voice_client->connection->socket_id_ = client->socket;

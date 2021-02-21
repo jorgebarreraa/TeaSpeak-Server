@@ -60,7 +60,7 @@ namespace ts::server {
 
             inline std::shared_ptr<QueryAccount> getQueryAccount() { return this->query_account; }
         protected:
-            void initialize_self_reference(const std::shared_ptr<QueryClient> &reference);
+            void initialize_weak_reference(const std::shared_ptr<ConnectedClient> &) override;
 
             void preInitialize();
             void initializeSSL();

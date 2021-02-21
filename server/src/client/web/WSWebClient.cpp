@@ -11,7 +11,7 @@ using namespace ts::server;
 using namespace ts::protocol;
 
 void WebClient::handleMessageWrite(int fd, short, void *) {
-    auto self_lock = _this.lock();
+    auto self_lock = this->ref();
 
     unique_lock buffer_lock(this->queue_mutex);
     if(this->queue_write.empty()) return;
@@ -62,7 +62,7 @@ void WebClient::handleMessageWrite(int fd, short, void *) {
 }
 
 void WebClient::handleMessageRead(int fd, short, void *) {
-    auto self_lock = _this.lock();
+    auto self_lock = this->ref();
 
     size_t buffer_length = 1024 * 4;
     uint8_t buffer[buffer_length];

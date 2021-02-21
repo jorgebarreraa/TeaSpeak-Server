@@ -601,34 +601,34 @@ bool ConnectedClient::handle_text_command(
         return true;
     } else if (command == "dummy") {
         if(TARG(0, "timerevent")) {
-            send_message(_this.lock(), "Sending command dummy_timerevent");
+            send_message(this->ref(), "Sending command dummy_timerevent");
             this->sendCommand(Command("dummy_timerevent"));
             return true;
         } else if(TARG(0, "rd")) {
-            send_message(_this.lock(), "Sending command rd");
+            send_message(this->ref(), "Sending command rd");
             Command cmd("rd");
             cmd["msg"] = "Hello world";
             this->sendCommand(cmd);
             return true;
         } else if(TARG(0, "connectfailed")) {
-            send_message(_this.lock(), "Sending command dummy_connectfailed");
+            send_message(this->ref(), "Sending command dummy_connectfailed");
             Command cmd("dummy_connectfailed");
             cmd["status"] = 1797;
             this->sendCommand(cmd);
             return true;
         }
 
-        send_message(_this.lock(), "Invalid dummy command!");
-        send_message(_this.lock(), "- timerevent");
-        send_message(_this.lock(), "- connectfailed");
-        send_message(_this.lock(), "- rd");
+        send_message(this->ref(), "Invalid dummy command!");
+        send_message(this->ref(), "- timerevent");
+        send_message(this->ref(), "- connectfailed");
+        send_message(this->ref(), "- rd");
         return true;
     } else if(command == "protocol") {
         if(TARG(0, "generation")) {
-            auto vc = dynamic_pointer_cast<VoiceClient>(_this.lock());
+            auto vc = dynamic_pointer_cast<VoiceClient>(this->ref());
             if(!vc) return false;
 
-            send_message(_this.lock(), "Packet generations:");
+            send_message(this->ref(), "Packet generations:");
             /*
             for(const auto& type : {
                     protocol::PacketTypeInfo::Command,
@@ -644,20 +644,20 @@ bool ConnectedClient::handle_text_command(
                 //auto gen = vc->getConnection()->getPacketIdManager().generationId(type);
                 //auto& genestis = vc->getConnection()->get_incoming_generation_estimators();
 
-                //send_message(_this.lock(), " OUT " + type.name() + " => generation: " + to_string(gen) + " id: " + to_string(id));
-                //send_message(_this.lock(), " IN  " + type.name() + " => generation: " + to_string(genestis[type.type()].generation()) + " id: " + to_string(genestis[type.type()].current_packet_id()));
+                //send_message(this->ref(), " OUT " + type.name() + " => generation: " + to_string(gen) + " id: " + to_string(id));
+                //send_message(this->ref(), " IN  " + type.name() + " => generation: " + to_string(genestis[type.type()].generation()) + " id: " + to_string(genestis[type.type()].current_packet_id()));
             }
             */
             return true;
         } else if(TARG(0, "rtt")) {
-            auto vc = dynamic_pointer_cast<VoiceClient>(_this.lock());
+            auto vc = dynamic_pointer_cast<VoiceClient>(this->ref());
             if(!vc) return false;
 
             auto& ack = vc->connection->packet_encoder().acknowledge_manager();
-            send_message(_this.lock(), "Command retransmission values:");
-            send_message(_this.lock(), " RTO   : " + std::to_string(ack.current_rto()));
-            send_message(_this.lock(), " RTTVAR: " + std::to_string(ack.current_rttvar()));
-            send_message(_this.lock(), " SRTT  : " + std::to_string(ack.current_srtt()));
+            send_message(this->ref(), "Command retransmission values:");
+            send_message(this->ref(), " RTO   : " + std::to_string(ack.current_rto()));
+            send_message(this->ref(), " RTTVAR: " + std::to_string(ack.current_rttvar()));
+            send_message(this->ref(), " SRTT  : " + std::to_string(ack.current_srtt()));
             return true;
         } else if(TARG(0, "sgeneration")) {
             TLEN(4);
@@ -667,24 +667,24 @@ bool ConnectedClient::handle_text_command(
                 auto generation = stol(arguments[2]);
                 auto pid = stol(arguments[3]);
 
-                auto vc = dynamic_pointer_cast<VoiceClient>(_this.lock());
+                auto vc = dynamic_pointer_cast<VoiceClient>(this->ref());
                 if(!vc) return false;
 
                 /*
                 auto& genestis = vc->getConnection()->get_incoming_generation_estimators();
                 if(type >= genestis.size()) {
-                    send_message(_this.lock(), "Invalid type");
+                    send_message(this->ref(), "Invalid type");
                     return true;
                 }
                 genestis[type].set_last_state(pid, generation);
                 */
             } catch(std::exception& ex) {
-                send_message(_this.lock(), "Failed to parse argument");
+                send_message(this->ref(), "Failed to parse argument");
                 return true;
             }
             return true;
         } else if(TARG(0, "ping")) {
-            auto vc = dynamic_pointer_cast<VoiceClient>(_this.lock());
+            auto vc = dynamic_pointer_cast<VoiceClient>(this->ref());
             if(!vc) return false;
 
             auto ping_handler = vc->getConnection()->ping_handler();
@@ -694,47 +694,47 @@ bool ConnectedClient::handle_text_command(
             send_message(this->ref(), "Last ping response: " + std::to_string(last_response_ms));
             return true;
         } else if(TARG(0, "disconnect")) {
-            auto vc = dynamic_pointer_cast<VoiceClient>(_this.lock());
+            auto vc = dynamic_pointer_cast<VoiceClient>(this->ref());
             if(!vc) return false;
 
-            send_message(_this.lock(), "You'll timeout");
+            send_message(this->ref(), "You'll timeout");
             Command cmd("notifyclientupdated");
             vc->sendCommand(cmd);
             return true;
         } else if(TARG(0, "resetip")) {
-            auto vc = dynamic_pointer_cast<VoiceClient>(_this.lock());
+            auto vc = dynamic_pointer_cast<VoiceClient>(this->ref());
             if(!vc) return false;
 
-            send_message(_this.lock(), "I lost your IP address. I'm so dump :)");
+            send_message(this->ref(), "I lost your IP address. I'm so dump :)");
             vc->connection->reset_remote_address();
             memset(&vc->remote_address, 0, sizeof(vc->remote_address));
-            send_message(_this.lock(), "Hey, we got the address back");
+            send_message(this->ref(), "Hey, we got the address back");
             return true;
         } else if(TARG(0, "fb")) {
             this->increaseFloodPoints(0xFF8F);
-            send_message(_this.lock(), "Done :)");
+            send_message(this->ref(), "Done :)");
             return true;
         } else if(TARG(0, "binary")) {
-            send_message(_this.lock(), "Send binary message");
+            send_message(this->ref(), "Send binary message");
             this->sendCommand(Command{"\02\03\04 \22"});
             return true;
         }
-        send_message(_this.lock(), "Invalid protocol command!");
-        send_message(_this.lock(), "- generation");
-        send_message(_this.lock(), "- disconnect");
-        send_message(_this.lock(), "- resetip");
-        send_message(_this.lock(), "- fb");
+        send_message(this->ref(), "Invalid protocol command!");
+        send_message(this->ref(), "- generation");
+        send_message(this->ref(), "- disconnect");
+        send_message(this->ref(), "- resetip");
+        send_message(this->ref(), "- fb");
         return true;
     } else if (command == "sleep") {
         if(arguments.empty() || arguments[0].find_first_not_of("0123456789") != string::npos) {
-            send_message(_this.lock(), "Invalid argument! Requires a number in ms.");
+            send_message(this->ref(), "Invalid argument! Requires a number in ms.");
             return true;
         }
 
-        send_message(_this.lock(), "Sleeping for " + to_string(stoll(arguments[0])) + "!");
+        send_message(this->ref(), "Sleeping for " + to_string(stoll(arguments[0])) + "!");
         auto end = system_clock::now() + milliseconds(stoll(arguments[0]));
         threads::self::sleep_until(end);
-        send_message(_this.lock(), "Done!");
+        send_message(this->ref(), "Done!");
         return true;
     } else if(command == "conversation") {
         if(TARG(0, "history")) {
@@ -761,12 +761,12 @@ bool ConnectedClient::handle_text_command(
                 os << std::put_time(std::localtime(&seconds_since_epoch), "%Y %b %d %H:%M:%S");
                 return os.str();
             };
-            send_message(_this.lock(), "Looking up history from " + time_str(timestamp_end) + " to " + time_str(timestamp_begin) + ". Max messages: " + to_string(message_count));
+            send_message(this->ref(), "Looking up history from " + time_str(timestamp_end) + " to " + time_str(timestamp_begin) + ". Max messages: " + to_string(message_count));
             auto conversation = this->server->conversation_manager()->get_or_create(this->currentChannel->channelId());
             auto data = conversation->message_history(timestamp_begin, message_count, timestamp_end);
-            send_message(_this.lock(), "Entries: " + to_string(data.size()));
+            send_message(this->ref(), "Entries: " + to_string(data.size()));
             for(auto& entry : data) {
-                send_message(_this.lock(), "<" + time_str(entry->message_timestamp) + ">" + entry->sender_name + ": " + entry->message);
+                send_message(this->ref(), "<" + time_str(entry->message_timestamp) + ">" + entry->sender_name + ": " + entry->message);
             }
             return true;
         }

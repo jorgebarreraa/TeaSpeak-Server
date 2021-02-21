@@ -36,6 +36,19 @@ ConnectedClient::~ConnectedClient() {
     memtrack::freed<ConnectedClient>(this);
 }
 
+void ConnectedClient::initialize_weak_reference(const std::shared_ptr<ConnectedClient> &self) {
+    assert(this == &*self);
+    this->_this = self;
+
+    auto weak_self = std::weak_ptr{self};
+    this->task_update_needed_permissions = multi_shot_task{serverInstance->general_task_executor(), "update permissions for " + this->getLoggingPeerIp(), [weak_self]{
+        auto self = weak_self.lock();
+        if(self) {
+            self->update_client_needed_permissions();
+        }
+    }};
+}
+
 bool ConnectedClient::loadDataForCurrentServer() {
     auto result = DataClient::loadDataForCurrentServer();
     if(!result) {
@@ -177,7 +190,7 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
 
     block_flood = !permission::v2::permission_granted(1, permission_ignore_antiflood);
     if(server_ref)
-        server_ref->notifyClientPropertyUpdates(_this.lock(), notifyList, notify_self);
+        server_ref->notifyClientPropertyUpdates(this->ref(), notifyList, notify_self);
     this->updateTalkRights(permission_talk_power);
 
     if((this->channels_view_power != permission_channel_view_power || this->channels_ignore_view != permission_channel_ignore_view_power) && notify_self && this->currentChannel && server_ref) {
@@ -570,8 +583,8 @@ bool ConnectedClient::notifyClientNeededPermissions() {
     Command cmd("notifyclientneededpermissions");
     int index = 0;
 
-    unique_lock cache_lock(this->cached_permissions_lock);
-    auto permissions = this->cached_permissions;
+    unique_lock cache_lock(this->client_needed_permissions_lock);
+    auto permissions = this->client_needed_permissions;
     cache_lock.unlock();
 
     for(const auto& [ key, value ] : permissions) {
@@ -699,7 +712,7 @@ void ConnectedClient::sendChannelList(bool lock_channel_tree) {
         logCritical(this->getServerId(), "ConnectedClient::sendChannelList => invalid (empty) own channel path!");
 
     send_channels(this, entry_channels.begin(), entry_channels.end(), false);
-    this->notifyClientEnterView(_this.lock(), nullptr, "", this->currentChannel, ViewReasonId::VREASON_SYSTEM, nullptr, false); //Notify self after path is send
+    this->notifyClientEnterView(this->ref(), nullptr, "", this->currentChannel, ViewReasonId::VREASON_SYSTEM, nullptr, false); //Notify self after path is send
     send_channels(this, channels.begin(), channels.end(), false);
     //this->notifyClientEnterView(_this.lock(), nullptr, "", this->currentChannel, ViewReasonId::VREASON_SYSTEM, nullptr, false); //Notify self after path is send
     this->sendCommand(Command("channellistfinished"));
@@ -923,22 +936,22 @@ std::shared_ptr<BanRecord> ConnectedClient::resolveActiveBan(const std::string& 
     return banEntry;
 }
 
-bool ConnectedClient::update_cached_permissions() {
+bool ConnectedClient::update_client_needed_permissions() {
     auto values = this->calculate_permissions(permission::neededPermissions, this->currentChannel? this->currentChannel->channelId() : 0); /* copy the channel here so it does not change */
     auto updated = false;
 
 
     {
-        lock_guard cached_lock(this->cached_permissions_lock);
+        lock_guard cached_lock(this->client_needed_permissions_lock);
 
-        auto old_cached_permissions{this->cached_permissions};
-        this->cached_permissions = values;
-        std::sort(this->cached_permissions.begin(), this->cached_permissions.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        auto old_cached_permissions{this->client_needed_permissions};
+        this->client_needed_permissions = values;
+        std::sort(this->client_needed_permissions.begin(), this->client_needed_permissions.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
 
-        if(this->cached_permissions.size() != old_cached_permissions.size())
+        if(this->client_needed_permissions.size() != old_cached_permissions.size())
             updated = true;
         else {
-            for(auto oit = old_cached_permissions.begin(), nit = this->cached_permissions.begin(); oit != old_cached_permissions.end(); oit++, nit++) {
+            for(auto oit = old_cached_permissions.begin(), nit = this->client_needed_permissions.begin(); oit != old_cached_permissions.end(); oit++, nit++) {
                 if(oit->first != nit->first || oit->second != nit->second) {
                     updated = true;
                     break;

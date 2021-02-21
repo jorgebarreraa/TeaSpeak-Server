@@ -249,14 +249,15 @@ bool VirtualServer::initialize(bool test_properties) {
     server_statistics_ = make_shared<stats::ConnectionStatistics>(serverInstance->getStatistics());
 
     this->serverRoot = std::make_shared<InternalClient>(this->sql, self.lock(), this->properties()[property::VIRTUALSERVER_NAME].as<string>(), false);
-    static_pointer_cast<InternalClient>(this->serverRoot)->setSharedLock(this->serverRoot);
+    this->serverRoot->initialize_weak_reference(this->serverRoot);
+
     this->properties().registerNotifyHandler([&](Property& property) {
         if(property.type() == property::VIRTUALSERVER_NAME) static_pointer_cast<InternalClient>(this->serverRoot)->properties()[property::CLIENT_NICKNAME] = property.as<string>();
     });
     this->serverRoot->server = nullptr;
 
     this->serverAdmin = std::make_shared<InternalClient>(this->sql, self.lock(), "serveradmin", true);
-    static_pointer_cast<InternalClient>(this->serverAdmin)->setSharedLock(this->serverAdmin);
+    this->serverAdmin->initialize_weak_reference(this->serverAdmin);
     DatabaseHelper::assignDatabaseId(this->sql, this->serverId, this->serverAdmin);
     this->serverAdmin->server = nullptr;
     this->registerInternalClient(this->serverAdmin); /* lets assign server id 0  */
@@ -1212,7 +1213,7 @@ bool VirtualServer::resetPermissions(std::string& token) {
             client->notifyChannelGroupList();
         }
         if(this->notifyClientPropertyUpdates(client, this->getGroupManager()->update_server_group_property(client, true, client->getChannel()))) {
-            if(client->update_cached_permissions()) /* update cached calculated permissions */
+            if(client->update_client_needed_permissions()) /* update cached calculated permissions */
                 client->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
         }
         client->updateChannelClientProperties(true, true);

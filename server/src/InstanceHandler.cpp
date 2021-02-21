@@ -13,12 +13,10 @@
 #include <ThreadPool/Timer.h>
 #include "ShutdownHelper.h"
 #include <sys/utsname.h>
-#include "build.h"
 #include <misc/digest.h>
 #include <misc/base64.h>
 #include <misc/hex.h>
 #include <misc/rnd.h>
-#include <misc/strobf.h>
 #include <protocol/buffers.h>
 
 #ifndef _POSIX_SOURCE
@@ -40,6 +38,21 @@ using namespace ts::server;
 extern bool mainThreadActive;
 InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
     serverInstance = this;
+
+    this->general_task_executor_ = std::make_shared<task_executor>(ts::config::threads::ticking, "instance tick ");
+    this->general_task_executor_->set_exception_handler([](const std::string& task_name, const std::exception_ptr& exception) {
+        std::string message{};
+        try {
+            std::rethrow_exception(exception);
+        } catch (const std::exception& ex) {
+            message = "std::exception::what() -> " + std::string{ex.what()};
+        } catch(...) {
+            message = "unknown exception";
+        }
+
+        logCritical(LOG_INSTANCE, "Instance task executor received exception: {}", message);
+    });
+
     this->tick_manager = make_shared<threads::Scheduler>(config::threads::ticking, "tick task ");
     this->statistics = make_shared<stats::ConnectionStatistics>(nullptr);
 
@@ -110,11 +123,11 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
 
 
     globalServerAdmin = std::make_shared<ts::server::InternalClient>(this->getSql(), nullptr, "serveradmin", true);
-    static_pointer_cast<ts::server::InternalClient>(globalServerAdmin)->setSharedLock(globalServerAdmin);
+    globalServerAdmin->initialize_weak_reference(this->globalServerAdmin);
     ts::server::DatabaseHelper::assignDatabaseId(this->getSql(), 0, globalServerAdmin);
 
     this->_musicRoot = std::make_shared<InternalClient>(this->getSql(), nullptr, "Music Manager", false);
-    static_pointer_cast<InternalClient>(this->_musicRoot)->setSharedLock(this->_musicRoot);
+    globalServerAdmin->initialize_weak_reference(this->_musicRoot);
 
     {
         this->groupManager = std::make_shared<GroupManager>(nullptr, this->getSql());

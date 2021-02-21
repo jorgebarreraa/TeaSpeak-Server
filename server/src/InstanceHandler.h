@@ -8,6 +8,7 @@
 #include "manager/SqlDataManager.h"
 #include "lincense/TeamSpeakLicense.h"
 #include "server/WebIoManager.h"
+#include <misc/task_executor.h>
 
 namespace ts {
     namespace weblist {
@@ -75,6 +76,8 @@ namespace ts {
 
                 bool resetMonthlyStats();
 
+                [[nodiscard]] inline const auto& general_task_executor(){ return this->general_task_executor_; }
+
                 std::shared_ptr<stats::ConnectionStatistics> getStatistics(){ return statistics; }
                 std::shared_ptr<threads::Scheduler> scheduler(){ return this->tick_manager; }
                 std::shared_ptr<license::InstanceLicenseInfo> generateLicenseData();
@@ -87,7 +90,7 @@ namespace ts {
                 std::shared_ptr<permission::PermissionNameMapper> getPermissionMapper() { return this->permission_mapper; }
                 std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
 
-                [[nodiscard]] inline auto server_command_executor() { return this->server_command_executor_; }
+                [[nodiscard]] inline const auto& server_command_executor() { return this->server_command_executor_; }
 
                 permission::v2::PermissionFlaggedValue calculate_permission(
                         permission::PermissionType,
@@ -150,6 +153,8 @@ namespace ts {
                 std::shared_ptr<license::LicenseService> license_service_{nullptr};
                 std::shared_ptr<stats::ConnectionStatistics> statistics = nullptr;
                 std::shared_ptr<threads::Scheduler> tick_manager = nullptr;
+
+                std::shared_ptr<task_executor> general_task_executor_{nullptr};
 
                 std::shared_ptr<permission::PermissionNameMapper> permission_mapper = nullptr;
                 std::shared_ptr<TeamSpeakLicense> teamspeak_license = nullptr;
