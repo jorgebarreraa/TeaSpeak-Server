@@ -154,7 +154,7 @@ void QueryClient::postInitialize() {
         }
     }
 
-    this->update_client_needed_permissions();
+    this->task_update_needed_permissions.enqueue();
 }
 
 void QueryClient::send_message(const std::string_view& message) {

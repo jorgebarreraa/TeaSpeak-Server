@@ -506,8 +506,7 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
         shared_lock client_channel_lock_r(targetClient->channel_lock);
         auto result = this->server->notifyClientPropertyUpdates(targetClient, updates);
         if (result) {
-            if(targetClient->update_client_needed_permissions()) /* update cached calculated permissions */
-                targetClient->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
+            targetClient->task_update_needed_permissions.enqueue();
 
             if(targetClient->properties()[property::CLIENT_CHANNEL_GROUP_INHERITED_CHANNEL_ID] == channel->channelId()) { //Only if group assigned over the channel
                 for (const auto &viewer : this->server->getClients()) {
@@ -519,7 +518,8 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
                 }
             }
         }
-        targetClient->updateChannelClientProperties(false, true);
+
+        targetClient->task_update_channel_client_properties.enqueue();
     }
 
     if(old_group) {
@@ -1103,8 +1103,7 @@ command_result ConnectedClient::handleCommandTokenUse(Command &cmd) {
     }
 
     if (this->server->notifyClientPropertyUpdates(this->ref(), this->server->groups->update_server_group_property(this->ref(), true, this->getChannel()))) {
-        if(this->update_client_needed_permissions()) /* update cached calculated permissions */
-            this->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
+        this->task_update_needed_permissions.enqueue();
 
         {
             for (auto &viewer : this->server->getClients()) {

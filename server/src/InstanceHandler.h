@@ -63,9 +63,6 @@ namespace ts {
 
                 std::chrono::time_point<std::chrono::system_clock> getStartTimestamp(){ return startTimestamp; }
 
-                void executeTick(VirtualServer*);
-                void cancelExecute(VirtualServer*);
-
                 bool reloadConfig(std::vector<std::string>& /* errors */, bool /* reload file */);
                 void setWebCertRoot(const std::string& /* key */, const std::string& /* certificate */, const std::string& /* revision */);
 
@@ -79,7 +76,6 @@ namespace ts {
                 [[nodiscard]] inline const auto& general_task_executor(){ return this->general_task_executor_; }
 
                 std::shared_ptr<stats::ConnectionStatistics> getStatistics(){ return statistics; }
-                std::shared_ptr<threads::Scheduler> scheduler(){ return this->tick_manager; }
                 std::shared_ptr<license::InstanceLicenseInfo> generateLicenseData();
 
                 std::shared_ptr<TeamSpeakLicense> getTeamSpeakLicense() { return this->teamspeak_license; }
@@ -115,6 +111,8 @@ namespace ts {
                 std::mutex activeLock;
                 std::condition_variable activeCon;
                 bool active = false;
+
+                task_id tick_task_id{};
 
                 std::chrono::system_clock::time_point startTimestamp;
                 std::chrono::system_clock::time_point sqlTestTimestamp;
@@ -152,7 +150,6 @@ namespace ts {
 
                 std::shared_ptr<license::LicenseService> license_service_{nullptr};
                 std::shared_ptr<stats::ConnectionStatistics> statistics = nullptr;
-                std::shared_ptr<threads::Scheduler> tick_manager = nullptr;
 
                 std::shared_ptr<task_executor> general_task_executor_{nullptr};
 

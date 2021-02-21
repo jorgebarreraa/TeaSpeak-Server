@@ -503,8 +503,18 @@ bool VirtualServer::start(std::string& error) {
 #endif
     }
 
-    //Startup ticking
-    serverInstance->executeTick(this);
+    auto weak_this = this->self;
+    serverInstance->general_task_executor()->schedule_repeating(
+            this->tick_task_id,
+            "server tick " + std::to_string(this->serverId),
+            std::chrono::milliseconds {500},
+            [weak_this](const auto& scheduled){
+                auto ref_self = weak_this.lock();
+                if(ref_self) {
+                    ref_self->executeServerTick();
+                }
+            }
+    );
 
     if(this->properties()[property::VIRTUALSERVER_WEBLIST_ENABLED].as<bool>())
         serverInstance->getWebList()->enable_report(this->self.lock());
@@ -591,7 +601,8 @@ void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
     }
     this->music_manager_->disconnectBots();
 
-    serverInstance->cancelExecute(this);
+    serverInstance->general_task_executor()->cancel_task(this->tick_task_id);
+    this->tick_task_id = 0;
 
     if(this->udpVoiceServer) this->udpVoiceServer->stop();
     this->udpVoiceServer = nullptr;
@@ -1001,8 +1012,9 @@ vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlagge
         bool skip_channel_permissions = channel_id == 0;
         if(!skip_channel_permissions) {
             /* look if somewhere is the skip permission flag set */
-            if(skip_permission_type == -1) /* initialize skip flag */
+            if(skip_permission_type == -1) {/* initialize skip flag */
                 calculate_skip();
+            }
             skip_channel_permissions = have_skip_permission;
         }
         if(!skip_channel_permissions) {
@@ -1213,10 +1225,9 @@ bool VirtualServer::resetPermissions(std::string& token) {
             client->notifyChannelGroupList();
         }
         if(this->notifyClientPropertyUpdates(client, this->getGroupManager()->update_server_group_property(client, true, client->getChannel()))) {
-            if(client->update_client_needed_permissions()) /* update cached calculated permissions */
-                client->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
+            client->task_update_needed_permissions.enqueue();
         }
-        client->updateChannelClientProperties(true, true);
+        client->task_update_channel_client_properties.enqueue();
     }
     return true;
 }

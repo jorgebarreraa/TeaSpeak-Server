@@ -10,10 +10,7 @@
 
 #include "src/VirtualServer.h"
 #include "voice/VoiceClient.h"
-#include "../server/VoiceServer.h"
 #include "../InstanceHandler.h"
-#include "ConnectedClient.h"
-
 #include <event.h>
 
 using namespace std;
@@ -44,7 +41,18 @@ void ConnectedClient::initialize_weak_reference(const std::shared_ptr<ConnectedC
     this->task_update_needed_permissions = multi_shot_task{serverInstance->general_task_executor(), "update permissions for " + this->getLoggingPeerIp(), [weak_self]{
         auto self = weak_self.lock();
         if(self) {
-            self->update_client_needed_permissions();
+            auto permissions_changed = self->update_client_needed_permissions();
+            logTrace(self->getServerId(), "{} Updated client permissions. Permissions changed: {}", CLIENT_STR_LOG_PREFIX_(self), permissions_changed);
+            if(permissions_changed) {
+                self->sendNeededPermissions(true);
+            }
+        }
+    }};
+
+    this->task_update_channel_client_properties = multi_shot_task{serverInstance->general_task_executor(), "update channel properties for " + this->getLoggingPeerIp(), [weak_self]{
+        auto self = weak_self.lock();
+        if(self) {
+            self->updateChannelClientProperties(true, true);
         }
     }};
 }
@@ -102,98 +110,98 @@ std::shared_ptr<ConnectionInfoData> ConnectedClient::request_connection_info(con
     return info.data;
 }
 
-//Attention the client should be only read only locked!
 void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool notify_self) {
-    /* this->server may be null! */
-    shared_ptr<VirtualServer> server_ref = this->server;
+    /* The server and the current channel might change while executing this method! */
+    auto server_ref = this->server;
+    auto channel = this->currentChannel;
 
     auto permissions = this->calculate_permissions({
             permission::i_client_talk_power,
             permission::b_client_ignore_antiflood,
             permission::i_channel_view_power,
-            permission::b_channel_ignore_view_power
-    }, this->currentChannel ? this->currentChannel->channelId() : 0);
+            permission::b_channel_ignore_view_power,
+            permission::i_icon_id,
+            permission::b_client_is_priority_speaker,
+    }, channel ? channel->channelId() : 0);
 
     permission::v2::PermissionFlaggedValue
         permission_talk_power{0, false},
         permission_ignore_antiflood{0, false},
         permission_channel_view_power{0, false},
-        permission_channel_ignore_view_power{0, false};
+        permission_channel_ignore_view_power{0, false},
+        permission_icon_id{0, false},
+        permission_client_is_priority_speaker{0, false};
+
     for(const auto& perm : permissions) {
-        if(perm.first == permission::i_client_talk_power)
+        if(perm.first == permission::i_client_talk_power) {
             permission_talk_power = perm.second;
-        else if(perm.first == permission::b_client_ignore_antiflood)
+        } else if(perm.first == permission::b_client_ignore_antiflood) {
             permission_ignore_antiflood = perm.second;
-        else if(perm.first == permission::i_channel_view_power)
+        } else if(perm.first == permission::i_channel_view_power) {
             permission_channel_view_power = perm.second;
-        else if(perm.first == permission::b_channel_ignore_view_power)
+        } else if(perm.first == permission::b_channel_ignore_view_power) {
             permission_channel_ignore_view_power = perm.second;
-        else sassert(false);
+        } else if(perm.first == permission::i_icon_id) {
+            permission_icon_id = perm.second;
+        } else if(perm.first == permission::b_client_is_priority_speaker) {
+            permission_client_is_priority_speaker = perm.second;
+        } else {
+            sassert(false);
+        }
     }
 
-    deque<property::ClientProperties> notifyList;
-    debugMessage(this->getServerId(), "{} Got a channel talk power of {} Talk power set is {}", CLIENT_STR_LOG_PREFIX, permission_talk_power.has_value ? permission_talk_power.value : 0, this->properties()[property::CLIENT_TALK_POWER].as<uint64_t>());
-    if((permission_talk_power.has_value ? permission_talk_power.value : 0) != this->properties()[property::CLIENT_TALK_POWER].as<uint64_t>()) { //We do not have to update tp if there's no channel
-        this->properties()[property::CLIENT_TALK_POWER] = (permission_talk_power.has_value ? permission_talk_power.value : 0);
-        notifyList.emplace_back(property::CLIENT_TALK_POWER);
+    std::deque<property::ClientProperties> updated_client_properties;
+    {
+        auto old_talk_power = this->properties()[property::CLIENT_TALK_POWER].as_save<int64_t>();
+        auto new_talk_power = permission_talk_power.has_value ? permission_talk_power.value : 0;
 
-        auto update = this->properties()[property::CLIENT_IS_TALKER].as<bool>() || this->properties()[property::CLIENT_TALK_REQUEST].as<int64_t>() > 0;
-        if(update && this->currentChannel) {
-            if(this->currentChannel->talk_power_granted(permission_talk_power)) {
-                this->properties()[property::CLIENT_IS_TALKER] = 0;
-                this->properties()[property::CLIENT_TALK_REQUEST] = 0;
-                this->properties()[property::CLIENT_TALK_REQUEST_MSG] = "";
-                notifyList.emplace_back(property::CLIENT_IS_TALKER);
-                notifyList.emplace_back(property::CLIENT_TALK_REQUEST);
-                notifyList.emplace_back(property::CLIENT_TALK_REQUEST_MSG);
+        debugMessage(this->getServerId(), "{} Recalculated talk power. New value: {} Old value: {}", CLIENT_STR_LOG_PREFIX, new_talk_power, old_talk_power);
+        if(old_talk_power != new_talk_power) {
+            this->properties()[property::CLIENT_TALK_POWER] = new_talk_power;
+            updated_client_properties.emplace_back(property::CLIENT_TALK_POWER);
+
+            auto retract_request = this->properties()[property::CLIENT_IS_TALKER].as<bool>();
+            if(!retract_request && channel) {
+                retract_request = channel->talk_power_granted(permission_talk_power);
+            }
+
+            if(retract_request) {
+                if(this->properties()[property::CLIENT_IS_TALKER].update_value(0)) {
+                    updated_client_properties.emplace_back(property::CLIENT_IS_TALKER);
+                }
+
+                if(this->properties()[property::CLIENT_TALK_REQUEST].update_value(0)) {
+                    updated_client_properties.emplace_back(property::CLIENT_TALK_REQUEST);
+                }
+
+                if(this->properties()[property::CLIENT_TALK_REQUEST_MSG].update_value("")) {
+                    updated_client_properties.emplace_back(property::CLIENT_TALK_REQUEST_MSG);
+                }
             }
         }
     }
 
-    IconId iconId = 0;
-    auto local_permissions = this->clientPermissions;
-    if(local_permissions) {
-        permission::v2::PermissionFlaggedValue value{0, false};
-        auto permission_flags = local_permissions->permission_flags(permission::i_icon_id);
-        if(permission_flags.channel_specific &&  this->currentChannel) {
-            auto val = local_permissions->channel_permission(permission::i_icon_id, this->currentChannel->channelId());
-            value = {val.values.value, val.flags.value_set};
-        }
-        if(!value.has_value)
-            value = local_permissions->permission_value_flagged(permission::i_icon_id);
-        if(value.has_value)
-            iconId = value.value;
-    }
-    logTrace(this->getServerId(), "[CLIENT] Updating client icon from " + to_string(this->properties()[property::CLIENT_ICON_ID].as<IconId>()) + " to " + to_string(iconId));
-    if(this->properties()[property::CLIENT_ICON_ID].as<IconId>() != iconId) {
-#if 0
-        if(server_ref && iconId != 0) {
-            auto dir = serverInstance->getFileServer()->iconDirectory(server_ref);
-            if(!serverInstance->getFileServer()->iconExists(server_ref, iconId)) {
-                logMessage(this->getServerId(), "[FILE] Missing client icon (" + to_string(iconId) + ").");
-                iconId = 0;
-            }
-        }
-#endif
-        if(this->properties()[property::CLIENT_ICON_ID].as<IconId>() != iconId) {
-            this->properties()[property::CLIENT_ICON_ID] = (IconId) iconId;
-            notifyList.emplace_back(property::CLIENT_ICON_ID);
+    {
+        IconId current_icon_id = this->properties()[property::CLIENT_ICON_ID].as_save<IconId>();
+        IconId new_icon_id{permission_icon_id.has_value ? (IconId) permission_icon_id.value : 0};
+        if(this->properties()[property::CLIENT_ICON_ID].update_value(new_icon_id)) {
+            logTrace(this->getServerId(), "{} Updating client icon from {} to {}", CLIENT_STR_LOG_PREFIX, current_icon_id, new_icon_id);
+            updated_client_properties.emplace_back(property::CLIENT_ICON_ID);
         }
     }
 
-    auto pSpeaker = this->clientPermissions ? this->clientPermissions->channel_permission(permission::b_client_is_priority_speaker, this->getChannelId()) : permission::v2::empty_channel_permission;
-    auto pSpeakerGranted = permission::v2::permission_granted(1, {pSpeaker.values.value, pSpeaker.flags.value_set});
-    if(properties()[property::CLIENT_IS_PRIORITY_SPEAKER].as<bool>() != pSpeakerGranted){
-        properties()[property::CLIENT_IS_PRIORITY_SPEAKER] = pSpeakerGranted;
-        notifyList.emplace_back(property::CLIENT_IS_PRIORITY_SPEAKER);
+    auto pSpeakerGranted = permission::v2::permission_granted(1, permission_client_is_priority_speaker);
+    if(properties()[property::CLIENT_IS_PRIORITY_SPEAKER].update_value(pSpeakerGranted)){
+        updated_client_properties.emplace_back(property::CLIENT_IS_PRIORITY_SPEAKER);
     }
 
     block_flood = !permission::v2::permission_granted(1, permission_ignore_antiflood);
-    if(server_ref)
-        server_ref->notifyClientPropertyUpdates(this->ref(), notifyList, notify_self);
-    this->updateTalkRights(permission_talk_power);
+    if(server_ref) {
+        server_ref->notifyClientPropertyUpdates(this->ref(), updated_client_properties, notify_self);
+    }
 
-    if((this->channels_view_power != permission_channel_view_power || this->channels_ignore_view != permission_channel_ignore_view_power) && notify_self && this->currentChannel && server_ref) {
+    this->updateTalkRights(permission_talk_power);
+    if((this->channels_view_power != permission_channel_view_power || this->channels_ignore_view != permission_channel_ignore_view_power) && notify_self && channel && server_ref) {
         this->channels_view_power = permission_channel_view_power;
         this->channels_ignore_view = permission_channel_ignore_view_power;
 
@@ -207,9 +215,9 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
         }
 
         /* might have been changed since we locked the tree */
-        if(this->currentChannel) {
+        if(channel) {
             deque<ChannelId> deleted;
-            for(const auto& update_entry : this->channels->update_channel_path(server_ref->channelTree->tree_head(), server_ref->channelTree->find_linked_entry(this->currentChannel->channelId()))) {
+            for(const auto& update_entry : this->channels->update_channel_path(server_ref->channelTree->tree_head(), server_ref->channelTree->find_linked_entry(channel->channelId()))) {
                 if(update_entry.first) {
                     this->notifyChannelShow(update_entry.second->channel(), update_entry.second->previous_channel);
                 } else {
@@ -226,8 +234,10 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
 void ConnectedClient::updateTalkRights(permission::v2::PermissionFlaggedValue talk_power) {
     bool flag = false;
     flag |= this->properties()[property::CLIENT_IS_TALKER].as<bool>();
-    if(!flag && this->currentChannel) {
-        flag = this->currentChannel->talk_power_granted(talk_power);
+
+    auto current_channel = this->currentChannel;
+    if(!flag && current_channel) {
+        flag = current_channel->talk_power_granted(talk_power);
     }
     this->allowedToTalk = flag;
 }
@@ -937,9 +947,10 @@ std::shared_ptr<BanRecord> ConnectedClient::resolveActiveBan(const std::string& 
 }
 
 bool ConnectedClient::update_client_needed_permissions() {
-    auto values = this->calculate_permissions(permission::neededPermissions, this->currentChannel? this->currentChannel->channelId() : 0); /* copy the channel here so it does not change */
+    /* The server and/or the channel might change while we're executing this method */
+    auto currentChannel = this->currentChannel;
+    auto values = this->calculate_permissions(permission::neededPermissions, currentChannel ? currentChannel->channelId() : 0);
     auto updated = false;
-
 
     {
         lock_guard cached_lock(this->client_needed_permissions_lock);

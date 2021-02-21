@@ -21,6 +21,7 @@
 #include "manager/LetterManager.h"
 #include "Configuration.h"
 #include "protocol/ringbuffer.h"
+#include <misc/task_executor.h>
 
 #include <tomcrypt.h>
 #undef byte
@@ -302,6 +303,8 @@ namespace ts {
                 //Locks by tick, start and stop
                 threads::Mutex stateLock;
                 ServerState::value state = ServerState::OFFLINE;
+
+                task_id tick_task_id{};
                 std::chrono::system_clock::time_point lastTick;
                 void executeServerTick();
 

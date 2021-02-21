@@ -976,10 +976,9 @@ command_result ConnectedClient::handleCommandClientAddPerm(Command &cmd) {
     auto onlineClients = this->server->findClientsByCldbId(cldbid);
     if (!onlineClients.empty())
         for (const auto &elm : onlineClients) {
-            if(elm->update_client_needed_permissions()) /* update cached calculated permissions */
-                elm->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
+            elm->task_update_needed_permissions.enqueue();
             if(update_channels)
-                elm->updateChannelClientProperties(true, true);
+                elm->task_update_channel_client_properties.enqueue();
             elm->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
         }
 
@@ -1019,10 +1018,9 @@ command_result ConnectedClient::handleCommandClientDelPerm(Command &cmd) {
     auto onlineClients = this->server->findClientsByCldbId(cldbid);
     if (!onlineClients.empty())
         for (const auto &elm : onlineClients) {
-            if(elm->update_client_needed_permissions()) /* update cached calculated permissions */
-                elm->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
+            elm->task_update_needed_permissions.enqueue();
             if(update_channels)
-                elm->updateChannelClientProperties(true, true);
+                elm->task_update_channel_client_properties.enqueue();
             elm->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
         }
 

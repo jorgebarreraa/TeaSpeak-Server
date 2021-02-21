@@ -263,7 +263,6 @@ namespace ts {
                 virtual bool ignoresFlood() { return !this->block_flood; }
                 std::shared_ptr<ConnectionInfoData> request_connection_info(const std::shared_ptr<ConnectedClient> & /* receiver */, bool& /* send temporary (no client response yet) */);
 
-                virtual void updateChannelClientProperties(bool /* lock channel tree */, bool /* notify our self */);
                 void updateTalkRights(permission::v2::PermissionFlaggedValue talk_power);
 
                 virtual std::shared_ptr<BanRecord> resolveActiveBan(const std::string& ip_address);
@@ -283,8 +282,19 @@ namespace ts {
                 [[nodiscard]] inline std::vector<GroupId>& current_server_groups() { return this->cached_server_groups; }
                 [[nodiscard]] inline GroupId& current_channel_group() { return this->cached_channel_group; }
 
+                /**
+                 * Attention: This method should never be called directly (except in some edge cases)!
+                 *            Use `task_update_channel_client_properties` instead to schedule an update.
+                 */
+                virtual void updateChannelClientProperties(bool /* lock channel tree */, bool /* notify our self */);
+
                 /*
                  * permission stuff
+                 */
+                /**
+                 * Attention: This method should never be called directly!
+                 *            Use `task_update_needed_permissions` instead to schedule an update.
+                 * @returns `true` is a permission updated happened.
                  */
                 bool update_client_needed_permissions();
 
@@ -383,6 +393,7 @@ namespace ts {
                 std::weak_ptr<ts::music::Playlist> subscribed_playlist_{};
 
                 multi_shot_task task_update_needed_permissions{};
+                multi_shot_task task_update_channel_client_properties{};
 
                 bool loadDataForCurrentServer() override;
 

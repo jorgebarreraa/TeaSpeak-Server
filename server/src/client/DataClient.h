@@ -65,6 +65,14 @@ namespace ts {
                 PropertyWrapper properties(){ return { this->_properties }; }
 
                 /* main permission calculate function */
+                /**
+                 * Calculate the given permissions.
+                 * This method can be called from everywhere without any locking needed.
+                 * @param channel
+                 * @param granted
+                 * @param cache
+                 * @return
+                 */
                 permission::v2::PermissionFlaggedValue calculate_permission(
                         permission::PermissionType,
                         ChannelId channel,
@@ -72,6 +80,14 @@ namespace ts {
                         std::shared_ptr<CalculateCache> cache = nullptr
                 );
 
+                /**
+                 * Calculate the given permissions.
+                 * This method can be called from everywhere without any locking needed.
+                 * @param channel
+                 * @param granted
+                 * @param cache
+                 * @return
+                 */
                 std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
                         const std::deque<permission::PermissionType>&,
                         ChannelId channel,

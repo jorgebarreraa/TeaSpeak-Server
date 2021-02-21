@@ -53,7 +53,6 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
         logCritical(LOG_INSTANCE, "Instance task executor received exception: {}", message);
     });
 
-    this->tick_manager = make_shared<threads::Scheduler>(config::threads::ticking, "tick task ");
     this->statistics = make_shared<stats::ConnectionStatistics>(nullptr);
 
     std::string error_message{};
@@ -122,12 +121,12 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
     this->properties()[property::SERVERINSTANCE_PERMISSIONS_VERSION] = this->sql->get_permissions_version();
 
 
-    globalServerAdmin = std::make_shared<ts::server::InternalClient>(this->getSql(), nullptr, "serveradmin", true);
-    globalServerAdmin->initialize_weak_reference(this->globalServerAdmin);
+    this->globalServerAdmin = std::make_shared<ts::server::InternalClient>(this->getSql(), nullptr, "serveradmin", true);
+    this->globalServerAdmin->initialize_weak_reference(this->globalServerAdmin);
     ts::server::DatabaseHelper::assignDatabaseId(this->getSql(), 0, globalServerAdmin);
 
     this->_musicRoot = std::make_shared<InternalClient>(this->getSql(), nullptr, "Music Manager", false);
-    globalServerAdmin->initialize_weak_reference(this->_musicRoot);
+    dynamic_pointer_cast<InternalClient>(this->_musicRoot)->initialize_weak_reference(this->_musicRoot);
 
     {
         this->groupManager = std::make_shared<GroupManager>(nullptr, this->getSql());
@@ -213,21 +212,6 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
     this->web_list = make_shared<weblist::WebListManager>();
 }
 
-void InstanceHandler::executeTick(VirtualServer* server) {
-    auto str = "server_" + to_string(server->getServerId());
-    if(!this->tick_manager->schedule(str, std::bind(&VirtualServer::executeServerTick, server), milliseconds(500))) {
-        logCritical(LOG_INSTANCE, "Could not schedule server ticking task!");
-    }
-}
-
-void InstanceHandler::cancelExecute(VirtualServer* server) {
-    auto str = "server_" + to_string(server->getServerId());
-    if(!this->tick_manager->cancelTask(str)){
-        logError(LOG_INSTANCE, "Could not stop server tick task!");
-    }
-}
-
-
 InstanceHandler::~InstanceHandler() {
     delete this->_properties;
     delete this->banMgr;
@@ -238,7 +222,6 @@ InstanceHandler::~InstanceHandler() {
     _musicRoot = nullptr;
 
     statistics = nullptr;
-    tick_manager = nullptr;
 }
 
 inline string strip(std::string message) {
@@ -417,7 +400,14 @@ FwIDAQAB
     startTimestamp = system_clock::now();
     this->voiceServerManager->executeAutostart();
 
-    this->scheduler()->schedule(INSTANCE_TICK_NAME, bind(&InstanceHandler::tickInstance, this), milliseconds{500});
+    this->general_task_executor()->schedule_repeating(
+            this->tick_task_id,
+            "instance ticker",
+            std::chrono::milliseconds{500},
+            [&](const auto&) {
+                this->tickInstance();
+            }
+    );
     return true;
 }
 
@@ -431,8 +421,11 @@ void InstanceHandler::stopInstance() {
     this->web_list->enabled = false;
     this->server_command_executor_->shutdown();
 
+    /* TODO: Block on canceling. */
+    this->general_task_executor()->cancel_task(this->tick_task_id);
+    this->tick_task_id = 0;
+
     threads::MutexLock lock_tick(this->lock_tick);
-    this->scheduler()->cancelTask(INSTANCE_TICK_NAME);
 
     debugMessage(LOG_INSTANCE, "Stopping all virtual servers");
     if (this->voiceServerManager)
@@ -470,7 +463,9 @@ void InstanceHandler::stopInstance() {
 
 void InstanceHandler::tickInstance() {
     threads::MutexLock lock(this->lock_tick);
-    if(!this->active) return;
+    if(!this->active) {
+        return;
+    }
 
     auto now = system_clock::now();
 

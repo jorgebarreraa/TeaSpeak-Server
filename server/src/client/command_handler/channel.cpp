@@ -412,8 +412,7 @@ command_result ConnectedClient::handleCommandChannelGroupDel(Command &cmd) {
         if (this->server) {
             this->server->forEachClient([&](shared_ptr<ConnectedClient> cl) {
                 if (this->server->notifyClientPropertyUpdates(cl, this->server->groups->update_server_group_property(cl, true, cl->getChannel()))) {
-                    if (cl->update_client_needed_permissions())  /* update cached calculated permissions */
-                        cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
+                    cl->task_update_needed_permissions.enqueue();
                 }
                 cl->notifyChannelGroupList();
             });
@@ -559,15 +558,12 @@ command_result ConnectedClient::handleCommandChannelGroupAddPerm(Command &cmd) {
         this->server->forEachClient([channelGroup](shared_ptr<ConnectedClient> cl) {
             unique_lock client_channel_lock(cl->channel_lock); /* while we're updating groups we dont want to change anything! */
             if (cl->channelGroupAssigned(channelGroup, cl->getChannel())) {
-                if (cl->update_client_needed_permissions()) {
-                    cl->sendNeededPermissions(false); /* update the needed permissions */
-                }
+                cl->task_update_needed_permissions.enqueue();
                 cl->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
             }
             client_channel_lock.unlock();
 
-            /* Must be outside of the lock since updateChannelClientProperties may causes client talk power updates */
-            cl->updateChannelClientProperties(true, true);
+            cl->task_update_channel_client_properties.enqueue();
         });
     }
 
@@ -609,14 +605,12 @@ command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
         this->server->forEachClient([channelGroup](shared_ptr<ConnectedClient> cl) {
             unique_lock client_channel_lock(cl->channel_lock); /* while we're updating groups we dont want to change anything! */
             if (cl->channelGroupAssigned(channelGroup, cl->getChannel())) {
-                if (cl->update_client_needed_permissions())  /* update cached calculated permissions */
-                    cl->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
+                cl->task_update_needed_permissions.enqueue();
                 cl->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
             }
             client_channel_lock.unlock();
 
-            /* Must be outside of the lock since updateChannelClientProperties may causes client talk power updates */
-            cl->updateChannelClientProperties(true, true);
+            cl->task_update_channel_client_properties.enqueue();
         });
     }
 
@@ -1796,7 +1790,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
             /* we've to change the permission as well */
 
             auto talk_power = converter<permission::PermissionValue>::from_string_view(value);
-            channel->permissions()->set_permission(permission::i_client_talk_power,
+            channel->permissions()->set_permission(permission::i_client_needed_talk_power,
                                                    { talk_power, talk_power },
                                                    permission::v2::PermissionUpdateType::set_value,
                                                    permission::v2::PermissionUpdateType::do_nothing,
@@ -1923,11 +1917,11 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
         }
 
         if(updating_talk_power) {
-            client->updateChannelClientProperties(false, true);
+            client->task_update_channel_client_properties.enqueue();
         }
     }
 
-    /* Channel create was successfull. Release delete struct. */
+    /* Channel create was successful. Release delete struct. */
     temporary_created_channel.channel = nullptr;
     return command_result{error::ok};
 };
@@ -2170,7 +2164,9 @@ command_result ConnectedClient::handleCommandChannelAddPerm(Command &cmd) {
                 continue;
             }
 
-            return ts::command_result{error::channel_default_require_visible};
+            if(ppermission.permission()->type == permission::i_channel_needed_view_power) {
+                return ts::command_result{error::channel_default_require_visible};
+            }
         }
     }
 
@@ -2198,7 +2194,7 @@ command_result ConnectedClient::handleCommandChannelAddPerm(Command &cmd) {
     if ((updateClients || update_join_permissions) && this->server) {
         this->server->forEachClient([&](std::shared_ptr<ConnectedClient> cl) {
             if (updateClients && cl->currentChannel == channel) {
-                cl->updateChannelClientProperties(true, true);
+                cl->task_update_channel_client_properties.enqueue();
             }
 
             if (update_join_permissions) {
@@ -2247,7 +2243,7 @@ command_result ConnectedClient::handleCommandChannelDelPerm(Command &cmd) {
     if ((updateClients || update_join_permissions) && this->server) {
         this->server->forEachClient([&](std::shared_ptr<ConnectedClient> cl) {
             if (updateClients && cl->currentChannel == channel)
-                cl->updateChannelClientProperties(true, true);
+                cl->task_update_channel_client_properties.enqueue();
             if (update_join_permissions)
                 cl->join_state_id++;
         });
@@ -2354,11 +2350,10 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
     auto onlineClients = this->server->findClientsByCldbId(cldbid);
     if (!onlineClients.empty()) {
         for (const auto &elm : onlineClients) {
-            if (elm->update_client_needed_permissions())  /* update cached calculated permissions */
-                elm->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
+            elm->task_update_needed_permissions.enqueue();
 
             if (elm->currentChannel == channel) {
-                elm->updateChannelClientProperties(true, true);
+                elm->task_update_channel_client_properties.enqueue();
             } else if (update_view) {
                 unique_lock client_channel_lock(this->channel_lock);
 
@@ -2423,11 +2418,10 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
     auto onlineClients = this->server->findClientsByCldbId(cldbid);
     if (!onlineClients.empty())
         for (const auto &elm : onlineClients) {
-            if (elm->update_client_needed_permissions())  /* update cached calculated permissions */
-                elm->sendNeededPermissions(false); /* cached permissions had changed, notify the client */
+            elm->task_update_needed_permissions.enqueue();
 
             if (elm->currentChannel == channel) {
-                elm->updateChannelClientProperties(true, true);
+                elm->task_update_channel_client_properties.enqueue();
             } else if (update_view) {
                 unique_lock client_channel_lock(this->channel_lock);
 

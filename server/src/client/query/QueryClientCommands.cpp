@@ -286,17 +286,18 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
             unique_lock tree_lock(this->server->channel_tree_lock);
             if(joined_channel)
                 this->server->client_move(this->ref(), joined_channel, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
-        } else if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1)))
+        } else if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1))) {
             this->server->assignDefaultChannel(this->ref(), true);
-        else
-            this->update_client_needed_permissions();
+        } else {
+            this->task_update_needed_permissions.enqueue();
+        }
     } else {
         serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
-        this->update_client_needed_permissions();
+        this->task_update_needed_permissions.enqueue();
     }
 
     this->properties()[property::CLIENT_TOTALCONNECTIONS]++;
-    this->updateChannelClientProperties(true, true);
+    this->task_update_channel_client_properties.enqueue();
 
     serverInstance->action_logger()->query_authenticate_logger.log_query_authenticate(this->getServerId(), std::dynamic_pointer_cast<QueryClient>(this->ref()), username, log::QueryAuthenticateResult::SUCCESS);
     return command_result{error::ok};
@@ -342,14 +343,14 @@ command_result QueryClient::handleCommandLogout(Command &) {
         } else if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1))) {
             this->server->assignDefaultChannel(this->ref(), true);
         } else {
-            this->update_client_needed_permissions();
+            this->task_update_needed_permissions.enqueue();
         }
     } else {
         serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
-        this->update_client_needed_permissions();
+        this->task_update_needed_permissions.enqueue();
     }
 
-    this->updateChannelClientProperties(true, true);
+    this->task_update_channel_client_properties.enqueue();
     serverInstance->action_logger()->query_authenticate_logger.log_query_authenticate(this->getServerId(), std::dynamic_pointer_cast<QueryClient>(this->ref()), "", log::QueryAuthenticateResult::SUCCESS);
 
     return command_result{error::ok};
@@ -412,15 +413,17 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
         }
 
         auto negated_enforce_join = permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1));
-        if(!negated_enforce_join)
+        if(!negated_enforce_join) {
             this->server->assignDefaultChannel(this->ref(), true);
-        else
-            this->update_client_needed_permissions();
+        } else {
+            this->task_update_needed_permissions.enqueue();
+        }
     } else {
         serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
-        this->update_client_needed_permissions();
+        this->task_update_needed_permissions.enqueue();
     }
-    this->updateChannelClientProperties(true, true);
+
+    this->task_update_channel_client_properties.enqueue();
     serverInstance->action_logger()->query_logger.log_query_switch(std::dynamic_pointer_cast<QueryClient>(this->ref()), this->properties()[property::CLIENT_LOGIN_NAME].value(), old_server_id, this->getServerId());
     return command_result{error::ok};
 }

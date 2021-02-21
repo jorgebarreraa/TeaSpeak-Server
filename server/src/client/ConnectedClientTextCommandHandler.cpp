@@ -36,18 +36,18 @@ do { \
     return true; \
 } while(false)
 
-#define TLEN(index) if(arguments.size() < index) ERR(serverInstance->musicRoot(), "Invalid argument count");
+#define TLEN(index) if(arguments.size() < index) ERR(music_root, "Invalid argument count");
 #define TARG(index, type) (arguments.size() > index && arguments[index] == type)
-#define TMUSIC(bot) if(!bot->current_player()) ERR(serverInstance->musicRoot(), "Im not playing a song!");
+#define TMUSIC(bot) if(!bot->current_player()) ERR(music_root, "Im not playing a song!");
 #define GBOT(var, ignore_disabled) \
 auto var = this->selectedBot.lock(); \
 if(!var) var = dynamic_pointer_cast<MusicClient>(target); \
 if(!var) { \
-    send_message(serverInstance->musicRoot(), "Please select a music bot! (" + ts::config::music::command_prefix + "mbot select <id>)"); \
+    send_message(music_root, "Please select a music bot! (" + ts::config::music::command_prefix + "mbot select <id>)"); \
     return true; \
 } \
 if(!ignore_disabled && var->properties()[property::CLIENT_DISABLED].as<bool>()) { \
-    send_message(serverInstance->musicRoot(), strobf("This bot has been disabled. Upgrade your TeaSpeak license to use more bots.").string()); \
+    send_message(music_root, strobf("This bot has been disabled. Upgrade your TeaSpeak license to use more bots.").string()); \
     return true; \
 }
 
@@ -100,20 +100,20 @@ bool ConnectedClient::handleTextMessage(ChatMessageMode mode, std::string text, 
     #define PERM_CHECK_BOT(perm, reqperm, err) \
     if(bot->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId() &&  \
         !permission::v2::permission_granted(bot->calculate_permission(permission::reqperm, bot->getChannelId()), this->calculate_permission(permission::perm, bot->getChannelId()))) { \
-        send_message(serverInstance->musicRoot(), err); \
+        send_message(music_root, err); \
         return true; \
     }
 
 //TODO: Correct error message print!
 #define HANDLE_CMD_ERROR(_message) \
-        send_message(serverInstance->musicRoot(), string(_message) + ": action failed");
+        send_message(music_root, string(_message) + ": action failed");
 /*
     if(result.extraProperties.count("extra_msg") > 0) \
-        send_message(serverInstance->musicRoot(), string(_message) + ": " + result.extraProperties["extra_msg"]); \
+        send_message(music_root, string(_message) + ": " + result.extraProperties["extra_msg"]); \
     else if(result.extraProperties.count("failed_permid") > 0) \
-        send_message(serverInstance->musicRoot(), string(_message) + ". (Missing permission " + permission::resolvePermissionData((permission::PermissionType) stoull(result.extraProperties["failed_permid"]))->name + ")"); \
+        send_message(music_root, string(_message) + ". (Missing permission " + permission::resolvePermissionData((permission::PermissionType) stoull(result.extraProperties["failed_permid"]))->name + ")"); \
     else \
-        send_message(serverInstance->musicRoot(), string(_message) + ": " + result.error.message);
+        send_message(music_root, string(_message) + ": " + result.error.message);
 */
 
 #define JOIN_ARGS(variable, index)                                                                  \
@@ -150,9 +150,10 @@ bool ConnectedClient::handle_text_command(
         const function<void(const shared_ptr<ConnectedClient> &, const string &)> &send_message,
         const shared_ptr<ConnectedClient>& target) {
 
+    auto music_root = dynamic_pointer_cast<ConnectedClient>(serverInstance->musicRoot());
     if (command == "mbot") {
         if(!config::music::enabled) {
-            send_message(serverInstance->musicRoot(), "Music bots are not enabled! Enable them via the server config!");
+            send_message(music_root, "Music bots are not enabled! Enable them via the server config!");
             return true;
         }
         if (TARG(0, "create")) {
@@ -163,7 +164,7 @@ bool ConnectedClient::handle_text_command(
                 HANDLE_CMD_ERROR("Failed to create music bot");
                 return true;
             }
-            send_message(serverInstance->musicRoot(), "Bot created");
+            send_message(music_root, "Bot created");
             return true;
         } else if (TARG(0, "list")) {
             bool server = false;
@@ -172,19 +173,19 @@ bool ConnectedClient::handle_text_command(
 
             string locationStr = server ? "on this server" : "in this channel";
             if(!permission::v2::permission_granted(1, this->calculate_permission(server ? permission::b_client_music_server_list : permission::b_client_music_channel_list, this->getChannelId()))) {
-                send_message(serverInstance->musicRoot(), "You don't have the permission to list all music bots " + locationStr);
+                send_message(music_root, "You don't have the permission to list all music bots " + locationStr);
                 return true;
             }
             auto mbots =  this->server->getClientsByChannel<MusicClient>(server ? nullptr : this->currentChannel);
             if (mbots.empty())
-                send_message(serverInstance->musicRoot(), "There are no music bots " + locationStr);
+                send_message(music_root, "There are no music bots " + locationStr);
             else {
-                send_message(serverInstance->musicRoot(), "There are " + to_string(mbots.size()) + " music bots " + locationStr + ":");
+                send_message(music_root, "There are " + to_string(mbots.size()) + " music bots " + locationStr + ":");
                 for (const auto &mbot : mbots) {
                     if(mbot->properties()[property::CLIENT_DISABLED].as<bool>()) {
-                        send_message(serverInstance->musicRoot(), " - [color=red]" + to_string(mbot->getClientDatabaseId()) + " | " + mbot->getDisplayName() + " [DISABLED][/color]");
+                        send_message(music_root, " - [color=red]" + to_string(mbot->getClientDatabaseId()) + " | " + mbot->getDisplayName() + " [DISABLED][/color]");
                     } else {
-                        send_message(serverInstance->musicRoot(), " - [color=green]" + to_string(mbot->getClientDatabaseId()) + " | " + mbot->getDisplayName() + "[/color]");
+                        send_message(music_root, " - [color=green]" + to_string(mbot->getClientDatabaseId()) + " | " + mbot->getDisplayName() + "[/color]");
                     }
                 }
             }
@@ -192,21 +193,21 @@ bool ConnectedClient::handle_text_command(
         } else if (TARG(0, "select")) {
             TLEN(2);
             if(arguments[1].find_first_not_of("0123456789") != std::string::npos) {
-                send_message(serverInstance->musicRoot(), "Invalid bot id");
+                send_message(music_root, "Invalid bot id");
                 return true;
             }
             auto botId = static_cast<ClientDbId>(stoll(arguments[1]));
             auto bot = this->server->music_manager_->findBotById(botId);
-            if (!bot) ERR(serverInstance->musicRoot(), "Could not find target bot");
+            if (!bot) ERR(music_root, "Could not find target bot");
             if(bot->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId() &&
                     !permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_music_channel_list, this->getChannelId())) &&
                     !permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_music_server_list, this->getChannelId()))) { //No perms for listing
-                send_message(serverInstance->musicRoot(), "You don't have the permission to select a music bot");
+                send_message(music_root, "You don't have the permission to select a music bot");
                 return true;
             }
 
             this->selectedBot = bot;
-            send_message(serverInstance->musicRoot(), "You successfully select the bot " + to_string(botId) + " | " + bot->getDisplayName());
+            send_message(music_root, "You successfully select the bot " + to_string(botId) + " | " + bot->getDisplayName());
             return true;
         } else if (TARG(0, "rename")) {
             TLEN(2);
@@ -225,7 +226,7 @@ bool ConnectedClient::handle_text_command(
                 result.release_data();
                 return true;
             }
-            send_message(serverInstance->musicRoot(), "Name successfully changed!");
+            send_message(music_root, "Name successfully changed!");
             return true;
         } else if (TARG(0, "delete")) {
             GBOT(bot, true);
@@ -460,7 +461,7 @@ bool ConnectedClient::handle_text_command(
                 for(const auto& fmt : prots)
                     ss << "    - " << fmt << endl;
             }
-            send_message(serverInstance->musicRoot(), ss.str());
+            send_message(music_root, ss.str());
             return true;
         } else if(TARG(0, "settings")) {
             GBOT(bot, false);
@@ -513,7 +514,7 @@ bool ConnectedClient::handle_text_command(
                         result.release_data();
                         return true;
                     }
-                    send_message(serverInstance->musicRoot(), "Property successfully changed!");
+                    send_message(music_root, "Property successfully changed!");
                     return true;
                 }
 
@@ -566,7 +567,7 @@ bool ConnectedClient::handle_text_command(
             return true;
         }
     } else if (command == "help") {
-        //send_message(serverInstance->musicRoot(), "  ̶.̶̶m̶̶b̶̶o̶̶t̶̶ ̶̶f̶̶o̶̶r̶̶m̶̶a̶̶t̶̶s (Not supported yet)");
+        //send_message(music_root, "  ̶.̶̶m̶̶b̶̶o̶̶t̶̶ ̶̶f̶̶o̶̶r̶̶m̶̶a̶̶t̶̶s (Not supported yet)");
         stringstream ss;
         ss << "Available music bot commands: ([color=green]green[/color] = permission granted | [color=red]red[/color] = insufficient permissions)" << endl;
 
@@ -597,7 +598,7 @@ bool ConnectedClient::handle_text_command(
         permissionableCommand(this, ss, "  " + ts::config::music::command_prefix + "mbot <playlist|pl>", permission::i_client_music_play_power);
         permissionableCommand(this, ss, "  " + ts::config::music::command_prefix + "mbot settings <playlist|bot> [name] [value]", permission::i_client_music_modify_power);
 
-        send_message(serverInstance->musicRoot(), ss.str());
+        send_message(music_root, ss.str());
         return true;
     } else if (command == "dummy") {
         if(TARG(0, "timerevent")) {
@@ -772,8 +773,8 @@ bool ConnectedClient::handle_text_command(
         }
     }
 
-    send_message(serverInstance->musicRoot(), "Invalid channel command.");
-    send_message(serverInstance->musicRoot(), "Type " + ts::config::music::command_prefix + "help for a command overview");
+    send_message(music_root, "Invalid channel command.");
+    send_message(music_root, "Type " + ts::config::music::command_prefix + "help for a command overview");
 
     return false;
 }

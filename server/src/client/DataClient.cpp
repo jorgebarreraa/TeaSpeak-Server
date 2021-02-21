@@ -39,8 +39,9 @@ constexpr static std::string_view kClientLoadCommand{R"(
 
 bool DataClient::loadDataForCurrentServer() {
     auto uniqueId = this->getUid();
-    if(uniqueId.empty())
+    if(uniqueId.empty()) {
         return false;
+    }
 
     auto ref_server = this->server;
     auto server_id = ref_server ? ref_server->getServerId() : 0;
@@ -100,8 +101,9 @@ bool DataClient::loadDataForCurrentServer() {
     }
 
     if(!ref_server) {
-        if(this->getType() == ClientType::CLIENT_WEB || this->getType() == ClientType::CLIENT_TEAMSPEAK)
+        if(this->getType() == ClientType::CLIENT_WEB || this->getType() == ClientType::CLIENT_TEAMSPEAK) {
             logCritical(LOG_INSTANCE, "Got a voice or web client, which is unbound to any server!");
+        }
         return false;
     }
 
@@ -129,8 +131,9 @@ bool DataClient::loadDataForCurrentServer() {
     }
 #endif
 
-    if(ref_server)
+    if(ref_server) {
         this->properties()[property::CLIENT_UNREAD_MESSAGES] = ref_server->letters->unread_letter_count(this->getUid());
+    }
 
     return true;
 }
@@ -140,20 +143,30 @@ std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlag
         ChannelId channel,
         bool granted,
         std::shared_ptr<CalculateCache> cache) {
-    if(permissions.empty()) return {};
+    if(permissions.empty()) {
+        return {};
+    }
 
-    if(!cache)
+    if(!cache) {
         cache = std::make_shared<CalculateCache>();
-    if(!cache->client_permissions) /* so we don't have to load that shit later */
+    }
+
+    if(!cache->client_permissions) {
+        /* so we don't have to load that shit later */
         cache->client_permissions = this->clientPermissions;
-    if(channel == -1)
-        channel = this->currentChannel ? this->currentChannel->channelId() : 0;
+    }
+
+    if(channel == -1) {
+        auto current_channel = this->currentChannel;
+        channel = current_channel ? current_channel->channelId() : 0;
+    }
 
     auto ref_server = this->server;
-    if(ref_server)
+    if(ref_server) {
         return ref_server->calculate_permissions(permissions, this->getClientDatabaseId(), this->getType(), channel, granted, cache);
-    else
+    } else {
         return serverInstance->calculate_permissions(permissions, this->getClientDatabaseId(), this->getType(), channel, granted, cache);
+    }
 }
 
 permission::v2::PermissionFlaggedValue DataClient::calculate_permission(

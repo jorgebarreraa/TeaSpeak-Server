@@ -72,12 +72,14 @@ void ConnectionStatistics::tick() {
         this->total_statistics += current;
 
         auto current_second = std::chrono::floor<std::chrono::seconds>(now.time_since_epoch()).count();
-        if(statistics_minute_offset == 0)
+        if(statistics_minute_offset == 0) {
             statistics_minute_offset = current_second;
+        }
 
         /* fill all "lost" with the current bandwidth as well */
-        while(statistics_minute_offset <= current_second)
+        while(statistics_minute_offset <= current_second) {
             this->statistics_minute[statistics_minute_offset++ % this->statistics_minute.size()] = current_normalized;
+        }
         this->last_second_tick = now;
     }
 }
