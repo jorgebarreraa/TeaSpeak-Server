@@ -88,7 +88,6 @@ namespace ts::server::file::transfer {
         } transfer_key{};
 
         struct {
-            /* TODO: Could be a spin lock (never gets locked while writing so no long blocking activity) */
             std::mutex mutex{};
             size_t bytes{0};
 

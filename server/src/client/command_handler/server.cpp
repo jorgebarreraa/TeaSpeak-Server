@@ -16,7 +16,6 @@
 #include "../../server/QueryServer.h"
 #include "../music/MusicClient.h"
 #include "../query/QueryClient.h"
-#include "../../weblist/WebListManager.h"
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
 #include "../../manager/ActionLogger.h"
@@ -127,16 +126,7 @@ command_result ConnectedClient::handleCommandServerEdit(Command &cmd) {
         SERVEREDIT_CHK_PROP_CACHED("virtualserver_hostmessage_mode", permission::b_virtualserver_modify_hostmessage, int) }
         SERVEREDIT_CHK_PROP_CACHED("virtualserver_welcomemessage", permission::b_virtualserver_modify_welcomemessage, string) }
 
-        SERVEREDIT_CHK_PROP_CACHED("virtualserver_weblist_enabled", permission::b_virtualserver_modify_weblist, bool)
-            if (target_server && target_server->running()) {
-                if (cmd["virtualserver_weblist_enabled"].as<bool>())
-                    serverInstance->getWebList()->enable_report(target_server);
-                else
-                    serverInstance->getWebList()->disable_report(target_server);
-                debugMessage(target_server->getServerId(), "Changed weblist state to -> {}",
-                             cmd["virtualserver_weblist_enabled"].as<bool>() ? "activated" : "disabled");
-            }
-        } SERVEREDIT_CHK_PROP_CACHED("virtualserver_needed_identity_security_level", permission::b_virtualserver_modify_needed_identity_security_level, int) }
+        SERVEREDIT_CHK_PROP_CACHED("virtualserver_needed_identity_security_level", permission::b_virtualserver_modify_needed_identity_security_level, int) }
 
         SERVEREDIT_CHK_PROP_CACHED("virtualserver_antiflood_points_tick_reduce", permission::b_virtualserver_modify_antiflood, uint64_t) }
         SERVEREDIT_CHK_PROP_CACHED("virtualserver_antiflood_points_needed_command_block", permission::b_virtualserver_modify_antiflood, uint64_t) }

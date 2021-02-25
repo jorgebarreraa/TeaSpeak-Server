@@ -42,7 +42,6 @@ uint16_t ts::config::binding::DefaultFilePort;
 std::string config::server::DefaultServerVersion;
 std::string config::server::DefaultServerPlatform;
 LicenseType config::server::DefaultServerLicense;
-bool config::server::enable_teamspeak_weblist;
 bool config::server::strict_ut8_mode;
 bool config::server::show_invisible_clients_as_online;
 bool config::server::disable_ip_saving;
@@ -1283,11 +1282,6 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             ADD_DESCRIPTION("Enable/disable the deletion of invalid icon id permissions");
         }
 #endif
-        {
-            CREATE_BINDING("allow_weblist", 0);
-            BIND_BOOL(config::server::enable_teamspeak_weblist, true);
-            ADD_DESCRIPTION("Enable/disable weblist reports globally! (Server setting wount be disabled, they will be just not send)");
-        }
         {
             CREATE_BINDING("strict_ut8_mode", FLAG_RELOADABLE);
             BIND_BOOL(config::server::strict_ut8_mode, false);

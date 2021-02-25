@@ -125,9 +125,6 @@ set(SERVER_SOURCE_FILES
         src/ShutdownHelper.cpp
         src/lincense/TeamSpeakLicense.cpp
 
-        src/weblist/WebListManager.cpp
-        src/weblist/TeamSpeakWebClient.cpp
-
         src/snapshots/permission.cpp
         src/snapshots/client.cpp
         src/snapshots/channel.cpp

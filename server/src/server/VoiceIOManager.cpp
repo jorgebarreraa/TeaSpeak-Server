@@ -150,8 +150,10 @@ std::shared_ptr<IOEventLoop> VoiceIOManager::spawnEventLoop() {
             memset(thread_usage, 0, num_threads);
 
             for(auto& ev_loop : this->event_loops) {
-                if(ev_loop->bound_thread < 0 || ev_loop->bound_thread >= num_threads)
+                if(ev_loop->bound_thread < 0 || ev_loop->bound_thread >= num_threads) {
                     continue;
+                }
+
                 thread_usage[ev_loop->bound_thread]++;
             }
 

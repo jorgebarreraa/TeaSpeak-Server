@@ -12,7 +12,6 @@
 
 #include <files/FileServer.h>
 
-#include "weblist/WebListManager.h"
 #include "./client/web/WebClient.h"
 #include "./client/voice/VoiceClient.h"
 #include "./client/InternalClient.h"
@@ -516,9 +515,6 @@ bool VirtualServer::start(std::string& error) {
             }
     );
 
-    if(this->properties()[property::VIRTUALSERVER_WEBLIST_ENABLED].as<bool>())
-        serverInstance->getWebList()->enable_report(this->self.lock());
-
     properties()[property::VIRTUALSERVER_CLIENTS_ONLINE] = 0;
     properties()[property::VIRTUALSERVER_QUERYCLIENTS_ONLINE] = 0;
     properties()[property::VIRTUALSERVER_CHANNELS_ONLINE] = 0;
@@ -612,12 +608,6 @@ void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
     delete this->webControlServer;
     this->webControlServer = nullptr;
 #endif
-
-    {
-        auto list = serverInstance->getWebList();
-        if(list)
-            list->disable_report(self_lock);
-    }
 
     if(this->groups) {
         this->groups->clearCache();

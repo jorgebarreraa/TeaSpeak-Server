@@ -7,7 +7,6 @@
 #include "../../manager/PermissionNameMapper.h"
 #include "../../server/QueryServer.h"
 #include "../../server/VoiceServer.h"
-#include "../../weblist/WebListManager.h"
 #include "../ConnectedClient.h"
 #include "../InternalClient.h"
 #include "../music/MusicClient.h"

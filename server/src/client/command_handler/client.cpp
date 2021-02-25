@@ -12,7 +12,6 @@
 #include "../../server/QueryServer.h"
 #include "../music/MusicClient.h"
 #include "../query/QueryClient.h"
-#include "../../weblist/WebListManager.h"
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
 #include "../../manager/ActionLogger.h"

@@ -3,7 +3,6 @@
 #define XFREE undefined_free
 #define XREALLOC undefined_realloc
 
-#include "src/weblist/WebListManager.h"
 #include <log/LogUtils.h>
 #include "InstanceHandler.h"
 #include "src/client/InternalClient.h"
@@ -208,8 +207,6 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
 
     this->banMgr = new BanManager(this->getSql());
     this->banMgr->loadBans();
-
-    this->web_list = make_shared<weblist::WebListManager>();
 }
 
 InstanceHandler::~InstanceHandler() {
@@ -255,8 +252,6 @@ bool InstanceHandler::startInstance() {
     string errorMessage;
 
     this->server_command_executor_ = std::make_shared<ServerCommandExecutor>(ts::config::threads::command_execute);
-
-    this->web_list->enabled = ts::config::server::enable_teamspeak_weblist;
 
     this->permission_mapper = make_shared<permission::PermissionNameMapper>();
     if(!this->permission_mapper->initialize(config::permission_mapping_file, errorMessage)) {
@@ -418,7 +413,6 @@ void InstanceHandler::stopInstance() {
         this->active = false;
         this->activeCon.notify_all();
     }
-    this->web_list->enabled = false;
     this->server_command_executor_->shutdown();
 
     /* TODO: Block on canceling. */
@@ -557,8 +551,6 @@ void InstanceHandler::tickInstance() {
                 this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_DELETED].as<uint64_t>() +
                 this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_VARIANZ].as<uint64_t>();
     }
-
-    this->web_list->tick();
 }
 
 void InstanceHandler::save_group_permissions() {
