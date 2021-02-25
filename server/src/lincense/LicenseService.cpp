@@ -520,12 +520,13 @@ void LicenseService::schedule_next_request(bool request_success) {
 #endif
 
     this->timings.next_request = this->timings.last_request + next_request;
-    if(this->verbose_)
+    if(this->verbose_) {
         logMessage(LOG_INSTANCE, strobf("Scheduling next check at {}").c_str(), format_time(this->timings.next_request));
+    }
 }
 
 void LicenseService::execute_tick() {
-    std::unique_lock rlock{this->request_lock, std::try_to_lock}; /* It will be slightly blocking when its within the message hendeling */
+    std::unique_lock rlock{this->request_lock, std::try_to_lock}; /* It will be slightly blocking when its within the message hendling */
     if(!rlock) return;
 
     /* do it not above because if we might have a deadlock here we don't want to punish the user */
@@ -534,10 +535,11 @@ void LicenseService::execute_tick() {
         if(std::chrono::steady_clock::now() - difference > this->startup_timepoint_) {
             this->startup_timepoint_ = std::chrono::steady_clock::now(); /* shut down only once */
 
-            if(config::license->isPremium())
+            if(config::license->isPremium()) {
                 logCritical(LOG_INSTANCE, strobf("Failed to validate license within 4 days.").string());
-            else
+            } else {
                 logCritical(LOG_INSTANCE, strobf("Failed to validate instance integrity within 7 days.").string());
+            }
             logCritical(LOG_INSTANCE, strobf("Stopping server!").string());
             ts::server::shutdownInstance();
             return;
@@ -552,6 +554,8 @@ void LicenseService::execute_tick() {
             return;
         }
     }
-    if(std::chrono::system_clock::now() > this->timings.next_request)
+
+    if(std::chrono::system_clock::now() > this->timings.next_request) {
         this->begin_request();
+    }
 }

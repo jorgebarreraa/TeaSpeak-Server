@@ -34,7 +34,6 @@ using namespace std::chrono;
 using namespace std;
 using namespace ts;
 using namespace ts::server;
-using namespace ts::token;
 
 constexpr static auto kFileAPITimeout = std::chrono::milliseconds{500};
 constexpr static auto kMaxClientTransfers = 10;

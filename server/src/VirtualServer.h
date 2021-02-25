@@ -191,8 +191,8 @@ namespace ts {
                 inline GroupManager* getGroupManager() { return this->groups; }
                 inline rtc::Server& rtc_server() { return *this->rtc_server_; }
 
-                [[nodiscard]] inline auto getTokenManager() -> token::TokenManager* {
-                    return this->tokenManager;
+                [[nodiscard]] inline auto& getTokenManager()  {
+                    return *this->tokenManager;
                 }
 
                 bool notifyServerEdited(std::shared_ptr<ConnectedClient>, std::deque<std::string> keys);

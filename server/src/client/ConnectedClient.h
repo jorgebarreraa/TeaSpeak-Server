@@ -10,7 +10,7 @@
 #include "DataClient.h"
 #include "query/command3.h"
 
-#define CLIENT_STR_LOG_PREFIX_(this) (std::string("[") + this->getLoggingPeerIp() + ":" + std::to_string(this->getPeerPort()) + "/" + this->getDisplayName() + " | " + std::to_string(this->getClientId()) + "]")
+#define CLIENT_STR_LOG_PREFIX_(this) (this->getLoggingPrefix())
 #define CLIENT_STR_LOG_PREFIX CLIENT_STR_LOG_PREFIX_(this)
 
 #define CMD_REQ_SERVER   \
@@ -83,9 +83,13 @@ namespace ts {
 
                 ConnectionState connectionState(){ return this->state; }
                 std::string getLoggingPeerIp() { return config::server::disable_ip_saving || (this->server && this->server->disable_ip_saving()) ? "X.X.X.X" : this->getPeerIp(); }
-                std::string getPeerIp(){ return this->isAddressV4() ? net::to_string(this->getAddressV4()->sin_addr) : this->isAddressV6() ? net::to_string(this->getAddressV6()->sin6_addr) : "localhost"; }
-                uint16_t getPeerPort(){ return ntohs(this->isAddressV4() ? this->getAddressV4()->sin_port : this->isAddressV6() ? this->getAddressV6()->sin6_port : (uint16_t) 0); }
+                std::string getPeerIp(){ return net::to_string(this->remote_address, false); }
+                uint16_t getPeerPort(){ return net::port(this->remote_address); }
                 std::string getHardwareId(){ return properties()[property::CLIENT_HARDWARE_ID]; }
+
+                [[nodiscard]] inline std::string getLoggingPrefix() {
+                    return std::string{"["} + this->getLoggingPeerIp() + ":" + std::to_string(this->getPeerPort()) + "/" + this->getDisplayName() + " | " + std::to_string(this->getClientId()) + "]";
+                }
 
                 //General connection stuff
                 bool isAddressV4() { return this->remote_address.ss_family == AF_INET; }
@@ -320,6 +324,8 @@ namespace ts {
                 inline bool playlist_subscribed(const std::shared_ptr<ts::music::Playlist>& playlist) const {
                     return this->subscribed_playlist_.lock() == playlist;
                 }
+
+                permission::PermissionType calculate_and_get_join_state(const std::shared_ptr<BasicChannel>&);
             protected:
                 std::weak_ptr<ConnectedClient> _this;
                 sockaddr_storage remote_address;
@@ -328,7 +334,7 @@ namespace ts {
                 std::mutex state_lock;
                 ConnectionState state{ConnectionState::UNKNWON};
 
-                bool allowedToTalk = false;
+                bool allowedToTalk{false};
 
                 std::shared_mutex finalDisconnectLock; /* locked before state lock! */
 
@@ -384,9 +390,10 @@ namespace ts {
 
                 virtual void initialize_weak_reference(const std::shared_ptr<ConnectedClient>& /* self reference */);
 
-                bool subscribeToAll = false;
-                uint16_t join_state_id = 1; /* default channel value is 0 and by default we need to calculate at least once, so we use 1 */
-                permission::PermissionType calculate_and_get_join_state(const std::shared_ptr<BasicChannel>&);
+                bool subscribeToAll{false};
+                uint16_t join_state_id{1}; /* default channel value is 0 and by default we need to calculate at least once, so we use 1 */
+                /* (ChannelId, ChannelPasswordHash!) (If empty no password/permissions, if "ignore" ignore permissions granted) */
+                std::vector<std::pair<ChannelId, std::string>> join_whitelisted_channel{}; /* Access only when the command mutex is acquired */
 
                 std::weak_ptr<MusicClient> selectedBot;
                 std::weak_ptr<MusicClient> subscribed_bot;
@@ -496,7 +503,9 @@ namespace ts {
                 command_result handleCommandBanTriggerList(Command&);
 
                 command_result handleCommandTokenList(Command&);
+                command_result handleCommandTokenActionList(Command&);
                 command_result handleCommandTokenAdd(Command&);
+                command_result handleCommandTokenEdit(Command&);
                 command_result handleCommandTokenUse(Command&);
                 command_result handleCommandTokenDelete(Command&);
 
@@ -645,6 +654,16 @@ namespace ts {
                 void sendChannelDescription(const std::shared_ptr<BasicChannel>&, bool lock_tree);
 
                 bool handleTextMessage(ChatMessageMode, std::string, const std::shared_ptr<ConnectedClient>& /* sender target */);
+
+                /**
+                 * Call this method only when command handling is locked (aka the client can't do anything).
+                 * All other locks shall be free.
+                 *
+                 * Note: This will not increase the token use count.
+                 *       The callee will have to do so.
+                 *
+                 */
+                void useToken(token::TokenId);
 
                 typedef std::function<void(const std::shared_ptr<ConnectedClient>& /* sender */, const std::string& /* message */)> handle_text_command_fn_t;
                 bool handle_text_command(

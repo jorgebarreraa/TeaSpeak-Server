@@ -44,8 +44,8 @@ if(!result && result.msg().find(ignore) == string::npos){                       
 
 #define RESIZE_COLUMN(tblName, rowName, size) up vote EXECUTE("Could not change column size", "ALTER TABLE " tblName " ALTER COLUMN " rowName " varchar(" size ")");
 
-#define CURRENT_DATABASE_VERSION 17
-#define CURRENT_PERMISSION_VERSION 8
+#define CURRENT_DATABASE_VERSION 18
+#define CURRENT_PERMISSION_VERSION 9
 
 #define CLIENT_UID_LENGTH "64"
 #define CLIENT_NAME_LENGTH "128"
@@ -578,6 +578,54 @@ bool SqlDataManager::update_database(std::string &error) {
                 db_version(17);
             }
 
+            case 17: {
+                constexpr static std::array<std::string_view, 11> kUpdateCommands{
+                        "CREATE TABLE tokens_new("
+                        "  `token_id` INTEGER NOT NULL PRIMARY KEY [AUTO_INCREMENT],"
+                        "  `server_id` INT,"
+                        "  `token` VARCHAR(32),"
+                        "  `description` VARCHAR(255),"
+                        "  `issuer_database_id` BIGINT,"
+                        "  `max_uses` INT,"
+                        "  `use_count` INT DEFAULT 0,"
+                        "  `timestamp_created` INT,"
+                        "  `timestamp_expired` INT"
+                        ");",
+
+                        "CREATE TABLE token_actions("
+                        "  `action_id` INTEGER NOT NULL PRIMARY KEY [AUTO_INCREMENT],"
+                        "  `server_id` INTEGER NOT NULL,"
+                        "  `token_id` INTEGER NOT NULL,"
+                        "  `type` INTEGER,"
+                        "  `id1` BIGINT,"
+                        "  `id2` BIGINT,"
+                        "  `text` TEXT"
+                        ");",
+
+                        "INSERT INTO `tokens_new`(`server_id`, `token`, `description`, `issuer_database_id`, `max_uses`, `timestamp_created`, `timestamp_expired`)"
+                        "  SELECT `serverId`, `token`, `description`, 0, 1, `created`, 0 FROM `tokens`;",
+
+                        "INSERT INTO `token_actions`(`server_id`, `token_id`, `type`, `id1`, `id2`, `text`)"
+                        "  SELECT `serverId`, `token_id`, 1, `targetGroup`, 0, \"\" FROM `tokens` LEFT JOIN `tokens_new` ON `tokens_new`.`token` = `tokens`.`token` WHERE `type` = 0;",
+
+                        "INSERT INTO `token_actions`(`server_id`, `token_id`, `type`, `id1`, `id2`, `text`)"
+                        "  SELECT `serverId`, `token_id`, 3, `targetGroup`, `targetChannel`, \"\" FROM `tokens` LEFT JOIN `tokens_new` ON `tokens_new`.`token` = `tokens`.`token` WHERE `type` = 1;",
+
+                        "DROP TABLE `tokens`;",
+                        "ALTER TABLE `tokens_new` RENAME TO `tokens`;",
+
+                        "CREATE UNIQUE INDEX `tokens_token` ON `tokens` (`token`);",
+                        "CREATE INDEX `tokens_client` ON `tokens` (`issuer_database_id`);",
+                        "CREATE INDEX `tokens_server` ON `tokens` (`server_id`);",
+                        "CREATE INDEX `token_actions_token_id` ON `token_actions` (`token_id`);",
+                };
+
+                if(!execute_commands(this->sql(), error, kUpdateCommands))
+                    return false;
+
+                db_version(18);
+            }
+
             default:
                 break;
         }
@@ -849,26 +897,26 @@ if(!auto_update(permission::update::type, name, {value, value != permNotGranted}
                 do_auto_update(QUERY_ADMIN, "i_video_max_screen_streams", permNotGranted, 100);
                 do_auto_update(QUERY_ADMIN, "i_video_max_camera_streams", permNotGranted, 100);
 
-                do_auto_update(SERVER_ADMIN, "b_video_screen", 1, 100);
-                do_auto_update(SERVER_ADMIN, "b_video_camera", 1, 100);
-                do_auto_update(SERVER_ADMIN, "i_video_max_kbps", 20 * 1000 * 1000, 100);
-                do_auto_update(SERVER_ADMIN, "i_video_max_streams", permNotGranted, 100);
-                do_auto_update(SERVER_ADMIN, "i_video_max_screen_streams", permNotGranted, 100);
-                do_auto_update(SERVER_ADMIN, "i_video_max_camera_streams", permNotGranted, 100);
+                do_auto_update(SERVER_ADMIN, "b_video_screen", 1, 75);
+                do_auto_update(SERVER_ADMIN, "b_video_camera", 1, 75);
+                do_auto_update(SERVER_ADMIN, "i_video_max_kbps", 20 * 1000 * 1000, 75);
+                do_auto_update(SERVER_ADMIN, "i_video_max_streams", permNotGranted, 75);
+                do_auto_update(SERVER_ADMIN, "i_video_max_screen_streams", permNotGranted, 75);
+                do_auto_update(SERVER_ADMIN, "i_video_max_camera_streams", permNotGranted, 75);
 
-                do_auto_update(SERVER_NORMAL, "b_video_screen", 1, 100);
-                do_auto_update(SERVER_NORMAL, "b_video_camera", 1, 100);
-                do_auto_update(SERVER_NORMAL, "i_video_max_kbps", 5 * 1000 * 1000, 100);
-                do_auto_update(SERVER_NORMAL, "i_video_max_streams", 20, 100);
-                do_auto_update(SERVER_NORMAL, "i_video_max_screen_streams", 2, 100);
-                do_auto_update(SERVER_NORMAL, "i_video_max_camera_streams", 20, 100);
+                do_auto_update(SERVER_NORMAL, "b_video_screen", 1, permNotGranted);
+                do_auto_update(SERVER_NORMAL, "b_video_camera", 1, permNotGranted);
+                do_auto_update(SERVER_NORMAL, "i_video_max_kbps", 5 * 1000 * 1000, permNotGranted);
+                do_auto_update(SERVER_NORMAL, "i_video_max_streams", 20, permNotGranted);
+                do_auto_update(SERVER_NORMAL, "i_video_max_screen_streams", 2, permNotGranted);
+                do_auto_update(SERVER_NORMAL, "i_video_max_camera_streams", 20, permNotGranted);
 
-                do_auto_update(SERVER_GUEST, "b_video_screen", 1, 100);
-                do_auto_update(SERVER_GUEST, "b_video_camera", 1, 100);
-                do_auto_update(SERVER_GUEST, "i_video_max_kbps", 2500 * 1000, 100);
-                do_auto_update(SERVER_GUEST, "i_video_max_streams", 8, 100);
-                do_auto_update(SERVER_GUEST, "i_video_max_screen_streams", 1, 100);
-                do_auto_update(SERVER_GUEST, "i_video_max_camera_streams", 8, 100);
+                do_auto_update(SERVER_GUEST, "b_video_screen", 1, permNotGranted);
+                do_auto_update(SERVER_GUEST, "b_video_camera", 1, permNotGranted);
+                do_auto_update(SERVER_GUEST, "i_video_max_kbps", 2500 * 1000, permNotGranted);
+                do_auto_update(SERVER_GUEST, "i_video_max_streams", 8, permNotGranted);
+                do_auto_update(SERVER_GUEST, "i_video_max_screen_streams", 1, permNotGranted);
+                do_auto_update(SERVER_GUEST, "i_video_max_camera_streams", 8, permNotGranted);
 
                 perm_version(7);
 
@@ -880,6 +928,23 @@ if(!auto_update(permission::update::type, name, {value, value != permNotGranted}
                 }
 
                 perm_version(8);
+
+            case 8:
+                do_auto_update(QUERY_ADMIN, "b_virtualserver_token_list_all", 1, 100);
+                do_auto_update(SERVER_ADMIN, "b_virtualserver_token_list_all", 1, 75);
+
+                do_auto_update(QUERY_ADMIN, "b_virtualserver_token_edit_all", 1, 100);
+                do_auto_update(SERVER_ADMIN, "b_virtualserver_token_edit_all", 1, 75);
+
+                do_auto_update(QUERY_ADMIN, "b_virtualserver_token_delete_all", 1, 100);
+                do_auto_update(SERVER_ADMIN, "b_virtualserver_token_delete_all", 1, 75);
+
+                do_auto_update(QUERY_ADMIN, "i_virtualserver_token_limit", -1, 100);
+                do_auto_update(SERVER_ADMIN, "i_virtualserver_token_limit", -1, 75);
+                do_auto_update(SERVER_NORMAL, "i_virtualserver_token_limit", 100, permNotGranted);
+                do_auto_update(SERVER_GUEST, "i_virtualserver_token_limit", 50, permNotGranted);
+
+                perm_version(9);
             default:
                 break;
         }

@@ -17,7 +17,6 @@ using namespace std;
 using namespace std::chrono;
 using namespace ts;
 using namespace ts::server;
-using namespace ts::token;
 
 extern ts::server::InstanceHandler* serverInstance;
 
@@ -947,6 +946,11 @@ std::shared_ptr<BanRecord> ConnectedClient::resolveActiveBan(const std::string& 
 }
 
 bool ConnectedClient::update_client_needed_permissions() {
+    if(this->getType() == ClientType::CLIENT_QUERY) {
+        /* Query clients are not interested in their permissions */
+        return true;
+    }
+
     /* The server and/or the channel might change while we're executing this method */
     auto currentChannel = this->currentChannel;
     auto values = this->calculate_permissions(permission::neededPermissions, currentChannel ? currentChannel->channelId() : 0);
@@ -1001,39 +1005,164 @@ do { \
 } while(0)
 
 permission::PermissionType ConnectedClient::calculate_and_get_join_state(const std::shared_ptr<BasicChannel>& channel) {
-    shared_ptr<ViewEntry> ventry;
+    std::shared_ptr<ViewEntry> ventry;
     {
         shared_lock view_lock(this->channel_lock);
         ventry = this->channel_view()->find_channel(channel);
-        if(!ventry)
+        if(!ventry) {
             return permission::i_channel_view_power;
+        }
     }
-    if(ventry->join_state_id == this->join_state_id)
+    if(ventry->join_state_id == this->join_state_id) {
         return ventry->join_permission_error;
+    }
 
     auto channel_id = channel->channelId();
     auto permission_cache = make_shared<CalculateCache>();
     switch(channel->channelType()) {
         case ChannelType::permanent:
-            if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_permanent, channel_id)))
+            if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_permanent, channel_id))) {
                 RESULT(permission::b_channel_join_permanent);
+            }
             break;
         case ChannelType::semipermanent:
-            if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_semi_permanent, channel_id)))
+            if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_semi_permanent, channel_id))) {
                 RESULT(permission::b_channel_join_semi_permanent);
+            }
             break;
         case ChannelType::temporary:
-            if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_temporary, channel_id)))
+            if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_temporary, channel_id))) {
                 RESULT(permission::b_channel_join_temporary);
+            }
             break;
     }
     if(!channel->permission_granted(permission::i_channel_needed_join_power, this->calculate_permission(permission::i_channel_join_power, channel_id), false)) {
-        if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_ignore_join_power, channel_id)))
+        if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_ignore_join_power, channel_id))) {
             RESULT(permission::i_channel_join_power);
+        }
     }
 
-    if(permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_is_sticky, this->currentChannel ? this->currentChannel->channelId() : 0)))
-        if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ignore_sticky, channel_id)))
+    if(permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_is_sticky, this->currentChannel ? this->currentChannel->channelId() : 0))) {
+        if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ignore_sticky, channel_id))) {
             RESULT(permission::b_client_is_sticky);
+        }
+    }
     RESULT(permission::ok);
+}
+
+void ConnectedClient::useToken(token::TokenId token_id) {
+    auto server_ref = this->server;
+    if(!server_ref) {
+        return;
+    }
+
+    std::deque<token::TokenAction> actions{};
+    if(!server_ref->getTokenManager().query_token_actions(token_id, actions)) {
+        return;
+    }
+
+    if(actions.empty()) {
+        return;
+    }
+
+    bool tree_registered = !!this->currentChannel;
+
+    bool server_groups_changed{false}, channel_group_changed{false};
+    std::deque<std::shared_ptr<Group>> added_server_groups{};
+    std::deque<std::shared_ptr<Group>> removed_server_groups{};
+
+    for(const auto& action : actions) {
+        switch(action.type) {
+            case token::ActionType::AddServerGroup:
+            case token::ActionType::RemoveServerGroup: {
+                auto group = server->getGroupManager()->findGroup(action.id1);
+                if(!group || group->target() != GroupTarget::GROUPTARGET_SERVER) {
+                    debugMessage(this->getServerId(), "{} Skipping token action add/remove server group for group {} because the group does not exists anymore.", CLIENT_STR_LOG_PREFIX, action.id1);
+                    break;
+                }
+
+                if(action.type == token::ActionType::AddServerGroup) {
+                    if(this->server->groups->hasServerGroupAssigned(this->getClientDatabaseId(), group)) {
+                        debugMessage(this->getServerId(), "{} Skipping token action add server group for group {} because client is already member of that group.", CLIENT_STR_LOG_PREFIX, action.id1);
+                    } else {
+                        debugMessage(this->getServerId(), "{} Executing token action add server group for group {}.", CLIENT_STR_LOG_PREFIX, action.id1);
+                        this->server->groups->addServerGroup(this->getClientDatabaseId(), group);
+
+                        added_server_groups.push_back(group);
+                        server_groups_changed = true;
+                    }
+                } else {
+                    if(!this->server->groups->hasServerGroupAssigned(this->getClientDatabaseId(), group)) {
+                        debugMessage(this->getServerId(), "{} Skipping token action remove server group for group {} because client is not a member of that group.", CLIENT_STR_LOG_PREFIX, action.id1);
+                    } else {
+                        debugMessage(this->getServerId(), "{} Executing token action remove server group for group {}.", CLIENT_STR_LOG_PREFIX, action.id1);
+                        this->server->groups->removeServerGroup(this->getClientDatabaseId(), group);
+
+                        removed_server_groups.push_back(group);
+                        server_groups_changed = true;
+                    }
+                }
+
+                break;
+            }
+
+            case token::ActionType::SetChannelGroup: {
+                auto group = server->getGroupManager()->findGroup(action.id1);
+                if(!group || group->target() != GroupTarget::GROUPTARGET_CHANNEL) {
+                    debugMessage(this->getServerId(), "{} Skipping token action set channel group for group {} at channel {} because the group does not exists anymore.", CLIENT_STR_LOG_PREFIX, action.id1, action.id2);
+                    break;
+                }
+
+                auto channel = this->server->channelTree->findChannel(action.id2);
+                if (!channel) {
+                    debugMessage(this->getServerId(), "{} Skipping token action set channel group for group {} at channel {} because the channel does not exists anymore.", CLIENT_STR_LOG_PREFIX, action.id1, action.id2);
+                    break;
+                }
+
+                channel_group_changed = true;
+                this->server->groups->setChannelGroup(this->getClientDatabaseId(), group, channel);
+                break;
+            }
+
+            case token::ActionType::AllowChannelJoin: {
+                auto speaking_client = dynamic_cast<SpeakingClient*>(this);
+                if(speaking_client) {
+                    speaking_client->join_whitelisted_channel.emplace_back(action.id2, action.text);
+                }
+                break;
+            }
+
+            case token::ActionType::ActionSqlFailed:
+            case token::ActionType::ActionDeleted:
+            case token::ActionType::ActionIgnore:
+            default:
+                break;
+        }
+    }
+
+    if(this->state > ConnectionState::INIT_HIGH) {
+        this->task_update_channel_client_properties.enqueue();
+        this->task_update_needed_permissions.enqueue();
+    }
+
+    if(tree_registered && (server_groups_changed || channel_group_changed)) {
+        auto updated_properties = this->getServer()->getGroupManager()->update_server_group_property(this->ref(), true, this->currentChannel);
+        if(!updated_properties.empty()) {
+            this->getServer()->notifyClientPropertyUpdates(this->ref(), updated_properties);
+        }
+    }
+
+    if(tree_registered && server_groups_changed) {
+        for(const auto &viewer : this->server->getClients()) {
+            if(viewer->isClientVisible(this->ref(), true)) {
+                for(const auto& group : added_server_groups) {
+                    viewer->notifyServerGroupClientAdd(this->server->serverRoot, this->ref(), group);
+                }
+
+                for(const auto& group : removed_server_groups) {
+                    viewer->notifyServerGroupClientRemove(this->server->serverRoot, this->ref(), group);
+                }
+            }
+        }
+    }
 }

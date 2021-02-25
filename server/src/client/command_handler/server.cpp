@@ -35,7 +35,6 @@ using namespace std::chrono;
 using namespace std;
 using namespace ts;
 using namespace ts::server;
-using namespace ts::token;
 
 #define QUERY_PASSWORD_LENGTH 12
 
@@ -582,6 +581,10 @@ command_result ConnectedClient::handleCommandServerGroupDel(Command &cmd) {
                 }
                 cl->notifyServerGroupList();
             });
+    }
+
+    if(this->server) {
+        this->server->tokenManager->handle_server_group_deleted(serverGroup->groupId());
     }
 
     return command_result{error::ok};

@@ -32,7 +32,6 @@ using namespace std::chrono;
 using namespace std;
 using namespace ts;
 using namespace ts::server;
-using namespace ts::token;
 
 //{findError("parameter_invalid"), "could not resolve permission " + (cmd[index].has("permid") ? cmd[index]["permid"].as<string>() : cmd[index]["permsid"].as<string>())};                                        \
 //TODO: Log missing permissions?
@@ -417,6 +416,10 @@ command_result ConnectedClient::handleCommandChannelGroupDel(Command &cmd) {
                 cl->notifyChannelGroupList();
             });
         }
+    }
+
+    if(this->server) {
+        this->server->tokenManager->handle_channel_group_deleted(channel_group->groupId());
     }
 
     return command_result{error::ok};

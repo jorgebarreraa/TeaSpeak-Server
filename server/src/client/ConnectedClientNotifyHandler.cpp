@@ -14,7 +14,6 @@ using namespace std::chrono;
 using namespace std;
 using namespace ts;
 using namespace ts::server;
-using namespace ts::token;
 
 # define INVOKER(command, invoker)                                           \
 do {                                                                        \

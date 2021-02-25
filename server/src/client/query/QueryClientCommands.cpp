@@ -696,11 +696,14 @@ command_result QueryClient::handleCommandServerCreate(Command& cmd) {
     }
     serverInstance->action_logger()->server_logger.log_server_create(server->getServerId(), this->ref(), log::ServerCreateReason::USER_ACTION);
 
+    size_t total_tokens{};
+    auto tokens = server->tokenManager->list_tokens(total_tokens, std::nullopt, { 1 }, std::nullopt);
+
     Command res("");
     res["sid"] = server->getServerId();
     res["error"] = startError;
     res["virtualserver_port"] = server->properties()[property::VIRTUALSERVER_PORT].as<string>();
-    res["token"] = server->tokenManager->avariableTokes().empty() ? "unknown" : server->tokenManager->avariableTokes()[0]->token;
+    res["token"] = tokens.empty() ? "unknown" : tokens[0]->token;
     res["time_create"] = time_create.count();
     res["time_start"] = time_start.count();
     res["time_global"] = time_global.count();

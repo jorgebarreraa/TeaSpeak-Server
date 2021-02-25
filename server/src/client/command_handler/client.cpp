@@ -33,7 +33,6 @@ using namespace std::chrono;
 using namespace std;
 using namespace ts;
 using namespace ts::server;
-using namespace ts::token;
 
 #define QUERY_PASSWORD_LENGTH 12
 
@@ -170,15 +169,35 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
     }
 
     auto permission_cache = make_shared<CalculateCache>();
-    if(!cmd[0].has("cpw"))
-        cmd["cpw"] = "";
 
-    if (!channel->passwordMatch(cmd["cpw"], true))
-        if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_password, channel->channelId())))
-            return command_result{error::channel_invalid_password};
+    auto& channel_whitelist = this->join_whitelisted_channel;
+    auto whitelist_entry = std::find_if(channel_whitelist.begin(), channel_whitelist.end(), [&](const auto& entry) { return entry.first == channel->channelId(); });
+    if(whitelist_entry != channel_whitelist.end()) {
+        debugMessage(this->getServerId(), "{} Allowing client to join channel {} because the token he used earlier explicitly allowed it.", this->getLoggingPrefix(), channel->channelId());
+        if(whitelist_entry->second != "ignore") {
+            if (!channel->passwordMatch(cmd["cpw"], true)) {
+                if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_password, channel->channelId()))) {
+                    return command_result{error::channel_invalid_password};
+                }
+            }
+        }
+    } else {
+        if(!cmd[0].has("cpw")) {
+            cmd["cpw"] = "";
+        }
 
-    auto permission_error = this->calculate_and_get_join_state(channel);
-    if(permission_error != permission::unknown) return command_result{permission_error};
+        if (!channel->passwordMatch(cmd["cpw"], true)) {
+            if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_password, channel->channelId()))) {
+                return command_result{error::channel_invalid_password};
+            }
+        }
+
+        auto permission_error = this->calculate_and_get_join_state(channel);
+        if(permission_error != permission::unknown) {
+            return command_result{permission_error};
+        }
+    }
+    channel_whitelist.clear();
 
     command_result_bulk result{};
     result.reserve(cmd.bulkCount());
@@ -218,29 +237,36 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
         result.emplace_result(error::ok);
     }
 
+    /* FIXME: Some kind of invite key frags to prevent limit checking! */
     if (!channel->properties()[property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED].as<bool>() || !channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED].as<bool>()) {
         if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_maxclients, channel->channelId()))) {
             if(!channel->properties()[property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED].as<bool>()) {
                 auto maxClients = channel->properties()[property::CHANNEL_MAXCLIENTS].as<int32_t>();
-                if (maxClients >= 0 && maxClients < this->server->getClientsByChannel(channel).size() + clients.size())
+                if (maxClients >= 0 && maxClients < this->server->getClientsByChannel(channel).size() + clients.size()) {
                     return command_result{error::channel_maxclients_reached};
+                }
             }
             if(!channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED].as<bool>()) {
                 shared_ptr<BasicChannel> family_root;
 
                 if(channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].as<bool>()) {
                     family_root = channel;
-                    while(family_root && family_root->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].as<bool>())
+                    while(family_root && family_root->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].as<bool>()) {
                         family_root = family_root->parent();
+                    }
                 }
                 if(family_root && !family_root->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED]) { //Could not be CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED
                     auto maxClients = family_root->properties()[property::CHANNEL_MAXFAMILYCLIENTS].as<int32_t>();
                     auto client_count = 0;
-                    for(const auto& entry : this->server->getClientsByChannelRoot(channel, false))
-                        if(entry.get() != this) client_count++; //Dont count the client itself
+                    for(const auto& entry : this->server->getClientsByChannelRoot(channel, false)) {
+                        if(entry.get() != this) {
+                            client_count++; //Dont count the client itself
+                        }
+                    }
 
-                    if (maxClients >= 0 && maxClients < client_count + clients.size())
+                    if (maxClients >= 0 && maxClients < client_count + clients.size()) {
                         return command_result{error::channel_maxfamily_reached};
+                    }
                 }
             }
         }
@@ -253,7 +279,9 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
 
     for(auto& client : clients) {
         auto oldChannel = client->getChannel();
-        if(!oldChannel) continue;
+        if(!oldChannel) {
+            continue;
+        }
 
         this->server->client_move(
                 client.client,
@@ -267,8 +295,9 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
 
         serverInstance->action_logger()->client_channel_logger.log_client_move(this->getServerId(), this->ref(), client->ref(), channel->channelId(), channel->name(), oldChannel->channelId(), oldChannel->name());
 
-        if(std::find_if(channels.begin(), channels.end(), [&](const std::shared_ptr<BasicChannel>& channel) { return &*channel == &*oldChannel; }) == channels.end())
+        if(std::find_if(channels.begin(), channels.end(), [&](const std::shared_ptr<BasicChannel>& channel) { return &*channel == &*oldChannel; }) == channels.end()) {
             channels.push_back(oldChannel);
+        }
     }
 
     for(const auto& oldChannel : channels) {

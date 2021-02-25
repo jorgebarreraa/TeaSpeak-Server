@@ -76,6 +76,9 @@ void VirtualServer::executeServerTick() {
                     case ClientType::CLIENT_MUSIC:
                         queryOnline++;
                         break;
+
+                    case ClientType::CLIENT_INTERNAL:
+                    case ClientType::MAX:
                     default:
                         break;
                 }
@@ -84,8 +87,10 @@ void VirtualServer::executeServerTick() {
             properties()[property::VIRTUALSERVER_UPTIME] = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now() - this->startTimestamp).count();
             properties()[property::VIRTUALSERVER_CLIENTS_ONLINE] = clientOnline + queryOnline;
             properties()[property::VIRTUALSERVER_QUERYCLIENTS_ONLINE] = queryOnline;
-            if(clientOnline + queryOnline == 0) //We don't need to tick, when server is empty!
+            if(clientOnline + queryOnline == 0) {
+                //We don't need to tick, when server is empty!
                 return;
+            }
             properties()[property::VIRTUALSERVER_CHANNELS_ONLINE] = this->channelTree->channel_count();
             properties()[property::VIRTUALSERVER_TOTAL_PING] = this->generate_network_report().average_ping;
             END_TIMINGS(timing_update_states);
@@ -149,9 +154,10 @@ void VirtualServer::executeServerTick() {
                     }
                 }
 
-                if(cl->clientPermissions->require_db_updates()) {
+                auto client_permissions = cl->clientPermissions;
+                if(client_permissions->require_db_updates()) {
                     auto begin = system_clock::now();
-                    serverInstance->databaseHelper()->saveClientPermissions(this->ref(), cl->getClientDatabaseId(), cl->clientPermissions);
+                    serverInstance->databaseHelper()->saveClientPermissions(this->ref(), cl->getClientDatabaseId(), client_permissions);
                     auto end = system_clock::now();
                     debugMessage(this->serverId, "Saved client permissions for client {} ({}) in {}ms", cl->getClientDatabaseId(), cl->getDisplayName(), duration_cast<milliseconds>(end - begin).count());
                 }

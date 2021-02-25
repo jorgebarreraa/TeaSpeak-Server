@@ -72,6 +72,9 @@ namespace ts {
             }
 
             inline void push_dg_write_queue(server::udp::DatagramPacket* packet) {
+                assert(!packet->next_packet);
+                packet->next_packet = nullptr;
+
                 std::lock_guard lock(this->write_queue_lock);
                 if(this->dg_write_queue_tail) {
                     this->dg_write_queue_tail->next_packet = packet;

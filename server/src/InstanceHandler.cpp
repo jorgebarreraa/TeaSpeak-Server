@@ -515,11 +515,10 @@ void InstanceHandler::tickInstance() {
     if(memcleanTimestamp + minutes(10) < now) {
         memcleanTimestamp = now;
         {
-            {
-                ALARM_TIMER(t, "InstanceHandler::tickInstance -> mem cleanup -> buffer cleanup", milliseconds(5));
-                auto info = buffer::cleanup_buffers(buffer::cleanmode::CHUNKS_BLOCKS);
-                if(info.bytes_freed_buffer != 0 || info.bytes_freed_internal != 0)
-                    logMessage(LOG_INSTANCE, "Cleanupped buffers. (Buffer: {}, Internal: {})", info.bytes_freed_buffer, info.bytes_freed_internal);
+            ALARM_TIMER(t, "InstanceHandler::tickInstance -> mem cleanup -> buffer cleanup", milliseconds(5));
+            auto info = buffer::cleanup_buffers(buffer::cleanmode::CHUNKS_BLOCKS);
+            if(info.bytes_freed_buffer != 0 || info.bytes_freed_internal != 0) {
+                logMessage(LOG_INSTANCE, "Cleanupped buffers. (Buffer: {}, Internal: {})", info.bytes_freed_buffer, info.bytes_freed_internal);
             }
         }
     }
@@ -532,7 +531,7 @@ void InstanceHandler::tickInstance() {
                     auto command = this->sql->sql()->getType() == sql::TYPE_SQLITE ? "SELECT * FROM `sqlite_master`" : "SHOW TABLES";
                     auto result = sql::command(this->getSql(), command).query([command](int, string*, string*){ return 0; });
                     if(!result) {
-                        logCritical(LOG_INSTANCE, "Dummy sql connection test faild! (Failed to execute command \"{}\". Error message: {})", command, result.fmtStr());
+                        logCritical(LOG_INSTANCE, "Dummy sql connection test failed! (Failed to execute command \"{}\". Error message: {})", command, result.fmtStr());
                         logCritical(LOG_INSTANCE, "Stopping instance!");
                         ts::server::shutdownInstance("invalid sql connection!");
                     }

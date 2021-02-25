@@ -48,7 +48,6 @@ using namespace std::chrono;
 using namespace std;
 using namespace ts;
 using namespace ts::server;
-using namespace ts::token;
 
 command_result ConnectedClient::handleCommandMusicBotCreate(Command& cmd) {
     if(!config::music::enabled) return command_result{error::music_disabled};

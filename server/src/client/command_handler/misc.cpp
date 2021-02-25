@@ -24,13 +24,13 @@
 #include <experimental/filesystem>
 #include <cstdint>
 #include <StringVariable.h>
+#include <misc/digest.h>
 
 #include "helpers.h"
 
 #include <log/LogUtils.h>
 #include <misc/sassert.h>
 #include <misc/rnd.h>
-#include <misc/strobf.h>
 #include <bbcode/bbcodes.h>
 
 namespace fs = std::experimental::filesystem;
@@ -38,7 +38,7 @@ using namespace std::chrono;
 using namespace std;
 using namespace ts;
 using namespace ts::server;
-using namespace ts::token;
+using namespace ts::server::token;
 
 #define QUERY_PASSWORD_LENGTH 12
 
@@ -164,8 +164,10 @@ command_result ConnectedClient::handleCommand(Command &cmd) {
     else if (command == "bandelall") return this->handleCommandBanDelAll(cmd);
     else if (command == "bantriggerlist") return this->handleCommandBanTriggerList(cmd);
         //Tokens
+    else if (command == "tokenactionlist") return this->handleCommandTokenActionList(cmd);
     else if (command == "tokenlist" || command == "privilegekeylist") return this->handleCommandTokenList(cmd);
     else if (command == "tokenadd" || command == "privilegekeyadd") return this->handleCommandTokenAdd(cmd);
+    else if (command == "tokenedit") return this->handleCommandTokenEdit(cmd);
     else if (command == "tokenuse" || command == "privilegekeyuse") return this->handleCommandTokenUse(cmd);
     else if (command == "tokendelete" || command == "privilegekeydelete") return this->handleCommandTokenDelete(cmd);
 
@@ -1017,102 +1019,580 @@ command_result ConnectedClient::handleCommandTokenList(Command &cmd) {
     CMD_REQ_SERVER;
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
-    ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_token_list, 1);
 
-    Command notify(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifytokenlist" : "");
-    int index = 0;
-    for (auto &token : this->server->tokenManager->avariableTokes()) {
-        notify[index]["token"] = token->token;
-        notify[index]["token_type"] = token->type;
-        notify[index]["token_id1"] = token->groupId;
-        notify[index]["token_id2"] = token->channelId;
-        notify[index]["token_created"] = chrono::duration_cast<chrono::seconds>(token->created.time_since_epoch()).count();
-        notify[index]["token_description"] = token->description;
-        index++;
+    auto& token_manager = this->server->getTokenManager();
+
+    size_t offset = cmd[0].has("offset") ? cmd["offset"].as<size_t>() : 0;
+    size_t limit = cmd[0].has("limit") ? cmd["limit"].as<int>() : 0;
+    if(limit > 2000 || limit < 1) {
+        limit = 1000;
     }
-    if (index == 0) return command_result{error::database_empty_result};
 
+    size_t total_tokens{0};
+    std::deque<std::shared_ptr<Token>> tokens{};
+
+    auto own_tokens_only = cmd.hasParm("own-only") || !permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_token_list_all, 0));
+    if(own_tokens_only) {
+        tokens = token_manager.list_tokens(total_tokens, { offset }, { limit }, { this->getClientDatabaseId() });
+    } else {
+        tokens = token_manager.list_tokens(total_tokens, { offset }, { limit }, std::nullopt);
+    }
+
+    if(tokens.empty()) {
+        return ts::command_result{error::database_empty_result};
+    }
+
+    auto new_command = cmd.hasParm("new");
+    auto own_database_id = this->getClientDatabaseId();
+
+    ts::command_builder notify{this->notify_response_command("notifytokenlist")};
+    size_t notify_index{0};
+    for(size_t index{0}; index < tokens.size(); index++) {
+        auto& token = tokens[index];
+        if(own_tokens_only && token->issuer_database_id != own_database_id) {
+            continue;
+        }
+
+        auto bulk = notify.bulk(notify_index++);
+        bulk.put_unchecked("token", token->token);
+        bulk.put_unchecked("token_id", token->id);
+        bulk.put_unchecked("token_created", std::chrono::duration_cast<std::chrono::seconds>(token->timestamp_created.time_since_epoch()).count());
+        bulk.put_unchecked("token_expired", std::chrono::duration_cast<std::chrono::seconds>(token->timestamp_expired.time_since_epoch()).count());
+        bulk.put_unchecked("token_use_count", token->use_count);
+        bulk.put_unchecked("token_max_uses", token->max_uses);
+        bulk.put_unchecked("token_issuer_database_id", token->issuer_database_id);
+        bulk.put_unchecked("token_description", token->description);
+
+        if(!new_command) {
+            bulk.put_unchecked("token_type", 0);
+            bulk.put_unchecked("token_id1", 0);
+            bulk.put_unchecked("token_id2", 0);
+        }
+    }
+
+    if(notify_index == 0) {
+        return ts::command_result{error::database_empty_result};
+    }
+
+    notify.put_unchecked(0, "token_count", total_tokens);
     this->sendCommand(notify);
     return command_result{error::ok};
+}
+
+command_result ConnectedClient::handleCommandTokenActionList(Command &cmd) {
+    CMD_REQ_SERVER;
+    CMD_RESET_IDLE;
+    CMD_CHK_AND_INC_FLOOD_POINTS(5);
+
+    auto& token_manager = this->server->getTokenManager();
+    std::shared_ptr<token::Token> token_info{};
+    if(cmd[0].has("token_id")) {
+        token_info = this->server->getTokenManager().load_token_by_id(cmd["token_id"].as<token::TokenId>(), true);
+    } else if(cmd[0].has("token")) {
+        token_info = this->server->getTokenManager().load_token(cmd["token"], true);
+    }
+    if(!token_info) {
+        return ts::command_result{error::token_invalid_id};
+    }
+
+    if(token_info->issuer_database_id != this->getClientDatabaseId()) {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_token_list_all, 1);
+    }
+
+    std::deque<TokenAction> actions{};
+    if(!token_manager.query_token_actions(token_info->id, actions)) {
+        return ts::command_result{error::vs_critical};
+    }
+
+    ts::command_builder notify{this->notify_response_command("notifytokenactions")};
+    for(size_t index{0}; index < actions.size(); index++) {
+        auto bulk = notify.bulk(index);
+        auto& action = actions[index];
+
+        bulk.put_unchecked("action_type", (uint8_t) action.type);
+        bulk.put_unchecked("action_id", action.id);
+        bulk.put_unchecked("action_id1", action.id1);
+        bulk.put_unchecked("action_id2", action.id2);
+        bulk.put_unchecked("action_text", action.text);
+    }
+    this->sendCommand(notify);
+    return command_result{error::ok};
+}
+
+/**
+ *
+ * @param result Should already contain cmd.bulkCount() results
+ * @param cmd
+ * @param token_description
+ * @param max_uses
+ * @param timestamp_expired
+ * @param actions
+ * @return
+ */
+ts::command_result parseTokenParameters(
+        ts::command_result_bulk& result,
+        Command &cmd,
+        std::optional<std::string>& token_description,
+        std::optional<size_t>& max_uses,
+        std::optional<std::chrono::system_clock::time_point>& timestamp_expired,
+        std::vector<token::TokenAction>& actions
+) {
+    actions.reserve(cmd.bulkCount());
+
+    /* legacy (should not be provided on token edit) */
+    if(cmd[0].has("tokentype")) {
+        auto ttype = cmd["tokentype"].as<uint32_t>();
+        auto gId = cmd["tokenid1"].as<GroupId>();
+        auto cId = cmd["tokenid2"].as<ChannelId>();
+
+        if(ttype == 0) {
+            auto& action = actions.emplace_back();
+            action.type = token::ActionType::AddServerGroup;
+            action.id1 = gId;
+        } else if(ttype == 1) {
+            auto& action = actions.emplace_back();
+            action.type = token::ActionType::SetChannelGroup;
+            action.id1 = gId;
+            action.id2 = cId;
+        } else {
+            result.set_result(0, ts::command_result{error::parameter_invalid, "tokentype"});
+        }
+    } else {
+        for(size_t index{0}; index < cmd.bulkCount(); index++) {
+            auto& action = actions.emplace_back();
+            action.id = cmd[index].has("action_id") ? cmd[index]["action_id"] : 0;
+
+            if(!cmd[index].has("action_type")) {
+                if(action.id > 0) {
+                    /* we want to delete the action */
+                    action.type = token::ActionType::ActionDeleted;
+                    continue;
+                }
+
+                /* Missing the parameter action type */
+                action.type = token::ActionType::ActionIgnore;
+                if(index == 0) {
+                    /* no actions provided */
+                    break;
+                } else {
+                    result.set_result(index, ts::command_result{error::parameter_missing, "action_type"});
+                    continue;
+                }
+            }
+
+            action.type = cmd[index]["action_type"];
+            switch(action.type) {
+                case token::ActionType::AddServerGroup:
+                case token::ActionType::RemoveServerGroup:
+                case token::ActionType::SetChannelGroup:
+                case token::ActionType::AllowChannelJoin:
+                    break;
+
+                case token::ActionType::ActionSqlFailed:
+                case token::ActionType::ActionDeleted:
+                case token::ActionType::ActionIgnore:
+                default:
+                    result.set_result(index, ts::command_result{error::parameter_invalid, "action_type"});
+                    continue;
+            }
+
+            if(cmd[index].has("action_id1")) {
+                action.id1 = cmd[index]["action_id1"];
+            }
+
+            if(cmd[index].has("action_id2")) {
+                action.id2 = cmd[index]["action_id2"];
+            }
+
+            if(cmd[index].has("action_text")) {
+                action.text = cmd[index]["action_text"].string();
+            }
+        }
+    }
+
+    if(cmd[0].has("token_description")) {
+        token_description = { cmd["token_description"].string() };
+    } else if(cmd[0].has("tokendescription")) {
+        token_description = { cmd["tokendescription"].string() };
+    }
+
+    if(token_description.has_value() && token_description->length() > 255) {
+        return ts::command_result{error::parameter_invalid, "token_description"};
+    }
+
+    if(cmd[0].has("token_max_uses")) {
+        max_uses = { cmd["token_max_uses"].as<size_t>() };
+    }
+
+    if(cmd[0].has("token_expired")) {
+        auto seconds = cmd["token_expired"].as<uint64_t>();
+        timestamp_expired = { std::chrono::system_clock::time_point{} + std::chrono::seconds{seconds} };
+    }
+
+    return ts::command_result{error::ok};
+}
+
+/**
+ * Check if the client has permissions to do such actions.
+ * If not the toke will be set to ignored and a proper error will be emplaced
+ */
+void check_token_action_permissions(const std::shared_ptr<ConnectedClient>& client, ts::command_result_bulk& result, std::vector<token::TokenAction>& actions) {
+    for(size_t index{0}; index < actions.size(); index++) {
+        auto& action = actions[index];
+
+        switch(action.type) {
+            case ActionType::AddServerGroup: {
+                auto target_group = client->getServer()->getGroupManager()->findGroup(action.id1);
+                if(!target_group || target_group->type() == GroupType::GROUP_TYPE_TEMPLATE || target_group->target() != GroupTarget::GROUPTARGET_SERVER) {
+                    action.type = ActionType::ActionIgnore;
+                    result.set_result(index, ts::command_result{error::group_invalid_id});
+                    break;
+                }
+
+                if(!target_group->permission_granted(permission::i_server_group_needed_member_add_power, client->calculate_permission(permission::i_server_group_member_add_power, 0), true)) {
+                    action.type = ActionType::ActionIgnore;
+                    result.set_result(index, ts::command_result{permission::i_server_group_member_add_power});
+                    break;
+                }
+
+                break;
+            }
+
+            case ActionType::RemoveServerGroup: {
+                auto target_group = client->getServer()->getGroupManager()->findGroup(action.id1);
+                if(!target_group || target_group->type() == GroupType::GROUP_TYPE_TEMPLATE || target_group->target() != GroupTarget::GROUPTARGET_SERVER) {
+                    action.type = ActionType::ActionIgnore;
+                    result.set_result(index, ts::command_result{error::group_invalid_id});
+                    break;
+                }
+
+                if(!target_group->permission_granted(permission::i_server_group_needed_member_remove_power, client->calculate_permission(permission::i_server_group_member_remove_power, 0), true)) {
+                    action.type = ActionType::ActionIgnore;
+                    result.set_result(index, ts::command_result{permission::i_server_group_member_remove_power});
+                    break;
+                }
+
+                break;
+            }
+
+            case ActionType::SetChannelGroup: {
+                auto target_group = client->getServer()->getGroupManager()->findGroup(action.id1);
+                if(!target_group || target_group->type() == GroupType::GROUP_TYPE_TEMPLATE || target_group->target() != GroupTarget::GROUPTARGET_CHANNEL) {
+                    action.type = ActionType::ActionIgnore;
+                    result.set_result(index, ts::command_result{error::group_invalid_id});
+                    break;
+                }
+
+                auto granted_permission = client->calculate_permission(permission::i_channel_group_member_add_power, action.id2);
+                if(!target_group->permission_granted(permission::i_channel_group_needed_member_add_power, granted_permission, true)) {
+                    action.type = ActionType::ActionIgnore;
+                    result.set_result(index, ts::command_result{permission::i_channel_group_member_add_power});
+                    break;
+                }
+
+                {
+                    std::shared_lock tree_lock{client->getServer()->get_channel_tree_lock()};
+                    auto target_channel = client->getServer()->getChannelTree()->findChannel(action.id2);
+                    tree_lock.unlock();
+
+                    if(!target_channel) {
+                        action.type = ActionType::ActionIgnore;
+                        result.set_result(index, ts::command_result{error::channel_invalid_id});
+                        break;
+                    }
+                }
+
+                break;
+            }
+
+            case ActionType::AllowChannelJoin: {
+                std::shared_lock tree_lock{client->getServer()->get_channel_tree_lock()};
+                auto target_channel = client->getServer()->getChannelTree()->findChannel(action.id2);
+
+                if(!target_channel) {
+                    action.type = ActionType::ActionIgnore;
+                    result.set_result(index, ts::command_result{error::channel_invalid_id});
+                    break;
+                }
+
+                auto join_permission = client->calculate_and_get_join_state(target_channel);
+                if(join_permission != permission::ok) {
+                    action.type = ActionType::ActionIgnore;
+                    result.set_result(index, ts::command_result{join_permission});
+                    break;
+                }
+
+                if(client->getType() == ClientType::CLIENT_QUERY && !action.text.empty()) {
+                    action.text = digest::sha1(action.text);
+                }
+
+                if(permission::v2::permission_granted(1, client->calculate_permission(permission::b_channel_join_ignore_password, target_channel->channelId()))) {
+                    action.text = "ignore";
+                } else if(!target_channel->passwordMatch(action.text, true)) {
+                    action.type = ActionType::ActionIgnore;
+                    result.set_result(index, ts::command_result{error::channel_invalid_password});
+                    break;
+                }
+                break;
+            }
+
+            case ActionType::ActionSqlFailed:
+            case ActionType::ActionIgnore:
+            case ActionType::ActionDeleted:
+            default:
+                continue;
+        }
+    }
 }
 
 command_result ConnectedClient::handleCommandTokenAdd(Command &cmd) {
     CMD_REQ_SERVER;
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
-    ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_token_add, 1);
 
-    TokenType ttype = static_cast<TokenType>(cmd["tokentype"].as<uint32_t>());
-    auto gId = cmd["tokenid1"].as<GroupId>();
-    auto cId = cmd["tokenid2"].as<ChannelId>();
-    string description = cmd["tokendescription"].string();
-
-    {
-        auto group = this->server->groups->findGroup(gId);
-        if(!group) return command_result{error::group_invalid_id};
-        if(group->type() == GroupType::GROUP_TYPE_TEMPLATE) return command_result{error::parameter_invalid, "invalid server group type"};
-
-        if(group->target() == GroupTarget::GROUPTARGET_SERVER)
-            ACTION_REQUIRES_GROUP_PERMISSION(group, permission::i_server_group_needed_member_add_power, permission::i_server_group_member_add_power, true);
-        else
-            ACTION_REQUIRES_GROUP_PERMISSION(group, permission::i_channel_group_needed_member_add_power, permission::i_channel_group_member_add_power, true);
+    auto client_tokens = this->server->tokenManager->client_token_count(this->getClientDatabaseId());
+    if(!permission::v2::permission_granted(client_tokens + 1, this->calculate_permission(permission::i_virtualserver_token_limit, 0), true)) {
+        return ts::command_result{permission::i_virtualserver_token_limit};
     }
-    if (ttype == TokenType::TOKEN_CHANNEL) {
-        if (!this->server->channelTree->findChannel(cId)) return command_result{error::channel_invalid_id, "Cant resolve channel"};
-    } else if (ttype == TokenType::TOKEN_SERVER);
-    else return command_result{error::parameter_invalid, "invalid token target type"};
 
+    std::vector<token::TokenAction> actions{};
+    actions.reserve(cmd.bulkCount());
 
-    auto result = this->server->tokenManager->createToken(ttype, gId, description, cId, cmd["token"]);
-    if (!result) return command_result{error::vs_critical};
+    std::optional<std::string> token_description{};
+    std::optional<size_t> max_uses{};
+    std::optional<std::chrono::system_clock::time_point> timestamp_expired{};
 
-    Command notify(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifytokenadd" : "");
-    notify["token"] = result->token;
+    ts::command_result_bulk result{};
+    result.emplace_result_n(cmd.bulkCount(), error::ok);
+
+    auto parse_result = parseTokenParameters(
+            result,
+            cmd,
+            token_description,
+            max_uses,
+            timestamp_expired,
+            actions
+    );
+
+    if(parse_result.has_error()) {
+        return parse_result;
+    }
+    parse_result.release_data();
+
+    check_token_action_permissions(this->ref(), result, actions);
+    auto token = this->server->getTokenManager().create_token(
+            this->getClientDatabaseId(),
+            token_description.value_or(""),
+            max_uses.value_or(0),
+            timestamp_expired.value_or(std::chrono::system_clock::time_point{})
+    );
+
+    if(!token) {
+        return ts::command_result{error::vs_critical};
+    }
+
+    ts::command_builder notify{this->notify_response_command("notifytokenadd")};
+    if(!actions.empty()) {
+        this->server->getTokenManager().add_token_actions(token->id, actions);
+
+        for(size_t index{0}; index < actions.size(); index++) {
+            auto& action = actions[index];
+            if(action.type == token::ActionType::ActionIgnore || action.type == token::ActionType::ActionDeleted) {
+                continue;
+            } else if(action.type == token::ActionType::ActionSqlFailed) {
+                result.set_result(index, ts::command_result{error::database_constraint});
+            } else {
+                notify.put_unchecked(index, "action_id", action.id);
+            }
+        }
+    }
+
+    notify.put_unchecked(0, "token", token->token);
+    notify.put_unchecked(0, "token_id", token->id);
     this->sendCommand(notify);
 
-    return command_result{error::ok};
+    return command_result{std::move(result)};
+}
+
+command_result ConnectedClient::handleCommandTokenEdit(Command &cmd) {
+    CMD_REQ_SERVER;
+    CMD_RESET_IDLE;
+    CMD_CHK_AND_INC_FLOOD_POINTS(15);
+
+    std::shared_ptr<token::Token> token{};
+    if(cmd[0].has("token_id")) {
+        token = this->server->getTokenManager().load_token_by_id(cmd["token_id"].as<token::TokenId>(), true);
+    } else if(cmd[0].has("token")) {
+        token = this->server->getTokenManager().load_token(cmd["token"], true);
+    }
+
+    if(!token) {
+        return ts::command_result{error::token_invalid_id};
+    }
+
+    if(token->issuer_database_id != this->getClientDatabaseId()) {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_token_edit_all, 1);
+    }
+
+    std::vector<token::TokenAction> actions{};
+    actions.reserve(cmd.bulkCount());
+
+    std::optional<std::string> token_description{};
+    std::optional<size_t> max_uses{};
+    std::optional<std::chrono::system_clock::time_point> timestamp_expired{};
+
+    ts::command_result_bulk result{};
+    result.emplace_result_n(cmd.bulkCount(), error::ok);
+
+    auto parse_result = parseTokenParameters(
+            result,
+            cmd,
+            token_description,
+            max_uses,
+            timestamp_expired,
+            actions
+    );
+
+    if(parse_result.has_error()) {
+        return parse_result;
+    }
+    parse_result.release_data();
+
+    /* filter actions for duplicates etc  */
+    {
+        std::deque<token::TokenAction> current_actions{};
+        if(!this->server->getTokenManager().query_token_actions(token->id, current_actions)) {
+            return ts::command_result{error::vs_critical};
+        }
+
+
+        for(const auto& action : actions) {
+            if (action.type == ActionType::ActionDeleted) {
+                auto index = std::find_if(current_actions.begin(), current_actions.end(), [&](const auto& caction) { return caction.id == action.id; });
+                if(index != current_actions.end()) {
+                    current_actions.erase(index);
+                }
+            }
+        }
+
+        size_t action_index{0};
+        for(auto& action : actions) {
+            switch(action.type) {
+                case ActionType::AddServerGroup:
+                case ActionType::RemoveServerGroup:
+                case ActionType::SetChannelGroup:
+                case ActionType::AllowChannelJoin: {
+                    auto index = std::find_if(current_actions.begin(), current_actions.end(), [&](const TokenAction& caction) {
+                        if(caction.type != action.type) {
+                            return false;
+                        }
+
+                        if(caction.text != action.text) {
+                            return false;
+                        }
+
+                        if(caction.id1 != action.id1) {
+                            return false;
+                        }
+
+                        return caction.id2 == action.id2;
+                    });
+
+                    if(index != current_actions.end()) {
+                        action.type = ActionType::ActionIgnore;
+                        result.set_result(action_index, ts::command_result{error::database_no_modifications});
+                        break;
+                    }
+
+                    current_actions.push_back(action);
+                    break;
+                }
+
+                case ActionType::ActionSqlFailed:
+                case ActionType::ActionIgnore:
+                case ActionType::ActionDeleted:
+                default:
+                    break;
+            }
+
+            action_index++;
+        }
+    }
+
+    check_token_action_permissions(this->ref(), result, actions);
+
+    if(token_description.has_value() || max_uses.has_value() || timestamp_expired.has_value()) {
+        token->description = token_description.value_or(token->description);
+        token->max_uses = max_uses.value_or(token->max_uses);
+        token->timestamp_expired = timestamp_expired.value_or(token->timestamp_expired);
+
+        this->server->getTokenManager().save_token(token);
+    }
+
+    if(!actions.empty()) {
+        size_t new_actions{0};
+
+        std::vector<token::TokenActionId> actions_removed{};
+        actions_removed.reserve(actions.size());
+        for(const auto& action : actions) {
+            if(action.type == ActionType::ActionDeleted) {
+                actions_removed.push_back(action.id);
+            } else if(action.type == ActionType::ActionIgnore) {
+                /* just ignore the action */
+            } else {
+                new_actions++;
+            }
+        }
+
+        if(!actions_removed.empty()) {
+            this->server->getTokenManager().delete_token_actions(token->id, actions_removed);
+        }
+
+        if(new_actions > 0) {
+            this->server->getTokenManager().add_token_actions(token->id, actions);
+
+            ts::command_builder notify{this->notify_response_command("notifytokenedit")};
+            for(size_t index{0}; index < actions.size(); index++) {
+                auto& action = actions[index];
+                if(action.type == token::ActionType::ActionIgnore || action.type == token::ActionType::ActionDeleted) {
+                    continue;
+                } else if(action.type == token::ActionType::ActionSqlFailed) {
+                    result.set_result(0, ts::command_result{error::database_constraint});
+                } else {
+                    notify.put_unchecked(index, "action_id", action.id);
+                }
+            }
+            this->sendCommand(notify);
+        }
+    }
+
+    return command_result{std::move(result)};
 }
 
 command_result ConnectedClient::handleCommandTokenUse(Command &cmd) {
     CMD_REQ_SERVER;
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
-    ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_token_use, 1);
+    //ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_token_use, 1);
 
-    auto strToken = cmd["token"].string();
-    auto token = this->server->tokenManager->findToken(strToken);
-    if (!token) return command_result{error::token_invalid_id, "Invalid token. (Token not registered)"};
-    this->server->tokenManager->deleteToke(token->token);
+    auto& token_manager = this->server->getTokenManager();
 
-    auto serverGroup = this->server->groups->findGroup(token->groupId);
-    if (!serverGroup) return command_result{error::token_invalid_id, "Token invalid groupId"};
+    auto token = token_manager.load_token(cmd["token"], true);
+    if(!token) {
+        return ts::command_result{error::token_invalid_id};
+    }
+
+    if(token->is_expired()) {
+        return ts::command_result{error::token_expired};
+    }
+
+    if(token->use_limit_reached()) {
+        return ts::command_result{error::token_use_limit_exceeded};
+    }
+
     this->server->properties()[property::VIRTUALSERVER_ASK_FOR_PRIVILEGEKEY] = false; //TODO test if its the default token
-
-    std::shared_ptr<BasicChannel> channel = nullptr;
-    if (token->channelId != 0) {
-        channel = this->server->channelTree->findChannel(token->channelId);
-        if (!channel) return command_result{error::token_invalid_id, "Token invalid channelId"};
-
-        this->server->groups->setChannelGroup(this->getClientDatabaseId(), serverGroup, channel);
-    } else {
-        if(!this->server->groups->hasServerGroupAssigned(this->getClientDatabaseId(), serverGroup))
-            this->server->groups->addServerGroup(this->getClientDatabaseId(), serverGroup);
-        else {
-            return command_result{error::ok};
-        }
-    }
-
-    if (this->server->notifyClientPropertyUpdates(this->ref(), this->server->groups->update_server_group_property(this->ref(), true, this->getChannel()))) {
-        this->task_update_needed_permissions.enqueue();
-
-        {
-            for (auto &viewer : this->server->getClients()) {
-                if(viewer->isClientVisible(this->ref(), true))
-                    viewer->notifyServerGroupClientAdd(this->server->serverRoot, this->ref(), serverGroup);
-            }
-        }
-        this->notifyServerGroupClientAdd(this->server->serverRoot, this->ref(), serverGroup);
-    }
+    token_manager.log_token_use(token->id);
+    this->useToken(token->id);
 
     return command_result{error::ok};
 }
@@ -1121,23 +1601,32 @@ command_result ConnectedClient::handleCommandTokenDelete(Command &cmd) {
     CMD_REQ_SERVER;
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
-    ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_token_delete, 1);
 
-    auto strToken = cmd["token"].string();
-    auto token = this->server->tokenManager->findToken(strToken);
-    if (!token) return command_result{error::token_invalid_id, "Invalid token. (Token not registered)"};
-    this->server->tokenManager->deleteToke(token->token);
+    std::shared_ptr<token::Token> token{};
+    if(cmd[0].has("token_id")) {
+        token = this->server->getTokenManager().load_token_by_id(cmd["token_id"].as<token::TokenId>(), true);
+    } else if(cmd[0].has("token")) {
+        token = this->server->getTokenManager().load_token(cmd["token"], true);
+    }
+
+    if(!token) {
+        return ts::command_result{error::token_invalid_id};
+    }
+
+    if(token->issuer_database_id != this->getClientDatabaseId()) {
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_token_delete_all, 1);
+    }
+
+    this->server->getTokenManager().delete_token(token->id);
+
     if(token->token == this->server->properties()[property::VIRTUALSERVER_AUTOGENERATED_PRIVILEGEKEY].as<string>()) {
         this->server->properties()[property::VIRTUALSERVER_AUTOGENERATED_PRIVILEGEKEY] = "";
         this->server->properties()[property::VIRTUALSERVER_ASK_FOR_PRIVILEGEKEY] = false;
         logMessage(this->getServerId(), "{} Deleting the default server token. Don't ask anymore for this a token!", CLIENT_STR_LOG_PREFIX);
     }
+
     return command_result{error::ok};
 }
-
-//start=0 duration=10
-//pattern=%asd%
-
 
 command_result ConnectedClient::handleCommandPluginCmd(Command &cmd) {
     CMD_REQ_SERVER;
