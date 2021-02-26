@@ -177,7 +177,7 @@ permission::v2::PermissionFlaggedValue DataClient::calculate_permission(
 }
 
 std::vector<std::shared_ptr<GroupAssignment>> DataClient::assignedServerGroups() {
-    if(!this->server) return serverInstance->getGroupManager()->getServerGroups(this->getClientDatabaseId(), this->getType());
+    if(!this->server) return serverInstance->getOldGroupManager()->getServerGroups(this->getClientDatabaseId(), this->getType());
     return this->server->groups->getServerGroups(this->getClientDatabaseId(), this->getType());
 }
 

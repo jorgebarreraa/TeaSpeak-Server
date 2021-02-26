@@ -47,7 +47,7 @@ namespace ts {
                 }
 
                 std::shared_ptr<ts::server::InternalClient> getInitialServerAdmin(){ return globalServerAdmin; }
-                std::shared_ptr<ts::GroupManager> getGroupManager(){ return groupManager; }
+                std::shared_ptr<ts::GroupManager> getOldGroupManager(){ return __old__groupManager; }
 
                 std::shared_ptr<ts::ServerChannelTree> getChannelTree() { return this->default_tree; }
                 std::shared_mutex& getChannelTreeLock() { return this->default_tree_lock; }
@@ -143,7 +143,7 @@ namespace ts {
                 std::shared_ptr<ts::Properties> default_server_properties = nullptr;
                 std::shared_ptr<ts::ServerChannelTree> default_tree = nullptr;
                 std::shared_mutex default_tree_lock;
-                std::shared_ptr<ts::GroupManager> groupManager = nullptr;
+                std::shared_ptr<ts::GroupManager> __old__groupManager = nullptr;
 
                 std::shared_ptr<ts::server::InternalClient> globalServerAdmin = nullptr;
                 std::shared_ptr<ConnectedClient> _musicRoot = nullptr;

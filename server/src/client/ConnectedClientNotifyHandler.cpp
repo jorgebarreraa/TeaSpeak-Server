@@ -45,7 +45,7 @@ bool ConnectedClient::notifyServerGroupList(bool as_notify) {
     Command cmd(as_notify ? "notifyservergrouplist" : "");
     int index = 0;
 
-    for (const auto& group : (this->server ? this->server->groups : serverInstance->getGroupManager().get())->availableServerGroups(true)) {
+    for (const auto& group : (this->server ? this->server->groups : serverInstance->getOldGroupManager().get())->availableServerGroups(true)) {
         if(group->target() == GroupTarget::GROUPTARGET_CHANNEL) {
             cmd[index]["cgid"] = group->groupId();
         } else {
@@ -171,7 +171,7 @@ bool ConnectedClient::notifyClientPermList(ClientDbId cldbid, const std::shared_
 bool ConnectedClient::notifyChannelGroupList(bool as_notify) {
     Command cmd(as_notify ? "notifychannelgrouplist" : "");
     int index = 0;
-    for (const auto &group : (this->server ? this->server->groups : serverInstance->getGroupManager().get())->availableChannelGroups(true)) {
+    for (const auto &group : (this->server ? this->server->groups : serverInstance->getOldGroupManager().get())->availableChannelGroups(true)) {
         if(group->target() == GroupTarget::GROUPTARGET_CHANNEL) {
             cmd[index]["cgid"] = group->groupId();
         } else {

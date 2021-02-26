@@ -635,5 +635,5 @@ void QueryClient::disconnect_from_virtual_server(const std::string& reason) {
         this->loadDataForCurrentServer();
     }
 
-    serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
+    serverInstance->getOldGroupManager()->enableCache(this->getClientDatabaseId());
 }

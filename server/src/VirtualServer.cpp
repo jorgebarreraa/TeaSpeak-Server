@@ -187,7 +187,7 @@ bool VirtualServer::initialize(bool test_properties) {
     channelTree = new ServerChannelTree(self.lock(), this->sql);
     channelTree->loadChannelsFromDatabase();
 
-    this->groups = new GroupManager(self.lock(), this->sql, serverInstance->getGroupManager());
+    this->groups = new GroupManager(self.lock(), this->sql, serverInstance->getOldGroupManager());
     if(!this->groups->loadGroupFormDatabase()){ //TODO exception etc
         logCritical(this->serverId, "Cant setup group manager!");
         return false;
@@ -1137,7 +1137,7 @@ bool VirtualServer::resetPermissions(std::string& new_permission_token) {
         threads::MutexLock lock(this->getGroupManager()->cacheLock);
         this->getGroupManager()->deleteAllGroups();
         deque<shared_ptr<Group>> saved_groups;
-        for(const auto& group : serverInstance->getGroupManager()->availableGroups(false)){
+        for(const auto& group : serverInstance->getOldGroupManager()->availableGroups(false)){
             if(group->type() != GroupType::GROUP_TYPE_TEMPLATE) continue;
 
             debugMessage(this->serverId, "Copy default group {{Id: {}, Type: {}, Target: {}, Name: {}}} to server", group->groupId(), group->type(), group->target(), group->name());
@@ -1146,32 +1146,32 @@ bool VirtualServer::resetPermissions(std::string& new_permission_token) {
     }
 
     //Server admin
-    auto default_server_admin = serverInstance->getGroupManager()->findGroup(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_SERVERADMIN_GROUP].as<GroupId>());
-    auto default_server_music = serverInstance->getGroupManager()->findGroup(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as<GroupId>());
-    auto default_server_guest = serverInstance->getGroupManager()->findGroup(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_SERVERDEFAULT_GROUP].as<GroupId>());
+    auto default_server_admin = serverInstance->getOldGroupManager()->findGroup(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_SERVERADMIN_GROUP].as<GroupId>());
+    auto default_server_music = serverInstance->getOldGroupManager()->findGroup(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as<GroupId>());
+    auto default_server_guest = serverInstance->getOldGroupManager()->findGroup(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_SERVERDEFAULT_GROUP].as<GroupId>());
 
-    auto default_channel_admin = serverInstance->getGroupManager()->findGroup(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELADMIN_GROUP].as<GroupId>());
-    auto default_channel_guest = serverInstance->getGroupManager()->findGroup(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELDEFAULT_GROUP].as<GroupId>());
+    auto default_channel_admin = serverInstance->getOldGroupManager()->findGroup(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELADMIN_GROUP].as<GroupId>());
+    auto default_channel_guest = serverInstance->getOldGroupManager()->findGroup(serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELDEFAULT_GROUP].as<GroupId>());
 
     if(!default_server_guest) {
         logCritical(0, "Missing default server guest template group!");
-        assert(!serverInstance->getGroupManager()->availableChannelGroups().empty());
+        assert(!serverInstance->getOldGroupManager()->availableChannelGroups().empty());
 
-        default_server_guest = serverInstance->getGroupManager()->availableServerGroups().front();
+        default_server_guest = serverInstance->getOldGroupManager()->availableServerGroups().front();
         logCritical(0, "Using group {} as default server guest group for server {}.", default_server_guest->name(), this->serverId);
     }
     if(!default_channel_admin) {
         logCritical(0, "Missing default channel guest template group!");
-        assert(!serverInstance->getGroupManager()->availableChannelGroups().empty());
+        assert(!serverInstance->getOldGroupManager()->availableChannelGroups().empty());
 
-        default_channel_admin = serverInstance->getGroupManager()->availableChannelGroups().front();
+        default_channel_admin = serverInstance->getOldGroupManager()->availableChannelGroups().front();
         logCritical(0, "Using group {} as channel server guest group for server {}.", default_channel_admin->name(), this->serverId);
     }
     if(!default_server_music) {
         logCritical(0, "Missing default channel guest template group!");
-        assert(!serverInstance->getGroupManager()->availableChannelGroups().empty());
+        assert(!serverInstance->getOldGroupManager()->availableChannelGroups().empty());
 
-        default_server_music = serverInstance->getGroupManager()->availableChannelGroups().front();
+        default_server_music = serverInstance->getOldGroupManager()->availableChannelGroups().front();
         logCritical(0, "Using group {} as channel server guest group for server {}.", default_server_music->name(), this->serverId);
     }
 

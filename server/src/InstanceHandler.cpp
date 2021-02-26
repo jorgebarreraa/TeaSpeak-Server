@@ -128,10 +128,10 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
     dynamic_pointer_cast<InternalClient>(this->_musicRoot)->initialize_weak_reference(this->_musicRoot);
 
     {
-        this->groupManager = std::make_shared<GroupManager>(nullptr, this->getSql());
-        this->groupManager->loadGroupFormDatabase();
+        this->__old__groupManager = std::make_shared<GroupManager>(nullptr, this->getSql());
+        this->__old__groupManager->loadGroupFormDatabase();
 
-        if (this->groupManager->availableServerGroups(false).empty()) {
+        if (this->__old__groupManager->availableServerGroups(false).empty()) {
             if(!this->setupDefaultGroups()){
                 logCritical(LOG_INSTANCE, "Could not setup server instance! Stopping...");
                 mainThreadActive = false;
@@ -140,24 +140,24 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
         }
 
         debugMessage(LOG_INSTANCE, "Instance admin group id " + to_string(this->properties()[property::SERVERINSTANCE_ADMIN_SERVERQUERY_GROUP].as<GroupId>()));
-        auto instance_server_admin = this->groupManager->findGroup(this->properties()[property::SERVERINSTANCE_ADMIN_SERVERQUERY_GROUP].as<GroupId>());
+        auto instance_server_admin = this->__old__groupManager->findGroup(this->properties()[property::SERVERINSTANCE_ADMIN_SERVERQUERY_GROUP].as<GroupId>());
         if (!instance_server_admin) {
-            instance_server_admin = this->groupManager->availableServerGroups(false).front();
+            instance_server_admin = this->__old__groupManager->availableServerGroups(false).front();
             logCritical(LOG_INSTANCE, "Missing instance server admin group! Using first available (" + (instance_server_admin ? instance_server_admin->name() : "nil") + ")");
         }
-        if(this->groupManager->listGroupAssignments(this->globalServerAdmin->getClientDatabaseId()).empty())
-            this->groupManager->addServerGroup(this->globalServerAdmin->getClientDatabaseId(), instance_server_admin);
+        if(this->__old__groupManager->listGroupAssignments(this->globalServerAdmin->getClientDatabaseId()).empty())
+            this->__old__groupManager->addServerGroup(this->globalServerAdmin->getClientDatabaseId(), instance_server_admin);
 
         debugMessage(LOG_INSTANCE, "Server guest group id " + to_string(this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as<GroupId>()));
-        auto instance_server_guest = this->groupManager->findGroup(this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as_save<GroupId>());
+        auto instance_server_guest = this->__old__groupManager->findGroup(this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as_save<GroupId>());
         if (!instance_server_guest) {
-            instance_server_guest = this->groupManager->availableServerGroups(false).front();
+            instance_server_guest = this->__old__groupManager->availableServerGroups(false).front();
             logCritical(LOG_INSTANCE, "Missing instance server guest group! Using first available (" + (instance_server_guest ? instance_server_guest->name() : "nil") + ")");
         }
         this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP] = instance_server_guest->groupId();
 
         debugMessage(LOG_INSTANCE, "Server music group id " + to_string(this->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as<GroupId>()));
-        auto instance_server_music = this->groupManager->findGroup(this->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as_save<GroupId>());
+        auto instance_server_music = this->__old__groupManager->findGroup(this->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as_save<GroupId>());
         if (!instance_server_music) {
             instance_server_music = instance_server_guest;
             logCritical(LOG_INSTANCE, "Missing instance server music group! Using serverguest (" + (instance_server_music ? instance_server_music->name() : "nil") + ")");
@@ -214,7 +214,7 @@ InstanceHandler::~InstanceHandler() {
     delete this->banMgr;
     delete this->dbHelper;
 
-    groupManager = nullptr;
+    __old__groupManager = nullptr;
     globalServerAdmin = nullptr;
     _musicRoot = nullptr;
 
@@ -554,12 +554,12 @@ void InstanceHandler::tickInstance() {
 }
 
 void InstanceHandler::save_group_permissions() {
-    auto groups = this->getGroupManager()->availableGroups(false);
+    auto groups = this->getOldGroupManager()->availableGroups(false);
     for(auto& group : groups) {
         auto permissions = group->permissions();
         if(permissions->require_db_updates()) {
             auto begin = system_clock::now();
-            serverInstance->databaseHelper()->saveGroupPermissions(nullptr, group->groupId(), permissions);
+            serverInstance->databaseHelper()->saveGroupPermissions(0, group->groupId(), 0, permissions);
             auto end = system_clock::now();
             debugMessage(0, "Saved instance group permissions for group {} ({}) in {}ms", group->groupId(), group->name(), duration_cast<milliseconds>(end - begin).count());
         }
@@ -899,7 +899,7 @@ std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlag
     //TODO: Negate?
     //TODO: May move this part to the instance?
 
-    auto server_groups = this->getGroupManager()->getServerGroups(cldbid, type);
+    auto server_groups = this->getOldGroupManager()->getServerGroups(cldbid, type);
     for(const auto& permission : permissions) {
         permission::v2::PermissionFlaggedValue value{0, false};
 

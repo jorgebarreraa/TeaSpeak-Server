@@ -134,6 +134,10 @@ set(SERVER_SOURCE_FILES
         src/snapshots/music.cpp
         src/snapshots/parser.cpp
 
+        src/groups/Group.cpp
+        src/groups/GroupManager.cpp
+        src/groups/GroupAssignmentManager.cpp
+
         src/manager/ActionLogger.cpp
         src/manager/ActionLoggerImpl.cpp
 

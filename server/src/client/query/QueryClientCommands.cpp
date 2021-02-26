@@ -248,7 +248,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
             this->server->unregisterClient(this->ref(), "login", tree_lock);
         }
         this->server->groups->disableCache(this->getClientDatabaseId());
-    } else serverInstance->getGroupManager()->disableCache(this->getClientDatabaseId());
+    } else serverInstance->getOldGroupManager()->disableCache(this->getClientDatabaseId());
 
     logMessage(LOG_QUERY, "Got new authenticated client. Username: {}, Unique-ID: {}, Bounded Server: {}", account->username, account->unique_id, account->bound_server);
 
@@ -292,7 +292,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
             this->task_update_needed_permissions.enqueue();
         }
     } else {
-        serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
+        serverInstance->getOldGroupManager()->enableCache(this->getClientDatabaseId());
         this->task_update_needed_permissions.enqueue();
     }
 
@@ -318,7 +318,7 @@ command_result QueryClient::handleCommandLogout(Command &) {
             this->server->unregisterClient(this->ref(), "logout", tree_lock);
         }
         this->server->groups->disableCache(this->getClientDatabaseId());
-    } else serverInstance->getGroupManager()->disableCache(this->getClientDatabaseId());
+    } else serverInstance->getOldGroupManager()->disableCache(this->getClientDatabaseId());
 
     this->properties()[property::CLIENT_UNIQUE_IDENTIFIER] = "UnknownQuery"; //TODO load from table
     this->properties()[property::CLIENT_NICKNAME] = string() + "ServerQuery#" + this->getLoggingPeerIp() + "/" + to_string(ntohs(this->getPeerPort()));
@@ -346,7 +346,7 @@ command_result QueryClient::handleCommandLogout(Command &) {
             this->task_update_needed_permissions.enqueue();
         }
     } else {
-        serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
+        serverInstance->getOldGroupManager()->enableCache(this->getClientDatabaseId());
         this->task_update_needed_permissions.enqueue();
     }
 
@@ -419,7 +419,7 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
             this->task_update_needed_permissions.enqueue();
         }
     } else {
-        serverInstance->getGroupManager()->enableCache(this->getClientDatabaseId());
+        serverInstance->getOldGroupManager()->enableCache(this->getClientDatabaseId());
         this->task_update_needed_permissions.enqueue();
     }
 

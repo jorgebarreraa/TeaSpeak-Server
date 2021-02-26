@@ -136,7 +136,7 @@ command_result ConnectedClient::handleCommandChannelGroupAdd(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_channelgroup_create, 1);
 
-    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getGroupManager().get();
+    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getOldGroupManager().get();
 
     log::GroupType log_group_type;
     if (cmd["type"].as<GroupType>() == GroupType::GROUP_TYPE_QUERY) {
@@ -203,7 +203,7 @@ command_result ConnectedClient::handleCommandChannelGroupCopy(Command &cmd) {
 
     auto ref_server = this->server;
 
-    auto group_manager = this->server ? this->server->groups : serverInstance->getGroupManager().get();
+    auto group_manager = this->server ? this->server->groups : serverInstance->getOldGroupManager().get();
 
     auto source_group_id = cmd["scgid"].as<GroupId>();
     auto source_group = group_manager->findGroup(source_group_id);
@@ -338,7 +338,7 @@ command_result ConnectedClient::handleCommandChannelGroupRename(Command &cmd) {
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getGroupManager().get();
+    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getOldGroupManager().get();
     auto channel_group = group_manager->findGroup(cmd["cgid"].as<GroupId>());
     if (!channel_group || channel_group->target() != GROUPTARGET_CHANNEL)
         return command_result{error::parameter_invalid, "invalid channel group id"};
@@ -373,7 +373,7 @@ command_result ConnectedClient::handleCommandChannelGroupDel(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_channelgroup_delete, 1);
 
-    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getGroupManager().get();
+    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getOldGroupManager().get();
     auto channel_group = group_manager->findGroup(cmd["cgid"].as<GroupId>());
     if (!channel_group || channel_group->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "invalid channel group id"};
 
@@ -508,7 +508,7 @@ command_result ConnectedClient::handleCommandChannelGroupPermList(Command &cmd) 
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_channelgroup_permission_list, 1);
 
-    auto channelGroup = (this->server ? this->server->groups : serverInstance->getGroupManager().get())->findGroup(cmd["cgid"].as<GroupId>());
+    auto channelGroup = (this->server ? this->server->groups : serverInstance->getOldGroupManager().get())->findGroup(cmd["cgid"].as<GroupId>());
     if (!channelGroup || channelGroup->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "invalid channel group id"};
     if (!this->notifyGroupPermList(channelGroup, cmd.hasParm("permsid"))) return command_result{error::database_empty_result};
 
@@ -522,7 +522,7 @@ command_result ConnectedClient::handleCommandChannelGroupPermList(Command &cmd) 
 command_result ConnectedClient::handleCommandChannelGroupAddPerm(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getGroupManager().get();
+    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getOldGroupManager().get();
     auto channelGroup = group_manager->findGroup(cmd["cgid"].as<GroupId>());
     if (!channelGroup || channelGroup->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "invalid channel group id"};
     ACTION_REQUIRES_GROUP_PERMISSION(channelGroup, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
@@ -574,7 +574,7 @@ command_result ConnectedClient::handleCommandChannelGroupAddPerm(Command &cmd) {
 
 command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
-    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getGroupManager().get();
+    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getOldGroupManager().get();
     auto channelGroup = group_manager->findGroup(cmd["cgid"].as<GroupId>());
     if (!channelGroup || channelGroup->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid, "invalid channel group id"};
     ACTION_REQUIRES_GROUP_PERMISSION(channelGroup, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
