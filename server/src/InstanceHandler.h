@@ -32,7 +32,38 @@ namespace ts {
             class ActionLogger;
         }
 
+        namespace groups {
+            class GroupManager;
+        }
+
         class ServerCommandExecutor;
+        class InstanceHandler;
+
+        struct InstancePermissionHelper {
+            public:
+                explicit InstancePermissionHelper(InstanceHandler*);
+
+                permission::v2::PermissionFlaggedValue calculate_permission(
+                        permission::PermissionType,
+                        ClientDbId,
+                        ClientType type,
+                        ChannelId channel,
+                        bool granted = false,
+                        std::shared_ptr<CalculateCache> cache = nullptr
+                ) const;
+
+                std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
+                        const std::deque<permission::PermissionType>&,
+                        ClientDbId,
+                        ClientType type,
+                        ChannelId channel,
+                        bool granted = false,
+                        std::shared_ptr<CalculateCache> cache = nullptr
+                ) const;
+
+            private:
+                InstanceHandler* instance;
+        };
 
         class InstanceHandler {
             public:
@@ -47,7 +78,7 @@ namespace ts {
                 }
 
                 std::shared_ptr<ts::server::InternalClient> getInitialServerAdmin(){ return globalServerAdmin; }
-                std::shared_ptr<ts::GroupManager> getOldGroupManager(){ return __old__groupManager; }
+                const auto& group_manager(){ return this->group_manager_; }
 
                 std::shared_ptr<ts::ServerChannelTree> getChannelTree() { return this->default_tree; }
                 std::shared_mutex& getChannelTreeLock() { return this->default_tree_lock; }
@@ -87,24 +118,7 @@ namespace ts {
                 std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
 
                 [[nodiscard]] inline const auto& server_command_executor() { return this->server_command_executor_; }
-
-                permission::v2::PermissionFlaggedValue calculate_permission(
-                        permission::PermissionType,
-                        ClientDbId,
-                        ClientType type,
-                        ChannelId channel,
-                        bool granted = false,
-                        std::shared_ptr<CalculateCache> cache = nullptr
-                );
-
-                std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
-                        const std::deque<permission::PermissionType>&,
-                        ClientDbId,
-                        ClientType type,
-                        ChannelId channel,
-                        bool granted = false,
-                        std::shared_ptr<CalculateCache> cache = nullptr
-                );
+                [[nodiscard]] inline const auto& permission_helper() { return this->permission_helper_; }
 
                 [[nodiscard]] inline std::shared_ptr<license::LicenseService> license_service() { return this->license_service_; }
             private:
@@ -141,9 +155,12 @@ namespace ts {
                 std::shared_ptr<weblist::WebListManager> web_list = nullptr;
 
                 std::shared_ptr<ts::Properties> default_server_properties = nullptr;
-                std::shared_ptr<ts::ServerChannelTree> default_tree = nullptr;
                 std::shared_mutex default_tree_lock;
-                std::shared_ptr<ts::GroupManager> __old__groupManager = nullptr;
+                std::shared_ptr<ts::ServerChannelTree> default_tree = nullptr;
+
+                InstancePermissionHelper permission_helper_;
+
+                std::shared_ptr<groups::GroupManager> group_manager_{nullptr};
 
                 std::shared_ptr<ts::server::InternalClient> globalServerAdmin = nullptr;
                 std::shared_ptr<ConnectedClient> _musicRoot = nullptr;
@@ -167,6 +184,7 @@ namespace ts {
                 void save_channel_permissions();
 
                 void loadWebCertificate();
+                bool validate_default_groups();
         };
     }
 }

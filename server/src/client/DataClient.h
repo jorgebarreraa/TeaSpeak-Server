@@ -19,6 +19,11 @@ namespace ts {
     namespace server {
         class VirtualServer;
 
+        namespace groups {
+            class ServerGroup;
+            class ChannelGroup;
+        }
+
         class DataClient {
                 friend class VirtualServer;
                 friend class QueryServer;
@@ -63,6 +68,7 @@ namespace ts {
 
 
                 PropertyWrapper properties(){ return { this->_properties }; }
+                [[nodiscard]] inline auto permissions(){ return this->clientPermissions; }
 
                 /* main permission calculate function */
                 /**
@@ -95,15 +101,20 @@ namespace ts {
                         std::shared_ptr<CalculateCache> cache = nullptr
                 );
 
-                virtual std::vector<std::shared_ptr<GroupAssignment>> assignedServerGroups();
-                virtual std::shared_ptr<GroupAssignment> assignedChannelGroup(const std::shared_ptr<BasicChannel> &);
-                virtual bool serverGroupAssigned(const std::shared_ptr<Group> &);
-                virtual bool channelGroupAssigned(const std::shared_ptr<Group> &, const std::shared_ptr<BasicChannel> &);
+                virtual std::vector<std::shared_ptr<groups::ServerGroup>> assignedServerGroups();
+                virtual std::shared_ptr<groups::ChannelGroup> assignedChannelGroup(const std::shared_ptr<BasicChannel> &);
+                virtual bool serverGroupAssigned(const std::shared_ptr<groups::ServerGroup> &);
+                virtual bool channelGroupAssigned(const std::shared_ptr<groups::ChannelGroup> &, const std::shared_ptr<BasicChannel> &);
 
                 virtual std::string getDisplayName() { return this->properties()[property::CLIENT_NICKNAME]; }
                 virtual std::string getLoginName() { return this->properties()[property::CLIENT_LOGIN_NAME]; }
                 virtual void setDisplayName(std::string displayName) { this->properties()[property::CLIENT_NICKNAME] = displayName; }
 
+                [[nodiscard]] inline std::shared_ptr<VirtualServer> getServer() { return this->server; }
+                [[nodiscard]] inline ServerId  getServerId() {
+                    auto server_ref = this->getServer();
+                    return server_ref ? server_ref->getServerId() : (ServerId) 0;
+                }
 
                 virtual ClientType getExternalType(){
                     uint8_t type = this->properties()[property::CLIENT_TYPE];

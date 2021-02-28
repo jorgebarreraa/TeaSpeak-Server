@@ -74,6 +74,8 @@ namespace ts::server::groups {
             GroupLoadResult load_data(bool /* initialize */ = false);
             void unload_data();
             void reset_groups(bool /* cleanup database */);
+
+            void save_permissions(size_t& /* total groups */, size_t& /* saved groups */);
         protected:
             std::shared_ptr<AbstractGroupManager> parent_manager_;
             DatabaseGroupTarget database_target_;
@@ -112,6 +114,25 @@ namespace ts::server::groups {
     class ServerGroupManager : public AbstractGroupManager {
         public:
             ServerGroupManager(const std::shared_ptr<GroupManager>& /* owner */, std::shared_ptr<ServerGroupManager> /* parent */);
+
+            [[nodiscard]] inline std::vector<std::shared_ptr<ServerGroup>> available_groups(GroupCalculateMode mode) {
+                std::vector<std::shared_ptr<ServerGroup>> result{};
+                if(auto manager{std::dynamic_pointer_cast<ServerGroupManager>(this->parent_manager_)}; manager && mode != GroupCalculateMode::LOCAL) {
+                    auto result_ = manager->available_groups(mode);
+                    result.reserve(result_.size());
+                    result.insert(result.end(), result_.begin(), result_.end());
+                }
+
+                {
+                    std::lock_guard group_lock{this->group_mutex_};
+                    result.reserve(this->groups_.size());
+                    for(const auto& group : this->groups_) {
+                        result.push_back(this->cast_result(group));
+                    }
+                }
+
+                return result;
+            }
 
             [[nodiscard]] inline std::shared_ptr<ServerGroup> find_group(GroupCalculateMode mode, GroupId group_id) {
                 return this->cast_result(this->find_group_(mode, group_id));
@@ -165,6 +186,25 @@ namespace ts::server::groups {
     class ChannelGroupManager : public AbstractGroupManager {
         public:
             ChannelGroupManager(const std::shared_ptr<GroupManager>& /* owner */, std::shared_ptr<ChannelGroupManager> /* parent */);
+
+            [[nodiscard]] inline std::vector<std::shared_ptr<ChannelGroup>> available_groups(GroupCalculateMode mode) {
+                std::vector<std::shared_ptr<ChannelGroup>> result{};
+                if(auto manager{std::dynamic_pointer_cast<ChannelGroupManager>(this->parent_manager_)}; manager && mode != GroupCalculateMode::LOCAL) {
+                    auto result_ = manager->available_groups(mode);
+                    result.reserve(result_.size());
+                    result.insert(result.end(), result_.begin(), result_.end());
+                }
+
+                {
+                    std::lock_guard group_lock{this->group_mutex_};
+                    result.reserve(this->groups_.size());
+                    for(const auto& group : this->groups_) {
+                        result.push_back(this->cast_result(group));
+                    }
+                }
+
+                return result;
+            }
 
             [[nodiscard]] inline std::shared_ptr<ChannelGroup> find_group(GroupCalculateMode mode, GroupId group_id) {
                 return this->cast_result(this->find_group_(mode, group_id));
@@ -226,6 +266,7 @@ namespace ts::server::groups {
             bool initialize(const std::shared_ptr<GroupManager>& /* self ref, */, std::string& /* error */);
 
             [[nodiscard]] inline const std::shared_ptr<GroupManager>& parent_manager() { return this->parent_manager_; }
+            void save_permissions();
 
             [[nodiscard]] inline GroupAssignmentManager& assignments() { return this->assignment_manager_; }
             [[nodiscard]] inline const std::shared_ptr<ServerGroupManager>& server_groups() { return this->server_groups_; }

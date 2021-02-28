@@ -5,6 +5,7 @@
 
 #include "./DataClient.h"
 #include "../InstanceHandler.h"
+#include "../groups/GroupManager.h"
 
 using namespace std;
 using namespace ts;
@@ -89,8 +90,9 @@ bool DataClient::loadDataForCurrentServer() {
         }
     });
 
-    if(this->properties()[property::CLIENT_DATABASE_ID].as<ClientDbId>() == 0)
+    if(this->properties()[property::CLIENT_DATABASE_ID].as<ClientDbId>() == 0) {
         return false;
+    }
 
     //Load general properties
     std::deque<ts::PropertyWrapper> copied;
@@ -117,7 +119,7 @@ bool DataClient::loadDataForCurrentServer() {
     }
     this->_properties->toggleSave(true);
 
-    this->clientPermissions = serverInstance->databaseHelper()->loadClientPermissionManager(ref_server, this->getClientDatabaseId());
+    this->clientPermissions = serverInstance->databaseHelper()->loadClientPermissionManager(ref_server->getServerId(), this->getClientDatabaseId());
 
     //Setup / fix stuff
 #if 0
@@ -165,39 +167,81 @@ std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlag
     if(ref_server) {
         return ref_server->calculate_permissions(permissions, this->getClientDatabaseId(), this->getType(), channel, granted, cache);
     } else {
-        return serverInstance->calculate_permissions(permissions, this->getClientDatabaseId(), this->getType(), channel, granted, cache);
+        return serverInstance->permission_helper().calculate_permissions(permissions, this->getClientDatabaseId(), this->getType(), channel, granted, cache);
     }
 }
 
 permission::v2::PermissionFlaggedValue DataClient::calculate_permission(
         permission::PermissionType permission, ChannelId channel, bool granted, std::shared_ptr<CalculateCache> cache) {
     auto result = this->calculate_permissions({permission}, channel, granted, cache);
-    if(result.empty()) return {0, false};
+    if(result.empty()) {
+        return {0, false};
+    }
     return result.back().second;
 }
 
-std::vector<std::shared_ptr<GroupAssignment>> DataClient::assignedServerGroups() {
-    if(!this->server) return serverInstance->getOldGroupManager()->getServerGroups(this->getClientDatabaseId(), this->getType());
-    return this->server->groups->getServerGroups(this->getClientDatabaseId(), this->getType());
+std::vector<std::shared_ptr<groups::ServerGroup>> DataClient::assignedServerGroups() {
+    auto ref_server = this->server;
+    auto group_manager = ref_server ? ref_server->group_manager() : serverInstance->group_manager();
+
+    auto assignments = group_manager->assignments().server_groups_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->getClientDatabaseId());
+
+    std::vector<std::shared_ptr<groups::ServerGroup>> result{};
+    result.reserve(assignments.size());
+
+    for(const auto& group_id : assignments) {
+        auto group = group_manager->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, group_id);
+        if(group) {
+            result.push_back(group);
+        }
+    }
+
+    return result;
 }
 
-std::shared_ptr<GroupAssignment> DataClient::assignedChannelGroup(const shared_ptr<BasicChannel> &channel) {
-    if(!this->server || !channel) return {};
-    return this->server->groups->getChannelGroup(this->getClientDatabaseId(), channel, true);
+std::shared_ptr<groups::ChannelGroup> DataClient::assignedChannelGroup(const shared_ptr<BasicChannel> &channel) {
+    auto ref_server = this->server;
+    assert(channel);
+    if(!channel || !ref_server) {
+        return nullptr;
+    }
+
+    std::shared_ptr<groups::ChannelGroup> result{};
+
+    auto group_manager = ref_server ? ref_server->group_manager() : serverInstance->group_manager();
+    auto channel_group_assignment = group_manager->assignments().channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->getClientDatabaseId(), channel->channelId());
+    if(channel_group_assignment.has_value()) {
+        result = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, channel_group_assignment->group_id);
+    }
+
+    if(!result) {
+        result = ref_server->default_channel_group();
+    }
+
+    assert(result);
+    return result;
 }
 
-bool DataClient::serverGroupAssigned(const shared_ptr<Group> &group) {
-    for(const auto &gr : this->assignedServerGroups())
-        if(gr->group == group) return true;
+bool DataClient::serverGroupAssigned(const shared_ptr<groups::ServerGroup> &group) {
+    auto ref_server = this->server;
+    auto group_manager = ref_server ? ref_server->group_manager() : serverInstance->group_manager();
+
+    auto assignments = group_manager->assignments().server_groups_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->getClientDatabaseId());
+    for(const auto& assigned_group_id : assignments) {
+        if(assigned_group_id == group->group_id()) {
+            return true;
+        }
+    }
+
     return false;
 }
 
-bool DataClient::channelGroupAssigned(const shared_ptr<Group> &group, const shared_ptr<BasicChannel> &channel) {
-    if(!channel) return false;
-    auto gr = this->assignedChannelGroup(channel);
-    sassert(gr);
-    if(!gr) return false;
-    return gr->group == group;
+bool DataClient::channelGroupAssigned(const shared_ptr<groups::ChannelGroup> &group, const shared_ptr<BasicChannel> &channel) {
+    if(!channel) {
+        return false;
+    }
+
+    return this->assignedChannelGroup(channel) == group;
 }
 
 std::string DataClient::getAvatarId() {

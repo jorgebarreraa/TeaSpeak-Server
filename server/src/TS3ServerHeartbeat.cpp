@@ -236,7 +236,7 @@ void VirtualServer::executeServerTick() {
         {
             BEGIN_TIMINGS();
 
-            auto groups = this->getGroupManager()->availableGroups(false);
+            auto groups = this->group_manager()->availableGroups(false);
             for(auto& group : groups) {
                 auto permissions = group->permissions();
                 if(permissions->require_db_updates()) {

@@ -67,9 +67,13 @@ namespace ts {
 
         class WebControlServer;
 
-
         namespace conversation {
             class ConversationManager;
+        }
+
+        namespace groups {
+            class ChannelGroup;
+            class GroupManager;
         }
 
         struct ServerState {
@@ -188,12 +192,14 @@ namespace ts {
 
                 inline ServerId getServerId(){ return this->serverId; }
                 inline ServerChannelTree* getChannelTree(){ return this->channelTree; }
-                inline GroupManager* getGroupManager() { return this->groups; }
                 inline rtc::Server& rtc_server() { return *this->rtc_server_; }
 
                 [[nodiscard]] inline auto& getTokenManager()  {
                     return *this->tokenManager;
                 }
+
+                [[nodiscard]] inline auto group_manager() { return this->groups_manager_; }
+                [[nodiscard]] std::shared_ptr<groups::ChannelGroup> default_channel_group();
 
                 bool notifyServerEdited(std::shared_ptr<ConnectedClient>, std::deque<std::string> keys);
                 bool notifyClientPropertyUpdates(std::shared_ptr<ConnectedClient>, const std::deque<const property::PropertyDescription*>& keys, bool selfNotify = true); /* execute only with at least channel tree read lock! */
@@ -343,7 +349,7 @@ namespace ts {
                 ServerChannelTree* channelTree = nullptr;
                 std::shared_mutex channel_tree_lock; /* lock if access channel tree! */
 
-                GroupManager* groups = nullptr;
+                std::shared_ptr<groups::GroupManager> groups_manager_{};
 
                 std::shared_ptr<ConnectedClient> serverRoot = nullptr;
                 std::shared_ptr<ConnectedClient> serverAdmin = nullptr;

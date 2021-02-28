@@ -443,9 +443,9 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
-    auto serverGroup = this->server->groups->findGroup(cmd["cgid"].as<GroupId>());
+    auto serverGroup = this->server->group_manager()->findGroup(cmd["cgid"].as<GroupId>());
     if (!serverGroup && cmd["cgid"].as<GroupId>() == 0)
-        serverGroup = this->server->groups->defaultGroup(GroupTarget::GROUPTARGET_CHANNEL);
+        serverGroup = this->server->group_manager()->defaultGroup(GroupTarget::GROUPTARGET_CHANNEL);
 
     if (!serverGroup || serverGroup->target() != GROUPTARGET_CHANNEL)
         return command_result{error::group_invalid_id};
@@ -481,7 +481,7 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
 
     std::shared_ptr<GroupAssignment> old_group;
     {
-        old_group = this->server->groups->getChannelGroupExact(target_cldbid, channel, false);
+        old_group = this->server->group_manager()->getChannelGroupExact(target_cldbid, channel, false);
         if(old_group) {
             auto channel_group_member_remove_power = this->calculate_permission(permission::i_channel_group_member_remove_power, channel_id);
             if(!old_group->group->permission_granted(permission::i_channel_group_needed_member_remove_power, channel_group_member_remove_power, true)) {
@@ -495,14 +495,14 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
         }
     }
 
-    this->server->groups->setChannelGroup(target_cldbid, serverGroup, channel);
+    this->server->group_manager()->setChannelGroup(target_cldbid, serverGroup, channel);
 
     std::shared_ptr<ConnectedClient> connected_client{};
     for (const auto &targetClient : this->server->findClientsByCldbId(target_cldbid)) {
         connected_client = targetClient;
 
         unique_lock client_channel_lock_w(targetClient->channel_lock);
-        auto updates = this->server->groups->update_server_group_property(targetClient, false, targetClient->getChannel()); /* needs a write lock */
+        auto updates = this->server->group_manager()->update_server_group_property(targetClient, false, targetClient->getChannel()); /* needs a write lock */
         client_channel_lock_w.unlock();
         shared_lock client_channel_lock_r(targetClient->channel_lock);
         auto result = this->server->notifyClientPropertyUpdates(targetClient, updates);
@@ -530,7 +530,7 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
                                                                                              target_cldbid, connected_client ? connected_client->getDisplayName() : ""
         );
     }
-    if(serverGroup != this->server->groups->defaultGroup(GroupTarget::GROUPTARGET_CHANNEL)) {
+    if(serverGroup != this->server->group_manager()->defaultGroup(GroupTarget::GROUPTARGET_CHANNEL)) {
         serverInstance->action_logger()->group_assignment_logger.log_group_assignment_add(this->getServerId(),
                                                                                           this->ref(), log::GroupTarget::CHANNEL,
                                                                                           serverGroup->groupId(), serverGroup->name(),
@@ -1241,7 +1241,7 @@ void check_token_action_permissions(const std::shared_ptr<ConnectedClient>& clie
 
         switch(action.type) {
             case ActionType::AddServerGroup: {
-                auto target_group = client->getServer()->getGroupManager()->findGroup(action.id1);
+                auto target_group = client->getServer()->group_manager()->findGroup(action.id1);
                 if(!target_group || target_group->type() == GroupType::GROUP_TYPE_TEMPLATE || target_group->target() != GroupTarget::GROUPTARGET_SERVER) {
                     action.type = ActionType::ActionIgnore;
                     result.set_result(index, ts::command_result{error::group_invalid_id});
@@ -1258,7 +1258,7 @@ void check_token_action_permissions(const std::shared_ptr<ConnectedClient>& clie
             }
 
             case ActionType::RemoveServerGroup: {
-                auto target_group = client->getServer()->getGroupManager()->findGroup(action.id1);
+                auto target_group = client->getServer()->group_manager()->findGroup(action.id1);
                 if(!target_group || target_group->type() == GroupType::GROUP_TYPE_TEMPLATE || target_group->target() != GroupTarget::GROUPTARGET_SERVER) {
                     action.type = ActionType::ActionIgnore;
                     result.set_result(index, ts::command_result{error::group_invalid_id});
@@ -1275,7 +1275,7 @@ void check_token_action_permissions(const std::shared_ptr<ConnectedClient>& clie
             }
 
             case ActionType::SetChannelGroup: {
-                auto target_group = client->getServer()->getGroupManager()->findGroup(action.id1);
+                auto target_group = client->getServer()->group_manager()->findGroup(action.id1);
                 if(!target_group || target_group->type() == GroupType::GROUP_TYPE_TEMPLATE || target_group->target() != GroupTarget::GROUPTARGET_CHANNEL) {
                     action.type = ActionType::ActionIgnore;
                     result.set_result(index, ts::command_result{error::group_invalid_id});
@@ -2043,7 +2043,7 @@ command_result ConnectedClient::handleCommandPermFind(Command &cmd) {
     perms.resize(entries.size());
 
     size_t index{0};
-    auto all_groups = this->server->groups->availableGroups(true);
+    auto all_groups = this->server->group_manager()->availableGroups(true);
     for(const auto& entry : entries) {
         auto& perm = perms[index++];
 
@@ -2183,9 +2183,9 @@ command_result ConnectedClient::handleCommandPermOverview(Command &cmd) {
     auto channel = this->server ? this->server->channelTree->findChannel(cmd["cid"]) : serverInstance->getChannelTree()->findChannel(cmd["cid"]);
     if(!channel) return command_result{error::channel_invalid_id};
 
-    auto server_groups = this->server->getGroupManager()->getServerGroups(client_dbid, ClientType::CLIENT_TEAMSPEAK);
-    auto channel_group = this->server->getGroupManager()->getChannelGroup(client_dbid, channel, true);
-    auto permission_manager = serverInstance->databaseHelper()->loadClientPermissionManager(this->getServer(), client_dbid);
+    auto server_groups = this->server->group_manager()->getServerGroups(client_dbid, ClientType::CLIENT_TEAMSPEAK);
+    auto channel_group = this->server->group_manager()->getChannelGroup(client_dbid, channel, true);
+    auto permission_manager = serverInstance->databaseHelper()->loadClientPermissionManager(this->getServerId(), client_dbid);
 
     Command result(this->getExternalType() == ClientType::CLIENT_TEAMSPEAK ? "notifypermoverview" : "");
     size_t index = 0;
@@ -2796,11 +2796,11 @@ command_result ConnectedClient::handleCommandQueryList(ts::Command &cmd) {
 
     auto global_list = permission::v2::permission_granted(1,
                 server ? server->calculate_permission(permission::b_client_query_list, this->getClientDatabaseId(), this->getType(), 0) :
-                serverInstance->calculate_permission(permission::b_client_query_list, this->getClientDatabaseId(), this->getType(), 0)
+                serverInstance->permission_helper().calculate_permission(permission::b_client_query_list, this->getClientDatabaseId(), this->getType(), 0)
     );
     auto own_list = global_list || permission::v2::permission_granted(1,
                 server ? server->calculate_permission(permission::b_client_query_list_own, this->getClientDatabaseId(), this->getType(), 0) :
-                serverInstance->calculate_permission(permission::b_client_query_list_own, this->getClientDatabaseId(), this->getType(), 0)
+                serverInstance->permission_helper().calculate_permission(permission::b_client_query_list_own, this->getClientDatabaseId(), this->getType(), 0)
     );
 
     if(!own_list && !global_list)
@@ -2861,7 +2861,7 @@ command_result ConnectedClient::handleCommandQueryCreate(ts::Command &cmd) {
             if(!permission::v2::permission_granted(1, server->calculate_permission(permission::b_client_query_create, this->getClientDatabaseId(), this->getType(), 0)))
                 return command_result{permission::b_client_query_create};
         } else {
-            if(!permission::v2::permission_granted(1, serverInstance->calculate_permission(permission::b_client_query_create, this->getClientDatabaseId(), this->getType(), 0)))
+            if(!permission::v2::permission_granted(1, serverInstance->permission_helper().calculate_permission(permission::b_client_query_create, this->getClientDatabaseId(), this->getType(), 0)))
                 return command_result{permission::b_client_query_create};
         }
 
@@ -2874,7 +2874,7 @@ command_result ConnectedClient::handleCommandQueryCreate(ts::Command &cmd) {
             if(!permission::v2::permission_granted(1, server->calculate_permission(permission::b_client_query_create_own, this->getClientDatabaseId(), this->getType(), 0)))
                 return command_result{permission::b_client_query_create_own};
         } else {
-            if(!permission::v2::permission_granted(1, serverInstance->calculate_permission(permission::b_client_query_create_own, this->getClientDatabaseId(), this->getType(), 0)))
+            if(!permission::v2::permission_granted(1, serverInstance->permission_helper().calculate_permission(permission::b_client_query_create_own, this->getClientDatabaseId(), this->getType(), 0)))
                 return command_result{permission::b_client_query_create_own};
         }
     }
@@ -2910,11 +2910,11 @@ command_result ConnectedClient::handleCommandQueryDelete(ts::Command &cmd) {
 
     auto delete_all = permission::v2::permission_granted(1,
                 server ? server->calculate_permission(permission::b_client_query_delete, this->getClientDatabaseId(), this->getType(), 0) :
-                serverInstance->calculate_permission(permission::b_client_query_delete, this->getClientDatabaseId(), this->getType(), 0)
+                serverInstance->permission_helper().calculate_permission(permission::b_client_query_delete, this->getClientDatabaseId(), this->getType(), 0)
     );
     auto delete_own = delete_all || permission::v2::permission_granted(1,
                 server ? server->calculate_permission(permission::b_client_query_delete_own, this->getClientDatabaseId(), this->getType(), 0) :
-                serverInstance->calculate_permission(permission::b_client_query_delete_own, this->getClientDatabaseId(), this->getType(), 0)
+                serverInstance->permission_helper().calculate_permission(permission::b_client_query_delete_own, this->getClientDatabaseId(), this->getType(), 0)
     );
 
     if(account->unique_id == this->getUid()) {
@@ -2946,11 +2946,11 @@ command_result ConnectedClient::handleCommandQueryRename(ts::Command &cmd) {
 
     auto rename_all = permission::v2::permission_granted(1,
                 server ? server->calculate_permission(permission::b_client_query_rename, this->getClientDatabaseId(), this->getType(), 0) :
-                serverInstance->calculate_permission(permission::b_client_query_rename, this->getClientDatabaseId(), this->getType(), 0)
+                serverInstance->permission_helper().calculate_permission(permission::b_client_query_rename, this->getClientDatabaseId(), this->getType(), 0)
     );
     auto rename_own = rename_all || permission::v2::permission_granted(1,
                 server ? server->calculate_permission(permission::b_client_query_rename_own, this->getClientDatabaseId(), this->getType(), 0) :
-                serverInstance->calculate_permission(permission::b_client_query_rename_own, this->getClientDatabaseId(), this->getType(), 0)
+                serverInstance->permission_helper().calculate_permission(permission::b_client_query_rename_own, this->getClientDatabaseId(), this->getType(), 0)
     );
 
     if(account->unique_id == this->getUid()) {
@@ -2985,11 +2985,11 @@ command_result ConnectedClient::handleCommandQueryChangePassword(ts::Command &cm
 
     auto change_all = permission::v2::permission_granted(1,
                 server ? server->calculate_permission(permission::b_client_query_change_password, this->getClientDatabaseId(), this->getType(), 0) :
-                serverInstance->calculate_permission(permission::b_client_query_change_password_global, this->getClientDatabaseId(), this->getType(), 0)
+                serverInstance->permission_helper().calculate_permission(permission::b_client_query_change_password_global, this->getClientDatabaseId(), this->getType(), 0)
     );
     auto change_own = change_all || permission::v2::permission_granted(1,
                 server ? server->calculate_permission(permission::b_client_query_change_own_password, this->getClientDatabaseId(), this->getType(), 0) :
-                serverInstance->calculate_permission(permission::b_client_query_change_own_password, this->getClientDatabaseId(), this->getType(), 0)
+                serverInstance->permission_helper().calculate_permission(permission::b_client_query_change_own_password, this->getClientDatabaseId(), this->getType(), 0)
     );
 
     auto password = cmd[0].has("client_login_password") ? cmd["client_login_password"].as<string>() : "";

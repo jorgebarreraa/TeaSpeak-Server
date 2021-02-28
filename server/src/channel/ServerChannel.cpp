@@ -574,11 +574,11 @@ void ServerChannelTree::on_channel_entry_deleted(const shared_ptr<BasicChannel> 
 
     auto server = this->server_ref.lock();
     if(server) {
-        server->getGroupManager()->handleChannelDeleted(channel->channelId());
+        server->group_manager()->handleChannelDeleted(channel->channelId());
         server->conversation_manager()->delete_conversation(channel->channelId());
         server->rtc_server().destroy_channel(server_channel->rtc_channel_id);
     } else {
-        serverInstance->getOldGroupManager()->handleChannelDeleted(channel->channelId());
+        serverInstance->group_manager()->handleChannelDeleted(channel->channelId());
     }
 
 

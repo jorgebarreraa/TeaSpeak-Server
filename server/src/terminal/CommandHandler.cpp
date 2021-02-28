@@ -293,7 +293,7 @@ namespace terminal::chandler {
             return false;
         }
 
-        auto group = server->getGroupManager()->findGroup(groupId);
+        auto group = server->group_manager()->findGroup(groupId);
         if(!group) {
             handle.response.emplace_back("Could not resolve server group!");
             return false;

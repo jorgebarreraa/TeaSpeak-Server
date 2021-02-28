@@ -61,6 +61,36 @@ namespace ts::server::groups {
                 return value.has_value ? value.value : 0;
             }
 
+            [[nodiscard]] inline bool is_permanent() {
+                auto permission_manager = this->permissions_;
+                assert(permission_manager);
+                const auto data = permission_manager->permission_value_flagged(permission::b_group_is_permanent);
+                return data.has_value ? data.value == 1 : false;
+            }
+
+            [[nodiscard]] inline permission::PermissionValue update_type() {
+                auto permission_manager = this->permissions_;
+                assert(permission_manager);
+                const auto data = permission_manager->permission_value_flagged(permission::i_group_auto_update_type);
+                return data.has_value ? data.value : 0;
+            }
+
+            [[nodiscard]] inline bool permission_granted(const permission::PermissionType& permission, const permission::v2::PermissionFlaggedValue& granted_value, bool require_granted_value) {
+                auto permission_manager = this->permissions_;;
+                assert(permission_manager);
+                const auto data = permission_manager->permission_value_flagged(permission);
+                if(!data.has_value) {
+                    return !require_granted_value || granted_value.has_value;
+                }
+                if(!granted_value.has_value) {
+                    return false;
+                }
+                if(data.value == -1) {
+                    return granted_value.value == -1;
+                }
+                return granted_value.value >= data.value;
+            }
+
         private:
             const ServerId virtual_server_id_;
             const GroupId group_id_;

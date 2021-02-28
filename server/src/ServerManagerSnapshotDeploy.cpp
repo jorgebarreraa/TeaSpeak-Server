@@ -978,7 +978,7 @@ bool VirtualServerManager::createServerSnapshot(Command &cmd, shared_ptr<Virtual
             //List groups
             {
                 cmd[index]["server_groups"] = "";
-                for(const auto& group : server->getGroupManager()->availableServerGroups(false)) {
+                for(const auto& group : server->group_manager()->availableServerGroups(false)) {
                     cmd[index]["id"] = group->groupId();
                     cmd[index]["name"] = group->name();
                     if(!writePermissions(group->permissions(), cmd, index, version, permission::teamspeak::SERVER, error)) break;
@@ -1000,7 +1000,7 @@ bool VirtualServerManager::createServerSnapshot(Command &cmd, shared_ptr<Virtual
             //List groups
             {
                 cmd[index]["channel_groups"] = "";
-                for(const auto& group : server->getGroupManager()->availableChannelGroups(false)) {
+                for(const auto& group : server->group_manager()->availableChannelGroups(false)) {
                     cmd[index]["id"] = group->groupId();
                     cmd[index]["name"] = group->name();
                     if(!writePermissions(group->permissions(), cmd, index, version, permission::teamspeak::SERVER, error)) break;

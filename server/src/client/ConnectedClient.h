@@ -47,7 +47,6 @@ do {\
 if(cmd.bulkCount() != count) return command_result{error::parameter_invalid_count};
 
 namespace ts {
-    class GroupManager;
     namespace connection {
         class VoiceClientConnection;
     }
@@ -108,8 +107,6 @@ namespace ts {
 
                 inline std::shared_ptr<BasicChannel> getChannel(){ return this->currentChannel; }
                 inline ChannelId getChannelId(){ auto channel = this->currentChannel; return channel ? channel->channelId() : 0; }
-                inline std::shared_ptr<VirtualServer> getServer(){ return this->server; }
-                inline ServerId  getServerId(){ return this->server ? this->server->getServerId() : (ServerId) 0; }
 
                 //bool channelSubscribed(const std::shared_ptr<BasicChannel>&);
                 /* if lock_channel == false then channel_lock must be write locked! */

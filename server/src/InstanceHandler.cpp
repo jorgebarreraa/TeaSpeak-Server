@@ -17,6 +17,7 @@
 #include <misc/hex.h>
 #include <misc/rnd.h>
 #include <protocol/buffers.h>
+#include "./groups/GroupManager.h"
 
 #ifndef _POSIX_SOURCE
     #define _POSIX_SOURCE
@@ -32,10 +33,8 @@ using namespace std::chrono;
 using namespace ts;
 using namespace ts::server;
 
-#define INSTANCE_TICK_NAME "instance"
-
 extern bool mainThreadActive;
-InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
+InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql), permission_helper_{this} {
     serverInstance = this;
 
     this->general_task_executor_ = std::make_shared<task_executor>(ts::config::threads::ticking, "instance tick ");
@@ -128,10 +127,49 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
     dynamic_pointer_cast<InternalClient>(this->_musicRoot)->initialize_weak_reference(this->_musicRoot);
 
     {
-        this->__old__groupManager = std::make_shared<GroupManager>(nullptr, this->getSql());
-        this->__old__groupManager->loadGroupFormDatabase();
+        using GroupLoadResult = groups::GroupLoadResult;
 
-        if (this->__old__groupManager->availableServerGroups(false).empty()) {
+        this->group_manager_ = std::make_shared<groups::GroupManager>(this->getSql(), 0, nullptr);
+        if(!this->group_manager_->initialize(this->group_manager_, error_message)) {
+            logCritical(LOG_INSTANCE, "Failed to initialize instance group manager: {}", error_message);
+            mainThreadActive = false;
+            return;
+        }
+
+        bool initialize_groups{false};
+        switch(this->group_manager_->server_groups()->load_data(true)) {
+            case GroupLoadResult::SUCCESS:
+                break;
+            case GroupLoadResult::NO_GROUPS:
+                initialize_groups = true;
+                break;
+
+            case GroupLoadResult::DATABASE_ERROR:
+                logCritical(LOG_INSTANCE, "Failed to load instance server groups (Database error)");
+                mainThreadActive = false;
+                return;
+        }
+
+        switch(this->group_manager_->channel_groups()->load_data(true)) {
+            case GroupLoadResult::SUCCESS:
+                break;
+            case GroupLoadResult::NO_GROUPS:
+                initialize_groups = true;
+                break;
+
+            case GroupLoadResult::DATABASE_ERROR:
+                logCritical(LOG_INSTANCE, "Failed to load instance channel groups (Database error)");
+                mainThreadActive = false;
+                return;
+        }
+
+        if(!this->group_manager_->assignments().load_data(error_message)) {
+            logCritical(LOG_INSTANCE, "Failed to load instance group assignments: {}", error_message);
+            mainThreadActive = false;
+            return;
+        }
+
+        if (initialize_groups) {
             if(!this->setupDefaultGroups()){
                 logCritical(LOG_INSTANCE, "Could not setup server instance! Stopping...");
                 mainThreadActive = false;
@@ -139,30 +177,7 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
             }
         }
 
-        debugMessage(LOG_INSTANCE, "Instance admin group id " + to_string(this->properties()[property::SERVERINSTANCE_ADMIN_SERVERQUERY_GROUP].as<GroupId>()));
-        auto instance_server_admin = this->__old__groupManager->findGroup(this->properties()[property::SERVERINSTANCE_ADMIN_SERVERQUERY_GROUP].as<GroupId>());
-        if (!instance_server_admin) {
-            instance_server_admin = this->__old__groupManager->availableServerGroups(false).front();
-            logCritical(LOG_INSTANCE, "Missing instance server admin group! Using first available (" + (instance_server_admin ? instance_server_admin->name() : "nil") + ")");
-        }
-        if(this->__old__groupManager->listGroupAssignments(this->globalServerAdmin->getClientDatabaseId()).empty())
-            this->__old__groupManager->addServerGroup(this->globalServerAdmin->getClientDatabaseId(), instance_server_admin);
-
-        debugMessage(LOG_INSTANCE, "Server guest group id " + to_string(this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as<GroupId>()));
-        auto instance_server_guest = this->__old__groupManager->findGroup(this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as_save<GroupId>());
-        if (!instance_server_guest) {
-            instance_server_guest = this->__old__groupManager->availableServerGroups(false).front();
-            logCritical(LOG_INSTANCE, "Missing instance server guest group! Using first available (" + (instance_server_guest ? instance_server_guest->name() : "nil") + ")");
-        }
-        this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP] = instance_server_guest->groupId();
-
-        debugMessage(LOG_INSTANCE, "Server music group id " + to_string(this->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as<GroupId>()));
-        auto instance_server_music = this->__old__groupManager->findGroup(this->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as_save<GroupId>());
-        if (!instance_server_music) {
-            instance_server_music = instance_server_guest;
-            logCritical(LOG_INSTANCE, "Missing instance server music group! Using serverguest (" + (instance_server_music ? instance_server_music->name() : "nil") + ")");
-        }
-        this->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP] = instance_server_music->groupId();
+        this->validate_default_groups();
     }
 
     {
@@ -214,7 +229,7 @@ InstanceHandler::~InstanceHandler() {
     delete this->banMgr;
     delete this->dbHelper;
 
-    __old__groupManager = nullptr;
+    group_manager_ = nullptr;
     globalServerAdmin = nullptr;
     _musicRoot = nullptr;
 
@@ -547,23 +562,14 @@ void InstanceHandler::tickInstance() {
 
         this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_ALIVE] = this->calculateSpokenTime().count();
         this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_TOTAL] =
-                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_ALIVE].as<uint64_t>() +
-                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_DELETED].as<uint64_t>() +
-                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_VARIANZ].as<uint64_t>();
+                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_ALIVE].as_save<uint64_t>() +
+                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_DELETED].as_save<uint64_t>() +
+                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_VARIANZ].as_save<uint64_t>();
     }
 }
 
 void InstanceHandler::save_group_permissions() {
-    auto groups = this->getOldGroupManager()->availableGroups(false);
-    for(auto& group : groups) {
-        auto permissions = group->permissions();
-        if(permissions->require_db_updates()) {
-            auto begin = system_clock::now();
-            serverInstance->databaseHelper()->saveGroupPermissions(0, group->groupId(), 0, permissions);
-            auto end = system_clock::now();
-            debugMessage(0, "Saved instance group permissions for group {} ({}) in {}ms", group->groupId(), group->name(), duration_cast<milliseconds>(end - begin).count());
-        }
-    }
+    this->group_manager()->save_permissions();
 }
 
 void InstanceHandler::save_channel_permissions() {
@@ -884,35 +890,58 @@ void InstanceHandler::loadWebCertificate() {
     this->web_cert_revision = revision;
 }
 
+bool InstanceHandler::validate_default_groups() {
+    using groups::GroupCalculateMode;
+    using groups::GroupAssignmentCalculateMode;
 
-permission::v2::PermissionFlaggedValue InstanceHandler::calculate_permission(permission::PermissionType permission,
-        ClientDbId cldbid, ClientType type, ChannelId channel, bool granted, std::shared_ptr<CalculateCache> cache) {
-    auto result = this->calculate_permissions({permission}, cldbid, type, channel, granted, cache);
-    if(result.empty()) return {0, false};
-    return result.front().second;
-}
+    {
+        auto property = this->properties()[property::SERVERINSTANCE_ADMIN_SERVERQUERY_GROUP];
+        auto group_id = property.as_save<GroupId>();
+        debugMessage(LOG_INSTANCE, "Instance admin query group id {}", group_id);
 
-std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue> > InstanceHandler::calculate_permissions(
-        const std::deque<permission::PermissionType> &permissions, ClientDbId cldbid, ClientType type, ChannelId channel, bool granted, std::shared_ptr<CalculateCache> cache) {
-    std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> result{};
+        auto group_instance = this->group_manager_->server_groups()->find_group(GroupCalculateMode::GLOBAL, group_id);
+        if(!group_instance) {
+            auto available_groups = this->group_manager_->server_groups()->available_groups(GroupCalculateMode::GLOBAL);
+            if(available_groups.empty()) {
+                logCritical(LOG_INSTANCE, "Missing instance server groups.");
+                return false;
+            }
 
-    //TODO: Negate?
-    //TODO: May move this part to the instance?
-
-    auto server_groups = this->getOldGroupManager()->getServerGroups(cldbid, type);
-    for(const auto& permission : permissions) {
-        permission::v2::PermissionFlaggedValue value{0, false};
-
-        for(const auto &gr : server_groups){
-            auto group_permissions = gr->group->permissions();
-            auto flagged_permissions = granted ? group_permissions->permission_granted_flagged(permission) : group_permissions->permission_value_flagged(permission);
-            if(flagged_permissions.has_value)
-                if(!value.has_value || flagged_permissions.value > value.value || flagged_permissions.value == -1)
-                    value = flagged_permissions;
+            group_instance = available_groups.front();
+            logCritical(LOG_INSTANCE, "Missing instance server admin query group. Using first available ({})", group_instance->group_id());
         }
 
-        result.emplace_back(permission, value);
+        property.update_value(group_instance->group_id());
+
+        {
+            auto& assignments = this->group_manager_->assignments();
+            auto client_assignments = assignments.server_groups_of_client(GroupAssignmentCalculateMode::GLOBAL, this->globalServerAdmin->getClientDatabaseId());
+            if(client_assignments.empty()) {
+                assignments.add_server_group(this->globalServerAdmin->getClientDatabaseId(), group_instance->group_id());
+            }
+        }
     }
 
-    return result;
+    {
+        auto property = this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP];
+        auto group_id = property.as_save<GroupId>();
+        debugMessage(LOG_INSTANCE, "Instance guest query group id {}", group_id);
+
+        auto group_instance = this->group_manager_->server_groups()->find_group(GroupCalculateMode::GLOBAL, group_id);
+        if(!group_instance) {
+            auto available_groups = this->group_manager_->server_groups()->available_groups(GroupCalculateMode::GLOBAL);
+            if(available_groups.empty()) {
+                logCritical(LOG_INSTANCE, "Missing instance server groups.");
+                return false;
+            }
+
+            group_instance = available_groups.front();
+            logCritical(LOG_INSTANCE, "Missing instance server guest query group. Using first available ({})", group_instance->group_id());
+        }
+
+        property.update_value(group_instance->group_id());
+    }
+    return true;
 }
+
+InstancePermissionHelper::InstancePermissionHelper(InstanceHandler *instance) : instance{instance} {}

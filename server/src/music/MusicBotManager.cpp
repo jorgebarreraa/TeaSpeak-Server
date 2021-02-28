@@ -96,7 +96,7 @@ std::shared_ptr<server::MusicClient> MusicBotManager::createBot(ClientDbId owner
 
 
     if(!config::music::enabled) return nullptr;
-    handle->groups->enableCache(musicBot->getClientDatabaseId());
+    handle->group_manager()->enableCache(musicBot->getClientDatabaseId());
     handle->registerClient(musicBot);
 
     {
@@ -147,7 +147,7 @@ void MusicBotManager::deleteBot(std::shared_ptr<server::MusicClient> musicBot) {
         handle->client_move(musicBot, nullptr, nullptr, "Music bot deleted", ViewReasonId::VREASON_SERVER_LEFT, true, server_channel_lock);
         handle->unregisterClient(musicBot, "bot deleted", server_channel_lock);
     }
-    handle->groups->disableCache(musicBot->getClientDatabaseId());
+    handle->group_manager()->disableCache(musicBot->getClientDatabaseId());
     serverInstance->databaseHelper()->deleteClient(handle, musicBot->getClientDatabaseId());
     serverInstance->databaseHelper()->deleteClient(nullptr, musicBot->getClientDatabaseId());
 
@@ -241,7 +241,7 @@ int MusicBotManager::sqlCreateMusicBot(int length, std::string* values, std::str
         musicBot->properties()[property::CLIENT_LASTCONNECTED] = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
     }
 
-    handle->groups->enableCache(musicBot->getClientDatabaseId());
+    handle->group_manager()->enableCache(musicBot->getClientDatabaseId());
     if(musicBot->getClientDatabaseId() != botId) logCritical(handle->getServerId(),"Invalid music bot id mapping!");
 
     {

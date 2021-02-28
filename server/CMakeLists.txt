@@ -96,6 +96,8 @@ set(SERVER_SOURCE_FILES
         src/music/PlayablePlaylist.cpp
         src/InstanceHandler.cpp
         src/InstanceHandlerSetup.cpp
+        src/InstanceHandlerPermissions.cpp
+        src/PermissionCalculator.cpp
 
         src/Configuration.cpp
 

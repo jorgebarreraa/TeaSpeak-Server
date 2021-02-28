@@ -87,22 +87,22 @@ command_result ConnectedClient::handleCommandServerEdit(Command &cmd) {
         SERVEREDIT_CHK_PROP_CACHED("virtualserver_codec_encryption_mode", permission::b_virtualserver_modify_codec_encryption_mode, int) }
         SERVEREDIT_CHK_PROP_CACHED("virtualserver_default_server_group", permission::b_virtualserver_modify_default_servergroup, GroupId)
             if(target_server) {
-                auto group = target_server->groups->findGroup(cmd["virtualserver_default_server_group"].as<GroupId>());
+                auto group = target_server->group_manager()->findGroup(cmd["virtualserver_default_server_group"].as<GroupId>());
                 if (!group || group->target() != GROUPTARGET_SERVER) return command_result{error::parameter_invalid};
             }
         } SERVEREDIT_CHK_PROP_CACHED("virtualserver_default_channel_group", permission::b_virtualserver_modify_default_channelgroup, GroupId)
             if(target_server) {
-                auto group = target_server->groups->findGroup(cmd["virtualserver_default_channel_group"].as<GroupId>());
+                auto group = target_server->group_manager()->findGroup(cmd["virtualserver_default_channel_group"].as<GroupId>());
                 if (!group || group->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid};
             }
         } SERVEREDIT_CHK_PROP_CACHED("virtualserver_default_channel_admin_group", permission::b_virtualserver_modify_default_channeladmingroup, GroupId)
             if(target_server) {
-                auto group = target_server->groups->findGroup(cmd["virtualserver_default_channel_admin_group"].as<GroupId>());
+                auto group = target_server->group_manager()->findGroup(cmd["virtualserver_default_channel_admin_group"].as<GroupId>());
                 if (!group || group->target() != GROUPTARGET_CHANNEL) return command_result{error::parameter_invalid};
             }
         } SERVEREDIT_CHK_PROP_CACHED("virtualserver_default_music_group", permission::b_virtualserver_modify_default_musicgroup, GroupId)
             if(target_server) {
-                auto group = target_server->groups->findGroup(cmd["virtualserver_default_music_group"].as<GroupId>());
+                auto group = target_server->group_manager()->findGroup(cmd["virtualserver_default_music_group"].as<GroupId>());
                 if (!group || group->target() != GROUPTARGET_SERVER) return command_result{error::parameter_invalid};
             }
         }
@@ -226,7 +226,7 @@ command_result ConnectedClient::handleCommandServerEdit(Command &cmd) {
     if(target_server) {
         if (group_update)
             target_server->forEachClient([&](const shared_ptr<ConnectedClient>& client) {
-                if(target_server->notifyClientPropertyUpdates(client, target_server->groups->update_server_group_property(client, true, client->getChannel()))) {
+                if(target_server->notifyClientPropertyUpdates(client, target_server->group_manager()->update_server_group_property(client, true, client->getChannel()))) {
                     client->task_update_needed_permissions.enqueue();
                 }
             });
@@ -314,7 +314,7 @@ command_result ConnectedClient::handleCommandServerGroupAdd(Command &cmd) {
         log_group_type = log::GroupType::NORMAL;
     }
 
-    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getOldGroupManager().get();
+    auto group_manager = this->server ? this->server->group_manager() : serverInstance->group_manager().get();
     for(const auto& gr : group_manager->availableServerGroups(true)) {
         if(gr->name() == cmd["name"].string() && gr->target() == GroupTarget::GROUPTARGET_SERVER) {
             return command_result{error::parameter_invalid, "Group already exists"};
@@ -360,7 +360,7 @@ command_result ConnectedClient::handleCommandServerGroupCopy(Command &cmd) {
     auto ref_server = this->server;
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_servergroup_create, 1);
 
-    auto group_manager = this->server ? this->server->groups : serverInstance->getOldGroupManager().get();
+    auto group_manager = this->server ? this->server->group_manager() : serverInstance->group_manager().get();
 
     auto source_group_id = cmd["ssgid"].as<GroupId>();
     auto source_group = group_manager->findGroup(source_group_id);
@@ -494,7 +494,7 @@ command_result ConnectedClient::handleCommandServerGroupRename(Command &cmd) {
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getOldGroupManager().get();
+    auto group_manager = this->server ? this->server->group_manager() : serverInstance->group_manager().get();
 
     auto serverGroup = group_manager->findGroup(cmd["sgid"].as<GroupId>());
     if (!serverGroup || serverGroup->target() != GROUPTARGET_SERVER) return command_result{error::group_invalid_id};
@@ -529,7 +529,7 @@ command_result ConnectedClient::handleCommandServerGroupDel(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_servergroup_delete, 1);
 
-    auto group_manager = this->server ? this->server->getGroupManager() : serverInstance->getOldGroupManager().get();
+    auto group_manager = this->server ? this->server->group_manager() : serverInstance->group_manager().get();
     auto serverGroup = group_manager->findGroup(cmd["sgid"].as<GroupId>());
     if (!serverGroup || serverGroup->target() != GROUPTARGET_SERVER) return command_result{error::group_invalid_id};
     ACTION_REQUIRES_GROUP_PERMISSION(serverGroup, permission::i_server_group_needed_modify_power, permission::i_server_group_modify_power, true);
@@ -566,7 +566,7 @@ command_result ConnectedClient::handleCommandServerGroupDel(Command &cmd) {
         serverInstance->action_logger()->group_logger.log_group_delete(this->getServerId(), this->ref(), log::GroupTarget::SERVER, log_group_type, serverGroup->groupId(), serverGroup->name());
         if(this->server)
             this->server->forEachClient([&](shared_ptr<ConnectedClient> cl) {
-                if(this->server->notifyClientPropertyUpdates(cl, this->server->groups->update_server_group_property(cl, true, cl->getChannel()))) {
+                if(this->server->notifyClientPropertyUpdates(cl, this->server->group_manager()->update_server_group_property(cl, true, cl->getChannel()))) {
                     cl->task_update_needed_permissions.enqueue();
                 }
                 cl->notifyServerGroupList();
@@ -589,7 +589,7 @@ command_result ConnectedClient::handleCommandServerGroupClientList(Command &cmd)
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_servergroup_client_list, 1);
 
     auto server = cmd[0].has("sid") && cmd["sid"] == 0 ? nullptr : this->server;
-    auto groupManager = server ? this->server->groups : serverInstance->getOldGroupManager().get();
+    auto groupManager = server ? this->server->group_manager() : serverInstance->group_manager().get();
 
     auto serverGroup = groupManager->findGroup(cmd["sgid"].as<GroupId>());
     if (!serverGroup || serverGroup->target() != GROUPTARGET_SERVER) return command_result{error::group_invalid_id};
@@ -617,7 +617,7 @@ command_result ConnectedClient::handleCommandServerGroupAddClient(Command &cmd) 
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
     auto target_server = cmd[0].has("sid") && cmd["sid"] == 0 ? nullptr : this->server;
-    auto group_manager = target_server ? this->server->groups : serverInstance->getOldGroupManager().get();
+    auto group_manager = target_server ? this->server->group_manager() : serverInstance->group_manager().get();
 
     auto target_cldbid = cmd["cldbid"].as<ClientDbId>();
     if (!serverInstance->databaseHelper()->validClientDatabaseId(target_server, cmd["cldbid"])) return command_result{error::client_invalid_id, "invalid cldbid"};
@@ -714,7 +714,7 @@ command_result ConnectedClient::handleCommandServerGroupAddClient(Command &cmd) 
     for(const auto& _server : target_server ? std::deque<shared_ptr<VirtualServer>>{target_server} : serverInstance->getVoiceServerManager()->serverInstances()) {
         for (const auto &targetClient : _server->findClientsByCldbId(target_cldbid)) {
             connected_client = targetClient;
-            if (_server->notifyClientPropertyUpdates(targetClient, _server->groups->update_server_group_property(targetClient, true, targetClient->getChannel()))) {
+            if (_server->notifyClientPropertyUpdates(targetClient, _server->group_manager()->update_server_group_property(targetClient, true, targetClient->getChannel()))) {
                 for (const auto &client : _server->getClients()) {
                     if(client->isClientVisible(targetClient, true) || client == targetClient)
                         for(const auto& group : applied_groups)
@@ -741,7 +741,7 @@ command_result ConnectedClient::handleCommandServerGroupDelClient(Command &cmd) 
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
     auto target_server = cmd[0].has("sid") && cmd["sid"] == 0 ? nullptr : this->server;
-    auto group_manager = target_server ? this->server->groups : serverInstance->getOldGroupManager().get();
+    auto group_manager = target_server ? this->server->group_manager() : serverInstance->group_manager().get();
 
     auto target_cldbid = cmd["cldbid"].as<ClientDbId>();
     if (!serverInstance->databaseHelper()->validClientDatabaseId(target_server, cmd["cldbid"])) return command_result{error::client_invalid_id, "invalid cldbid"};
@@ -852,7 +852,7 @@ command_result ConnectedClient::handleCommandServerGroupDelClient(Command &cmd) 
             ConnectedLockedClient clock{targetClient};
             if(!clock) continue;
             
-            if (_server->notifyClientPropertyUpdates(targetClient, _server->groups->update_server_group_property(targetClient, true, targetClient->getChannel()))) {
+            if (_server->notifyClientPropertyUpdates(targetClient, _server->group_manager()->update_server_group_property(targetClient, true, targetClient->getChannel()))) {
                 for (const auto &client : _server->getClients()) {
                     if(client->isClientVisible(targetClient, true) || client == targetClient)
                         for(const auto& group : applied_groups)
@@ -879,7 +879,7 @@ command_result ConnectedClient::handleCommandServerGroupPermList(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_servergroup_permission_list, 1);
 
-    auto serverGroup = (this->server ? this->server->groups : serverInstance->getOldGroupManager().get())->findGroup(cmd["sgid"].as<GroupId>());
+    auto serverGroup = (this->server ? this->server->group_manager() : serverInstance->group_manager().get())->findGroup(cmd["sgid"].as<GroupId>());
     if (!serverGroup) return command_result{error::group_invalid_id};
 
     if(this->getType() == ClientType::CLIENT_TEAMSPEAK && this->command_times.last_notify + this->command_times.notify_timeout < system_clock::now()) {
@@ -894,7 +894,7 @@ command_result ConnectedClient::handleCommandServerGroupAddPerm(Command &cmd) {
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    auto serverGroup = (this->server ? this->server->groups : serverInstance->getOldGroupManager().get())->findGroup(cmd["sgid"].as<GroupId>());
+    auto serverGroup = (this->server ? this->server->group_manager() : serverInstance->group_manager().get())->findGroup(cmd["sgid"].as<GroupId>());
     if (!serverGroup) return command_result{error::group_invalid_id};
     if (serverGroup->target() != GROUPTARGET_SERVER) return command_result{error::parameter_invalid};
     ACTION_REQUIRES_GROUP_PERMISSION(serverGroup, permission::i_server_group_needed_modify_power, permission::i_server_group_modify_power, 1);
@@ -959,7 +959,7 @@ command_result ConnectedClient::handleCommandServerGroupDelPerm(Command &cmd) {
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    auto serverGroup = (this->server ? this->server->groups : serverInstance->getOldGroupManager().get())->findGroup(cmd["sgid"].as<GroupId>());
+    auto serverGroup = (this->server ? this->server->group_manager() : serverInstance->group_manager().get())->findGroup(cmd["sgid"].as<GroupId>());
     if (!serverGroup) return command_result{error::group_invalid_id};
     if (serverGroup->target() != GROUPTARGET_SERVER) return command_result{error::parameter_invalid};
     ACTION_REQUIRES_GROUP_PERMISSION(serverGroup, permission::i_server_group_needed_modify_power, permission::i_server_group_modify_power, 1);
@@ -1024,7 +1024,7 @@ command_result ConnectedClient::handleCommandServerGroupAutoAddPerm(ts::Command&
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
     auto ref_server = this->server;
-    auto group_manager = ref_server ? this->server->groups : &*serverInstance->getOldGroupManager();
+    auto group_manager = ref_server ? this->server->group_manager() : &*serverInstance->group_manager();
 
     deque<shared_ptr<Group>> groups;
     for(const auto& group : group_manager->availableGroups(false)) {
@@ -1102,7 +1102,7 @@ command_result ConnectedClient::handleCommandServerGroupAutoDelPerm(ts::Command&
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
     auto ref_server = this->server;
-    auto group_manager = ref_server ? this->server->groups : &*serverInstance->getOldGroupManager();
+    auto group_manager = ref_server ? this->server->group_manager() : &*serverInstance->group_manager();
 
     deque<shared_ptr<Group>> groups;
     for(const auto& group : group_manager->availableGroups(false)) {
@@ -1184,14 +1184,14 @@ command_result ConnectedClient::handleCommandServerGroupsByClientId(Command &cmd
 
     int index = 0;
     if (this->server) {
-        for (const auto &group : this->server->groups->getAssignedServerGroups(cldbid)) {
+        for (const auto &group : this->server->group_manager()->getAssignedServerGroups(cldbid)) {
             result[index]["name"] = group->group->name();
             result[index]["sgid"] = group->group->groupId();
             result[index]["cldbid"] = cldbid;
             index++;
         }
     } else {
-        for (const auto &group : serverInstance->getOldGroupManager()->getAssignedServerGroups(cldbid)) {
+        for (const auto &group : serverInstance->group_manager()->getAssignedServerGroups(cldbid)) {
             result[index]["name"] = group->group->name();
             result[index]["sgid"] = group->group->groupId();
             result[index]["cldbid"] = cldbid;

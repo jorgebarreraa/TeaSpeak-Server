@@ -123,7 +123,7 @@ bool InstanceHandler::setupDefaultGroups() {
     for(const auto& info : groups) {
         debugMessage(LOG_INSTANCE, "Creating default group {} with type {}", info->name, to_string(info->target));
         //Query groups
-        auto group = this->__old__groupManager->createGroup(
+        auto group = this->group_manager_->createGroup(
                 info->target != 2 ? GroupTarget::GROUPTARGET_SERVER : GroupTarget::GROUPTARGET_CHANNEL,
                 info->target == 0 ? GroupType::GROUP_TYPE_QUERY : GroupType::GROUP_TYPE_TEMPLATE,
                 info->name

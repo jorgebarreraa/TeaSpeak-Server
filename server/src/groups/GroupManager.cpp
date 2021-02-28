@@ -38,6 +38,26 @@ bool GroupManager::initialize(const std::shared_ptr<GroupManager>& self, std::st
     return true;
 }
 
+void GroupManager::save_permissions() {
+    size_t total_groups_server, total_groups_channel;
+    size_t saved_groups_server, saved_groups_channel;
+
+    auto timestamp_0 = std::chrono::system_clock::now();
+    this->server_groups_->save_permissions(total_groups_server, saved_groups_server);
+    auto timestamp_1 = std::chrono::system_clock::now();
+    this->channel_groups_->save_permissions(total_groups_channel, saved_groups_channel);
+    auto timestamp_2 = std::chrono::system_clock::now();
+
+    auto time_server_groups = std::chrono::duration_cast<std::chrono::milliseconds>(timestamp_1 - timestamp_0).count();
+    auto time_channel_groups = std::chrono::duration_cast<std::chrono::milliseconds>(timestamp_2 - timestamp_1).count();
+
+    debugMessage(this->server_id(), "Saved {}/{} server and {}/{} channel group permissions in {}ms or {}ms",
+        saved_groups_server, total_groups_server,
+        saved_groups_channel, total_groups_channel,
+        time_server_groups, time_channel_groups
+    );
+}
+
 /* Abstract group manager */
 AbstractGroupManager::AbstractGroupManager(
         sql::SqlManager* database,
@@ -147,6 +167,19 @@ int AbstractGroupManager::insert_group_from_sql(int length, std::string *values,
     std::lock_guard lock{this->group_mutex_};
     this->groups_.push_back(group);
     return 0;
+}
+
+void AbstractGroupManager::save_permissions() {
+    std::unique_lock group_lock{this->groups_};
+    auto groups = this->groups_;
+    group_lock.unlock();
+
+    for(auto& group : groups) {
+        auto permissions = group->permissions();
+        if(permissions->require_db_updates()) {
+            serverInstance->databaseHelper()->saveGroupPermissions(0, group->group_id(), (uint8_t) this->database_target_, permissions);
+        }
+    }
 }
 
 std::shared_ptr<Group> AbstractGroupManager::find_group_(GroupCalculateMode mode, GroupId group_id) {

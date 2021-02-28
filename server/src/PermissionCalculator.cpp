@@ -1,0 +1,343 @@
+//
+// Created by WolverinDEV on 27/02/2021.
+//
+
+#include "./PermissionCalculator.h"
+#include "./InstanceHandler.h"
+#include "./groups/Group.h"
+#include "./client/DataClient.h"
+#include <PermissionManager.h>
+#include <log/LogUtils.h>
+#include <src/groups/GroupManager.h>
+
+using namespace ts::server;
+using ts::permission::PermissionType;
+using ts::permission::v2::PermissionFlaggedValue;
+
+ClientPermissionCalculator::ClientPermissionCalculator(DataClient *client, ChannelId channel_id) {
+    this->initialize_client(client);
+
+    auto server = client->getServer();
+    if(server && channel_id > 0) {
+        std::shared_lock channel_lock{server->get_channel_tree_lock()};
+        auto channel = server->getChannelTree()->findChannel(channel_id);
+        channel_lock.unlock();
+
+        if(channel) {
+            this->channel_permissions = channel->permissions();
+        }
+    }
+    this->channel_id_ = channel_id;
+}
+
+ClientPermissionCalculator::ClientPermissionCalculator(DataClient *client, const std::shared_ptr<BasicChannel> &channel) {
+    this->initialize_client(client);
+    if(channel) {
+        this->channel_id_ = channel->channelId();
+        this->channel_permissions = channel->permissions();
+    } else {
+        this->channel_id_ = 0;
+        this->channel_permissions = nullptr;
+    }
+}
+
+ClientPermissionCalculator::ClientPermissionCalculator(
+        const std::shared_ptr<VirtualServer> &server,
+        ClientDbId client_database_id,
+        ClientType client_type,
+        ChannelId channel_id) {
+
+    this->client_database_id = client_database_id;
+    this->client_type = client_type;
+    this->channel_id_ = channel_id;
+
+    if(server) {
+        this->virtual_server_id = server->getServerId();
+        this->group_manager_ = server->group_manager();
+        this->default_channel_group = [server]{ return server->default_channel_group(); };
+
+        std::shared_lock channel_lock{server->get_channel_tree_lock()};
+        auto channel = server->getChannelTree()->findChannel(channel_id);
+        channel_lock.unlock();
+
+        if(channel) {
+            this->channel_permissions = channel->permissions();
+        }
+    } else {
+        this->virtual_server_id = 0;
+        this->group_manager_ = serverInstance->group_manager();
+    }
+}
+
+void ClientPermissionCalculator::initialize_client(DataClient* client) {
+    this->virtual_server_id = client->getServerId();
+    this->client_database_id = client->getClientDatabaseId();
+    this->client_type = client->getType();
+    this->client_permissions = client->permissions();
+
+    auto server = client->getServer();
+    if(server) {
+        this->group_manager_ = server->group_manager();
+        this->default_channel_group = [server]{ return server->default_channel_group(); };
+    } else {
+        this->group_manager_ = serverInstance->group_manager();
+    }
+}
+
+std::vector<std::pair<PermissionType, PermissionFlaggedValue>> ClientPermissionCalculator::calculate_permissions(
+        const std::deque<permission::PermissionType> &permissions,
+        bool calculate_granted
+) {
+    if(permissions.empty()) {
+        return {};
+    }
+
+    std::vector<std::pair<PermissionType, PermissionFlaggedValue>> result;
+    result.reserve(permissions.size());
+
+    if(!this->client_permissions) {
+        this->client_permissions = serverInstance->databaseHelper()->loadClientPermissionManager(this->virtual_server_id, this->client_database_id);
+        if(!this->client_permissions) {
+            logCritical(this->virtual_server_id, "Failed to load client permissions for client {}", this->client_database_id);
+            for(size_t index{0}; index < permissions.size(); index++) {
+                result.emplace_back(permissions[index], PermissionFlaggedValue{ 0, false });
+            }
+            return result;
+        }
+    }
+
+    bool have_skip_permission{false};
+    int skip_permission_type{-1}; /* -1 := unset | 0 := skip, not explicit | 1 := skip, explicit */
+
+    /*
+     * server_group_data[0] := Server group id
+     * server_group_data[1] := Skip flag
+     * server_group_data[2] := Negate flag
+     * server_group_data[3] := Permission value
+     */
+    typedef std::tuple<GroupId, bool, bool, permission::PermissionValue> GroupData;
+    bool server_group_data_initialized = false;
+    std::vector<GroupData> server_group_data;
+    GroupData* active_server_group;
+
+    /* function to calculate skip permission */
+    auto calculate_skip = [&]{
+        skip_permission_type = 0;
+        /* test for skip permission within the client permission manager */
+        {
+            auto skip_value = this->client_permissions->permission_value_flagged(permission::b_client_skip_channelgroup_permissions);
+            if(skip_value.has_value) {
+                have_skip_permission = skip_value.value == 1;
+                skip_permission_type = 1;
+                logTrace(this->virtual_server_id, "[Permission] Found skip permission in client permissions. Value: {}", have_skip_permission);
+            }
+        }
+        /* test for skip permission within all server groups */
+        if(skip_permission_type != 1) {
+            for(const auto& assignment : this->assigned_server_groups()) {
+                auto group_permissions = assignment->permissions();
+                auto flagged_value = group_permissions->permission_value_flagged(permission::b_client_skip_channelgroup_permissions);
+                if(flagged_value.has_value) {
+                    have_skip_permission |= flagged_value.value == 1;
+                    if(have_skip_permission) {
+                        logTrace(this->virtual_server_id, "[Permission] Found skip permission in client server group. Group: {} ({}), Value: {}", assignment->group_id(), assignment->display_name(), have_skip_permission);
+                        break;
+                    }
+                }
+            }
+        }
+    };
+
+    auto initialize_group_data = [&](const permission::PermissionType& permission_type) {
+        server_group_data_initialized = true;
+        active_server_group = nullptr;
+
+        auto assigned_groups = this->assigned_server_groups();
+        server_group_data.resize(assigned_groups.size());
+        auto it = server_group_data.begin();
+        for(auto& group : assigned_groups) {
+            auto group_permissions = group->permissions();
+            auto permission_flags = group_permissions->permission_flags(permission_type);
+
+            auto flag_set = calculate_granted ? permission_flags.grant_set : permission_flags.value_set;
+            if(!flag_set) {
+                continue;
+            }
+
+            //TODO: Test if there is may a group channel permissions
+            auto value = group_permissions->permission_values(permission_type);
+            *it = std::make_tuple(group->group_id(), (bool) permission_flags.skip, (bool) permission_flags.negate, calculate_granted ? value.grant : value.value);
+            it++;
+        }
+        if(it == server_group_data.begin()) {
+            return; /* no server group has that permission */
+        }
+
+        server_group_data.erase(it, server_group_data.end()); /* remove unneeded */
+
+        auto found_negate = false;
+        for(auto& group : server_group_data) {
+            if(std::get<2>(group)) {
+                found_negate = true;
+                break;
+            }
+        }
+
+        if(found_negate) {
+            server_group_data.erase(remove_if(server_group_data.begin(), server_group_data.end(), [](auto data) { return !std::get<2>(data); }), server_group_data.end());
+            logTrace(this->virtual_server_id, "[Permission] Found negate flag within server groups. Groups left: {}", server_group_data.size());
+            if(server_group_data.empty()) {
+                logTrace(this->virtual_server_id, "[Permission] After non negated groups have been kicked out the negated groups are empty! This should not happen! Permission: {}, Client ID: {}", permission_type, this->client_database_id);
+            }
+            permission::PermissionValue current_lowest = 0;
+            for(auto& group : server_group_data) {
+                if(!active_server_group || (std::get<3>(group) < current_lowest && std::get<3>(group) != -1)) {
+                    current_lowest = std::get<3>(group);
+                    active_server_group = &group;
+                }
+            }
+        } else {
+            permission::PermissionValue current_highest = 0;
+            for(auto& group : server_group_data) {
+                if(!active_server_group || (std::get<3>(group) > current_highest || std::get<3>(group) == -1)) {
+                    current_highest = std::get<3>(group);
+                    active_server_group = &group;
+                }
+            }
+        }
+    };
+
+    for(const auto& permission : permissions) {
+        server_group_data_initialized = false; /* reset all group data */
+        auto client_permission_flags = this->client_permissions->permission_flags(permission);
+        /* lets try to resolve the channel specific permission */
+        if(this->channel_id_ > 0 && client_permission_flags.channel_specific) {
+            auto data = this->client_permissions->channel_permission(permission, this->channel_id_);
+            if(calculate_granted ? data.flags.grant_set : data.flags.value_set) {
+                result.push_back({permission, {calculate_granted ? data.values.grant : data.values.value, true}});
+                logTrace(this->virtual_server_id, "[Permission] Calculation for client {} of permission {} returned {} (Client channel permission)", this->client_database_id, permission::resolvePermissionData(permission)->name, data.values.value);
+                continue;
+            }
+        }
+
+
+        bool skip_channel_permissions = this->channel_id_ == 0;
+        if(!skip_channel_permissions) {
+            /* look if somewhere is the skip permission flag set */
+            if(skip_permission_type == -1) {/* initialize skip flag */
+                calculate_skip();
+            }
+            skip_channel_permissions = have_skip_permission;
+        }
+        if(!skip_channel_permissions) {
+            /* okey we've no global skip. Then now lookup the groups and the client permissions */
+            if(calculate_granted ? client_permission_flags.grant_set : client_permission_flags.value_set) {
+                /* okey the client has the permission, this counts */
+                skip_channel_permissions = client_permission_flags.skip;
+            } else {
+                if(!server_group_data_initialized) {
+                    initialize_group_data(permission);
+                }
+
+                if(active_server_group) {
+                    skip_channel_permissions = std::get<1>(*active_server_group);
+                }
+            }
+        }
+
+        if(!skip_channel_permissions) {
+            /* lookup the channel group */
+            {
+                auto channel_assignment = this->assigned_channel_group();
+                if(channel_assignment) {
+                    auto group_permissions = channel_assignment->permissions();
+                    auto permission_flags = group_permissions->permission_flags(permission);
+
+                    auto flag_set = calculate_granted ? permission_flags.grant_set : permission_flags.value_set;
+                    if(flag_set) {
+                        auto value = group_permissions->permission_values(permission);
+                        result.push_back({permission, {calculate_granted ? value.grant : value.value, true}});
+                        logTrace(this->virtual_server_id, "[Permission] Calculation for client {} of permission {} returned {} (Channel group permission)", this->client_database_id, permission::resolvePermissionData(permission)->name, calculate_granted ? value.grant : value.value);
+                        continue;
+                    }
+                }
+            }
+
+            /* lookup the channel permissions. Whyever? */
+            if(this->channel_permissions) {
+                auto data = calculate_granted ? this->channel_permissions->permission_granted_flagged(permission) : this->channel_permissions->permission_value_flagged(permission);
+                if(data.has_value) {
+                    result.push_back({permission, {data.value, true}});
+                    logTrace(this->virtual_server_id, "[Permission] Calculation for client {} of permission {} returned {} (Channel permission)", this->client_database_id, permission::resolvePermissionData(permission)->name, data.value);
+                    continue;
+                }
+            }
+        }
+
+        if(calculate_granted ? client_permission_flags.grant_set : client_permission_flags.value_set) {
+            auto client_value = this->client_permissions->permission_values(permission);
+            result.push_back({permission, {calculate_granted ? client_value.grant : client_value.value, true}});
+            logTrace(this->virtual_server_id, "[Permission] Calculation for client {} of permission {} returned {} (Client permission)", this->client_database_id, permission::resolvePermissionData(permission)->name, client_value.value);
+            continue;
+        }
+
+        if(!server_group_data_initialized) {
+            initialize_group_data(permission);
+        }
+
+        if(active_server_group) {
+            result.push_back({permission, {get<3>(*active_server_group), true}});
+            logTrace(this->virtual_server_id, "[Permission] Calculation for client {} of permission {} returned {} (Server group permission of group {})", this->client_database_id, permission::resolvePermissionData(permission)->name, get<3>(*active_server_group), get<0>(*active_server_group));
+            continue;
+        }
+
+        logTrace(this->virtual_server_id, "[Permission] Calculation for client {} of permission {} returned in no permission.", this->client_database_id, permission::resolvePermissionData(permission)->name);
+        result.push_back({permission, {permNotGranted, false}});
+    }
+
+    return result;
+}
+
+const std::vector<std::shared_ptr<groups::ServerGroup>>& ClientPermissionCalculator::assigned_server_groups() {
+    if(this->assigned_server_groups_.has_value()) {
+        return *this->assigned_server_groups_;
+    }
+
+    auto assignments = this->group_manager_->assignments().server_groups_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->client_database_id);
+
+    this->assigned_server_groups_.emplace();
+    this->assigned_server_groups_->reserve(assignments.size());
+
+    for(const auto& group_id : assignments) {
+        auto group = this->group_manager_->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, group_id);
+        if(group) {
+            this->assigned_server_groups_->push_back(group);
+        }
+    }
+
+    return *this->assigned_server_groups_;
+}
+
+const std::shared_ptr<groups::ChannelGroup>& ClientPermissionCalculator::assigned_channel_group() {
+    if(this->assigned_channel_group_.has_value()) {
+        return *this->assigned_channel_group_;
+    }
+
+    this->assigned_channel_group_.emplace();
+    if(this->channel_id_ == 0) {
+        return *this->assigned_channel_group_;
+    }
+
+    auto channel_group_assignment = this->group_manager_->assignments().channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->client_database_id, this->channel_id_);
+    if(!channel_group_assignment.has_value()) {
+        return *this->assigned_channel_group_;
+    }
+
+    auto channel_group = this->group_manager_->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, channel_group_assignment->group_id);
+    if(!channel_group) {
+        channel_group = this->default_channel_group();
+    }
+
+    *this->assigned_channel_group_ = channel_group;
+    return *this->assigned_channel_group_;
+}

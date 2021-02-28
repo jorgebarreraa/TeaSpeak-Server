@@ -11,6 +11,9 @@
 #include "src/VirtualServer.h"
 #include "voice/VoiceClient.h"
 #include "../InstanceHandler.h"
+#include "../PermissionCalculator.h"
+#include "../groups/GroupManager.h"
+#include "../groups/Group.h"
 #include <event.h>
 
 using namespace std;
@@ -119,8 +122,6 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
             permission::b_client_ignore_antiflood,
             permission::i_channel_view_power,
             permission::b_channel_ignore_view_power,
-            permission::i_icon_id,
-            permission::b_client_is_priority_speaker,
     }, channel ? channel->channelId() : 0);
 
     permission::v2::PermissionFlaggedValue
@@ -974,7 +975,9 @@ bool ConnectedClient::update_client_needed_permissions() {
 
     /* The server and/or the channel might change while we're executing this method */
     auto currentChannel = this->currentChannel;
-    auto values = this->calculate_permissions(permission::neededPermissions, currentChannel ? currentChannel->channelId() : 0);
+
+    ClientPermissionCalculator permission_helper{this, currentChannel};
+    auto values = permission_helper.calculate_permissions(permission::neededPermissions);
     auto updated = false;
 
     {
@@ -1072,6 +1075,9 @@ permission::PermissionType ConnectedClient::calculate_and_get_join_state(const s
 }
 
 void ConnectedClient::useToken(token::TokenId token_id) {
+    using groups::GroupCalculateMode;
+    using groups::GroupAssignmentResult;
+
     auto server_ref = this->server;
     if(!server_ref) {
         return;
@@ -1089,38 +1095,56 @@ void ConnectedClient::useToken(token::TokenId token_id) {
     bool tree_registered = !!this->currentChannel;
 
     bool server_groups_changed{false}, channel_group_changed{false};
-    std::deque<std::shared_ptr<Group>> added_server_groups{};
-    std::deque<std::shared_ptr<Group>> removed_server_groups{};
+    std::deque<std::shared_ptr<groups::ServerGroup>> added_server_groups{};
+    std::deque<std::shared_ptr<groups::ServerGroup>> removed_server_groups{};
 
     for(const auto& action : actions) {
         switch(action.type) {
             case token::ActionType::AddServerGroup:
             case token::ActionType::RemoveServerGroup: {
-                auto group = server->getGroupManager()->findGroup(action.id1);
-                if(!group || group->target() != GroupTarget::GROUPTARGET_SERVER) {
+                auto group = server->group_manager()->server_groups()->find_group(GroupCalculateMode::GLOBAL, action.id1);
+                if(!group) {
                     debugMessage(this->getServerId(), "{} Skipping token action add/remove server group for group {} because the group does not exists anymore.", CLIENT_STR_LOG_PREFIX, action.id1);
                     break;
                 }
 
                 if(action.type == token::ActionType::AddServerGroup) {
-                    if(this->server->groups->hasServerGroupAssigned(this->getClientDatabaseId(), group)) {
-                        debugMessage(this->getServerId(), "{} Skipping token action add server group for group {} because client is already member of that group.", CLIENT_STR_LOG_PREFIX, action.id1);
-                    } else {
-                        debugMessage(this->getServerId(), "{} Executing token action add server group for group {}.", CLIENT_STR_LOG_PREFIX, action.id1);
-                        this->server->groups->addServerGroup(this->getClientDatabaseId(), group);
+                    auto result = this->server->group_manager()->assignments().add_server_group(this->getClientDatabaseId(), group->group_id());
+                    switch(result) {
+                        case GroupAssignmentResult::SUCCESS:
+                            debugMessage(this->getServerId(), "{} Executing token action add server group for group {}.", CLIENT_STR_LOG_PREFIX, action.id1);
+                            added_server_groups.push_back(group);
+                            server_groups_changed = true;
+                            break;
 
-                        added_server_groups.push_back(group);
-                        server_groups_changed = true;
+                        case GroupAssignmentResult::ADD_ALREADY_MEMBER_OF_GROUP:
+                            debugMessage(this->getServerId(), "{} Skipping token action add server group for group {} because client is already member of that group.", CLIENT_STR_LOG_PREFIX, action.id1);
+                            break;
+
+                        case GroupAssignmentResult::REMOVE_NOT_MEMBER_OF_GROUP:
+                        case GroupAssignmentResult::SET_ALREADY_MEMBER_OF_GROUP:
+                        default:
+                            assert(false);
+                            break;
                     }
                 } else {
-                    if(!this->server->groups->hasServerGroupAssigned(this->getClientDatabaseId(), group)) {
-                        debugMessage(this->getServerId(), "{} Skipping token action remove server group for group {} because client is not a member of that group.", CLIENT_STR_LOG_PREFIX, action.id1);
-                    } else {
-                        debugMessage(this->getServerId(), "{} Executing token action remove server group for group {}.", CLIENT_STR_LOG_PREFIX, action.id1);
-                        this->server->groups->removeServerGroup(this->getClientDatabaseId(), group);
+                    auto result = this->server->group_manager()->assignments().remove_server_group(this->getClientDatabaseId(), group->group_id());
+                    switch(result) {
+                        case GroupAssignmentResult::SUCCESS:
+                            debugMessage(this->getServerId(), "{} Executing token action remove server group for group {}.", CLIENT_STR_LOG_PREFIX, action.id1);
+                            removed_server_groups.push_back(group);
+                            server_groups_changed = true;
+                            break;
 
-                        removed_server_groups.push_back(group);
-                        server_groups_changed = true;
+                        case GroupAssignmentResult::REMOVE_NOT_MEMBER_OF_GROUP:
+                            debugMessage(this->getServerId(), "{} Skipping token action remove server group for group {} because client is not a member of that group.", CLIENT_STR_LOG_PREFIX, action.id1);
+                            break;
+
+                        case GroupAssignmentResult::ADD_ALREADY_MEMBER_OF_GROUP:
+                        case GroupAssignmentResult::SET_ALREADY_MEMBER_OF_GROUP:
+                        default:
+                            assert(false);
+                            break;
                     }
                 }
 
@@ -1128,8 +1152,8 @@ void ConnectedClient::useToken(token::TokenId token_id) {
             }
 
             case token::ActionType::SetChannelGroup: {
-                auto group = server->getGroupManager()->findGroup(action.id1);
-                if(!group || group->target() != GroupTarget::GROUPTARGET_CHANNEL) {
+                auto group = server->group_manager()->channel_groups()->find_group(GroupCalculateMode::GLOBAL, action.id1);
+                if(!group) {
                     debugMessage(this->getServerId(), "{} Skipping token action set channel group for group {} at channel {} because the group does not exists anymore.", CLIENT_STR_LOG_PREFIX, action.id1, action.id2);
                     break;
                 }
@@ -1141,7 +1165,7 @@ void ConnectedClient::useToken(token::TokenId token_id) {
                 }
 
                 channel_group_changed = true;
-                this->server->groups->setChannelGroup(this->getClientDatabaseId(), group, channel);
+                this->server->group_manager()->assignments().set_channel_group(this->getClientDatabaseId(), group->group_id(), channel->channelId(), !group->is_permanent());
                 break;
             }
 
@@ -1167,7 +1191,8 @@ void ConnectedClient::useToken(token::TokenId token_id) {
     }
 
     if(tree_registered && (server_groups_changed || channel_group_changed)) {
-        auto updated_properties = this->getServer()->getGroupManager()->update_server_group_property(this->ref(), true, this->currentChannel);
+        /* TODO: Set "Update server groups" as task */
+        auto updated_properties = this->getServer()->group_manager()->update_server_group_property(this->ref(), true, this->currentChannel);
         if(!updated_properties.empty()) {
             this->getServer()->notifyClientPropertyUpdates(this->ref(), updated_properties);
         }

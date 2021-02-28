@@ -247,8 +247,8 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
                 this->server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
             this->server->unregisterClient(this->ref(), "login", tree_lock);
         }
-        this->server->groups->disableCache(this->getClientDatabaseId());
-    } else serverInstance->getOldGroupManager()->disableCache(this->getClientDatabaseId());
+        this->server->group_manager()->disableCache(this->getClientDatabaseId());
+    } else serverInstance->group_manager()->disableCache(this->getClientDatabaseId());
 
     logMessage(LOG_QUERY, "Got new authenticated client. Username: {}, Unique-ID: {}, Bounded Server: {}", account->username, account->unique_id, account->bound_server);
 
@@ -268,7 +268,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
 
     DatabaseHelper::assignDatabaseId(this->sql, static_cast<ServerId>(target_server ? target_server->getServerId() : 0), this->ref());
     if(target_server) {
-        target_server->groups->enableCache(this->getClientDatabaseId());
+        target_server->group_manager()->enableCache(this->getClientDatabaseId());
         target_server->registerClient(this->ref());
 
         {
@@ -292,7 +292,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
             this->task_update_needed_permissions.enqueue();
         }
     } else {
-        serverInstance->getOldGroupManager()->enableCache(this->getClientDatabaseId());
+        serverInstance->group_manager()->enableCache(this->getClientDatabaseId());
         this->task_update_needed_permissions.enqueue();
     }
 
@@ -317,15 +317,15 @@ command_result QueryClient::handleCommandLogout(Command &) {
                 this->server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
             this->server->unregisterClient(this->ref(), "logout", tree_lock);
         }
-        this->server->groups->disableCache(this->getClientDatabaseId());
-    } else serverInstance->getOldGroupManager()->disableCache(this->getClientDatabaseId());
+        this->server->group_manager()->disableCache(this->getClientDatabaseId());
+    } else serverInstance->group_manager()->disableCache(this->getClientDatabaseId());
 
     this->properties()[property::CLIENT_UNIQUE_IDENTIFIER] = "UnknownQuery"; //TODO load from table
     this->properties()[property::CLIENT_NICKNAME] = string() + "ServerQuery#" + this->getLoggingPeerIp() + "/" + to_string(ntohs(this->getPeerPort()));
     DatabaseHelper::assignDatabaseId(this->sql, static_cast<ServerId>(this->server ? this->server->getServerId() : 0), this->ref());
 
     if(this->server){
-        this->server->groups->enableCache(this->getClientDatabaseId());
+        this->server->group_manager()->enableCache(this->getClientDatabaseId());
         this->server->registerClient(this->ref());
 
         {
@@ -346,7 +346,7 @@ command_result QueryClient::handleCommandLogout(Command &) {
             this->task_update_needed_permissions.enqueue();
         }
     } else {
-        serverInstance->getOldGroupManager()->enableCache(this->getClientDatabaseId());
+        serverInstance->group_manager()->enableCache(this->getClientDatabaseId());
         this->task_update_needed_permissions.enqueue();
     }
 
@@ -400,7 +400,7 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
 
     DatabaseHelper::assignDatabaseId(this->sql, static_cast<ServerId>(this->server ? this->server->getServerId() : 0), this->ref());
     if(this->server) {
-        this->server->groups->enableCache(this->getClientDatabaseId());
+        this->server->group_manager()->enableCache(this->getClientDatabaseId());
         this->server->registerClient(this->ref());
 
         {
@@ -419,7 +419,7 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
             this->task_update_needed_permissions.enqueue();
         }
     } else {
-        serverInstance->getOldGroupManager()->enableCache(this->getClientDatabaseId());
+        serverInstance->group_manager()->enableCache(this->getClientDatabaseId());
         this->task_update_needed_permissions.enqueue();
     }
 

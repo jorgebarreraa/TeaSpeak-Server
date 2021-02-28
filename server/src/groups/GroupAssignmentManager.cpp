@@ -217,7 +217,7 @@ std::vector<ts::GroupId> GroupAssignmentManager::server_groups_of_client(ts::ser
     return result;
 }
 
-std::vector<ChannelGroupAssignment> GroupAssignmentManager::channel_group_of_client(GroupAssignmentCalculateMode mode, ClientDbId cldbid) {
+std::vector<ChannelGroupAssignment> GroupAssignmentManager::channel_groups_of_client(GroupAssignmentCalculateMode mode, ClientDbId cldbid) {
     std::vector<ChannelGroupAssignment> result{};
     bool cache_found{false};
     {
@@ -262,13 +262,28 @@ std::vector<ChannelGroupAssignment> GroupAssignmentManager::channel_group_of_cli
 
     if(mode == GroupAssignmentCalculateMode::GLOBAL) {
         if(auto parent = this->manager_->parent_manager(); parent) {
-            auto parent_groups = parent->assignments().channel_group_of_client(mode, cldbid);
+            auto parent_groups = parent->assignments().channel_groups_of_client(mode, cldbid);
             result.reserve(result.size() + parent_groups.size());
             result.insert(result.begin(), parent_groups.begin(), parent_groups.end());
         }
     }
 
     return result;
+}
+
+std::optional<ChannelGroupAssignment> GroupAssignmentManager::channel_group_of_client(GroupAssignmentCalculateMode mode,
+                                                                                      ClientDbId client_database_id, ChannelId channel_id) {
+    /* TODO: Improve performance by not querying all groups */
+    auto assignments = this->channel_groups_of_client(mode, client_database_id);
+    for(const auto& assignment : assignments) {
+        if(assignment.channel_id != channel_id) {
+            continue;
+        }
+
+        return std::make_optional(assignment);
+    }
+
+    return std::nullopt;
 }
 
 std::deque<ts::ClientDbId> GroupAssignmentManager::server_group_clients(GroupId group_id) {
@@ -279,8 +294,9 @@ std::deque<ts::ClientDbId> GroupAssignmentManager::server_group_clients(GroupId 
             auto it = std::find_if(client->server_group_assignments.begin(), client->server_group_assignments.end(), [&](const ServerGroupAssignment& assignment) {
                 return assignment.group_id == group_id;
             });
-            if(it == client->server_group_assignments.end())
+            if(it == client->server_group_assignments.end()) {
                 continue;
+            }
             result.push_back(client->client_database_id);
         }
     } else {
@@ -436,8 +452,10 @@ GroupAssignmentResult GroupAssignmentManager::set_channel_group(ClientDbId clien
             }
         }
     }
-    if(temporary)
+
+    if(temporary) {
         return GroupAssignmentResult::SUCCESS;
+    }
 
     sql::command(this->sql_manager(), "DELETE FROM `assignedGroups` WHERE `serverId` =  :sid AND `cldbid` = :cldbid AND `channelId` = :chid",
                  variable{":sid", this->server_id()},
