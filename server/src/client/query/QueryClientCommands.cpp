@@ -459,7 +459,8 @@ command_result QueryClient::handleCommandServerInfo(Command &) {
 
     Command cmd("");
 
-    for(const auto &prop : (this->server ? this->server->properties() : *serverInstance->getDefaultServerProperties()).list_properties(property::FLAG_SERVER_VIEW | property::FLAG_SERVER_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
+    auto properties = this->server ? this->server->properties() : serverInstance->getDefaultServerProperties();
+    for(const auto &prop : properties->list_properties(property::FLAG_SERVER_VIEW | property::FLAG_SERVER_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
         cmd[prop.type().name] = prop.as_unchecked<string>();
         if(prop.type() == property::VIRTUALSERVER_HOST)
             cmd["virtualserver_ip"] = prop.as_unchecked<string>();
@@ -813,8 +814,8 @@ command_result QueryClient::handleCommandInstanceInfo(Command& cmd) {
     ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_serverinstance_info_view, 1);
 
     Command res("");
-    for(const auto& e : serverInstance->properties().list_properties(property::FLAG_INSTANCE_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
-        res[e.type().name] = e.as_unchecked<string>();
+    for(const auto& e : serverInstance->properties()->list_properties(property::FLAG_INSTANCE_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
+        res[e.type().name] = e.value();
     if(!this->properties()[property::CLIENT_LOGIN_NAME].value().empty())
         res["serverinstance_teaspeak"] = true;
     res["serverinstance_serverquery_max_connections_per_ip"] = res["serverinstance_query_max_connections_per_ip"].as<std::string>();

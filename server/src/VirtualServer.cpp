@@ -252,7 +252,7 @@ bool VirtualServer::initialize(bool test_properties) {
                                                         this->properties()[property::VIRTUALSERVER_NAME].value(), false);
     this->serverRoot->initialize_weak_reference(this->serverRoot);
 
-    this->properties().registerNotifyHandler([&](Property& property) {
+    this->properties()->registerNotifyHandler([&](Property& property) {
         if(property.type() == property::VIRTUALSERVER_NAME) {
             static_pointer_cast<InternalClient>(this->serverRoot)->properties()[property::CLIENT_NICKNAME] = property.value();
         }
@@ -655,6 +655,7 @@ OnlineClientReport VirtualServer::onlineStats() {
 
             switch (cl->getType()) {
                 case CLIENT_TEAMSPEAK:
+                case CLIENT_TEASPEAK:
                     response.clients_ts++;
                     break;
                 case CLIENT_WEB:
@@ -666,6 +667,8 @@ OnlineClientReport VirtualServer::onlineStats() {
                 case CLIENT_MUSIC:
                     response.bots++;
                     break;
+                case CLIENT_INTERNAL:
+                case MAX:
                 default:
                     break;
             }

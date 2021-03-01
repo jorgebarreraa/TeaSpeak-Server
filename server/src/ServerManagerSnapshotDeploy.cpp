@@ -782,7 +782,7 @@ bool VirtualServerManager::createServerSnapshot(Command &cmd, shared_ptr<Virtual
     //Server
     {
         cmd[index]["begin_virtualserver"] = "";
-        for(const auto& serverProperty : server->properties().list_properties(property::FLAG_SNAPSHOT)) {
+        for(const auto& serverProperty : server->properties()->list_properties(property::FLAG_SNAPSHOT)) {
             if(version == 0) {
                 switch (serverProperty.type().property_index) {
                     case property::VIRTUALSERVER_DOWNLOAD_QUOTA:
@@ -803,7 +803,7 @@ bool VirtualServerManager::createServerSnapshot(Command &cmd, shared_ptr<Virtual
     {
         cmd[index]["begin_channels"] = "";
         for(const auto& channel : server->getChannelTree()->channels()) {
-            for(const auto& channelProperty : channel->properties().list_properties(property::FLAG_SNAPSHOT)) {
+            for(const auto& channelProperty : channel->properties()->list_properties(property::FLAG_SNAPSHOT)) {
                 if(channelProperty.type() == property::CHANNEL_ID) {
                     cmd[index]["channel_id"] = channelProperty.value();
                 } else if(channelProperty.type() == property::CHANNEL_PID) {

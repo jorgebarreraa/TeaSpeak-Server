@@ -212,7 +212,7 @@ command_result ConnectedClient::handleCommandServerEdit(Command &cmd) {
             continue;
         }
 
-        auto property = target_server ? target_server->properties()[info] : (*serverInstance->getDefaultServerProperties())[info];
+        auto property = target_server ? target_server->properties()[info] : serverInstance->getDefaultServerProperties()[info];
         if(property.value() == elm.second)
             continue;
         auto old_value = property.value();

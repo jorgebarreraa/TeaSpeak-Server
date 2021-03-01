@@ -92,7 +92,7 @@ std::shared_ptr<BasicChannel> ServerChannelTree::createChannel(ChannelId parentI
 
     /* TODO: Speed up (skip the database query) */
     auto properties = serverInstance->databaseHelper()->loadChannelProperties(this->server_ref.lock(), channel->channelId());
-    for(const auto& prop : channel->properties().list_properties()) {
+    for(const auto& prop : channel->properties()->list_properties()) {
         if(prop.isModified()) { //Copy the already set properties
             (*properties)[prop.type()] = prop.value();
         }
@@ -135,8 +135,7 @@ bool ServerChannelTree::initializeTempParents() {
         auto channel = dynamic_pointer_cast<BasicChannel>(linked_channel->entry);
         assert(channel);
 
-        if(channel->properties().hasProperty(property::CHANNEL_PID) &&
-                channel->properties()[property::CHANNEL_PID].as_or<ChannelId>(0) != 0){
+        if(channel->properties()[property::CHANNEL_PID].as_or<ChannelId>(0) != 0){
             if(!channel->parent())
                 linked_channel->parent = findLinkedChannelByPool(this->tmpChannelList, channel->properties()[property::CHANNEL_PID]);
             if(!channel->parent()){

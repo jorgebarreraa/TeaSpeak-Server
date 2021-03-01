@@ -42,9 +42,8 @@ namespace ts {
                 bool startInstance();
                 void stopInstance();
 
-                ts::PropertyManager& properties(){
-                    return *_properties;
-                }
+                inline PropertyWrapper properties() { return PropertyWrapper{this->_properties}; }
+                inline const PropertyWrapper properties() const { return PropertyWrapper{this->_properties}; }
 
                 std::shared_ptr<ts::server::InternalClient> getInitialServerAdmin(){ return globalServerAdmin; }
                 std::shared_ptr<ts::GroupManager> getGroupManager(){ return groupManager; }
@@ -75,16 +74,16 @@ namespace ts {
 
                 [[nodiscard]] inline const auto& general_task_executor(){ return this->general_task_executor_; }
 
-                std::shared_ptr<stats::ConnectionStatistics> getStatistics(){ return statistics; }
-                std::shared_ptr<license::InstanceLicenseInfo> generateLicenseData();
+                [[nodiscard]] inline std::shared_ptr<stats::ConnectionStatistics> getStatistics(){ return statistics; }
+                [[nodiscard]] std::shared_ptr<license::InstanceLicenseInfo> generateLicenseData();
 
-                std::shared_ptr<TeamSpeakLicense> getTeamSpeakLicense() { return this->teamspeak_license; }
-                std::shared_ptr<ts::PropertyManager> getDefaultServerProperties() { return this->default_server_properties; }
-                std::shared_ptr<webio::LoopManager> getWebIoLoop() { return this->web_event_loop; }
-                std::shared_ptr<weblist::WebListManager> getWebList() { return this->web_list; }
+                [[nodiscard]] inline std::shared_ptr<TeamSpeakLicense> getTeamSpeakLicense() { return this->teamspeak_license; }
+                [[nodiscard]] inline PropertyWrapper getDefaultServerProperties() { return PropertyWrapper{this->default_server_properties}; }
+                [[nodiscard]] inline std::shared_ptr<webio::LoopManager> getWebIoLoop() { return this->web_event_loop; }
+                [[nodiscard]] inline std::shared_ptr<weblist::WebListManager> getWebList() { return this->web_list; }
 
-                std::shared_ptr<permission::PermissionNameMapper> getPermissionMapper() { return this->permission_mapper; }
-                std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
+                [[nodiscard]] inline std::shared_ptr<permission::PermissionNameMapper> getPermissionMapper() { return this->permission_mapper; }
+                [[nodiscard]] inline std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
 
                 [[nodiscard]] inline const auto& server_command_executor() { return this->server_command_executor_; }
 

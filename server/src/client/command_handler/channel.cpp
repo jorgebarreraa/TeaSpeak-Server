@@ -32,9 +32,10 @@ using namespace std;
 using namespace ts;
 using namespace ts::server;
 
-//{findError("parameter_invalid"), "could not resolve permission " + (cmd[index].has("permid") ? cmd[index]["permid"].as<string>() : cmd[index]["permsid"].as<string>())};                                        \
-//TODO: Log missing permissions?
-
+/*
+TODO: Log missing permissions?
+{findError("parameter_invalid"), "could not resolve permission " + (cmd[index].has("permid") ? cmd[index]["permid"].as<string>() : cmd[index]["permsid"].as<string>())};
+*/
 command_result ConnectedClient::handleCommandChannelGetDescription(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(0);
     RESOLVE_CHANNEL_R(cmd["cid"], true);
@@ -1182,7 +1183,6 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
     bool updating_max_family_clients{false};
     bool updating_talk_power{false};
     bool updating_type{false};
-    bool updating_conversation{false};
     bool updating_sort_order{false};
 
     /* Step 1: Parse all values which are possible and validate them without any context. */
@@ -1411,7 +1411,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
     }
 
     /* Step 2: Remove all not changed properties and test the updates */
-    auto& channel_properties = channel->properties();
+    auto channel_properties = channel->properties();
     std::map<property::ChannelProperties, std::string> changed_values{};
 
     for(auto& [ key, value ] : values) {
@@ -1478,7 +1478,6 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
 
             case property::CHANNEL_CONVERSATION_HISTORY_LENGTH:
             case property::CHANNEL_CONVERSATION_MODE:
-                updating_conversation = true;
                 break;
 
             /* non updatable properties */
@@ -1553,7 +1552,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
     }
 
     ChannelType::ChannelType target_channel_type;
-    {
+    if(updating_type) {
         auto flag_permanent = converter<bool>::from_string_view(target_channel_property_value(property::CHANNEL_FLAG_PERMANENT));
         auto flag_semi_permanent = converter<bool>::from_string_view(target_channel_property_value(property::CHANNEL_FLAG_SEMI_PERMANENT));
 
@@ -2477,7 +2476,7 @@ command_result ConnectedClient::handleCommandChannelInfo(Command &cmd) {
 
     Command res("");
 
-    for (const auto &prop : channel->properties().list_properties(property::FLAG_CHANNEL_VIEW | property::FLAG_CHANNEL_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
+    for (const auto &prop : channel->properties()->list_properties(property::FLAG_CHANNEL_VIEW | property::FLAG_CHANNEL_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
         res[prop.type().name] = prop.value();
 
     res["seconds_empty"] = channel->emptySince();

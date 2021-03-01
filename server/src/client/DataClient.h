@@ -24,45 +24,11 @@ namespace ts {
                 friend class QueryServer;
                 friend class music::MusicBotManager;
             public:
-                struct PropertyWrapper {
-                     std::shared_ptr<PropertyManager> handle;
-
-                    PropertyManager* operator->() {
-                        return handle.get();
-                    }
-
-                    const PropertyManager* operator->() const {
-                        return handle.get();
-                    }
-
-                    template<class F>
-                    std::result_of_t<F(PropertyManager &)> operator->*(F &&f) {
-                        return std::forward<F>(f)(*handle);
-                    }
-
-                    template<class F>
-                    std::result_of_t<F(PropertyManager const &)> operator->*(F &&f) const {
-                        return std::forward<F>(f)(*handle);
-                    }
-
-                    /*
-                    template <typename T>
-                    ts::PropertyWrapper operator[](T type) {
-                        return (*handle)[type];
-                    }
-                    */
-
-                    template <typename T>
-                    ts::Property operator[](const T& type) {
-                        return (*handle)[type];
-                    }
-                };
-
                 DataClient(sql::SqlManager*, const std::shared_ptr<VirtualServer>&);
                 virtual ~DataClient();
 
-
-                PropertyWrapper properties(){ return { this->_properties }; }
+                inline PropertyWrapper properties() { return PropertyWrapper{this->_properties}; }
+                inline const PropertyWrapper properties() const { return PropertyWrapper{this->_properties}; }
 
                 /* main permission calculate function */
                 /**

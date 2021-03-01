@@ -183,10 +183,7 @@ void VirtualServer::executeServerTick() {
                     if(server_channel->client_count() > 0 || !this->getClientsByChannelRoot(channel, true).empty())
                         continue;
 
-                    seconds deleteTimeout(0);
-                    if(channel->properties().hasProperty(property::CHANNEL_DELETE_DELAY))
-                        deleteTimeout = seconds(
-                                channel->properties()[property::CHANNEL_DELETE_DELAY].as_or<uint64_t>(0));
+                    seconds deleteTimeout{channel->properties()[property::CHANNEL_DELETE_DELAY].as_or<uint64_t>(0)};
 
                     auto last_left = time_point<system_clock>() + milliseconds(
                             channel->properties()[property::CHANNEL_LAST_LEFT].as_or<int64_t>(0));

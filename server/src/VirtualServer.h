@@ -181,7 +181,8 @@ namespace ts {
                 ecc_key* serverKey(){ return _serverKey; }
                 std::string publicServerKey();
 
-                PropertyManager& properties(){ return *this->_properties; }
+                inline PropertyWrapper properties() { return PropertyWrapper{this->_properties}; }
+                inline const PropertyWrapper properties() const { return PropertyWrapper{this->_properties}; }
 
                 inline sql::SqlManager * getSql(){ return this->sql; }
                 sql::AsyncSqlPool* getSqlPool(){ return this->sql->pool; }
