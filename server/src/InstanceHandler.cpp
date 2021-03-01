@@ -196,8 +196,12 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
                 this->save_channel_permissions();
             }
         }
-        if(!this->default_tree->getDefaultChannel()) this->default_tree->setDefaultChannel(this->default_tree->findChannel("[cspacer04]Default Channel", nullptr));
-        if(!this->default_tree->getDefaultChannel()) this->default_tree->setDefaultChannel(*this->default_tree->channels().begin());
+        if(!this->default_tree->getDefaultChannel()) {
+            this->default_tree->setDefaultChannel(this->default_tree->findChannel("[cspacer04]Default Channel", nullptr));
+        }
+        if(!this->default_tree->getDefaultChannel()) {
+            this->default_tree->setDefaultChannel(*this->default_tree->channels().begin());
+        }
         assert(this->default_tree->getDefaultChannel());
     }
 
