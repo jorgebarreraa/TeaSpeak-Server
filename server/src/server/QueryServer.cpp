@@ -406,7 +406,7 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
 
     {
         unique_lock lock{this->connected_clients_mutex};
-        auto max_connections = serverInstance->properties()[property::SERVERINSTANCE_QUERY_MAX_CONNECTIONS].as<size_t>();
+        auto max_connections = serverInstance->properties()[property::SERVERINSTANCE_QUERY_MAX_CONNECTIONS].as_unchecked<size_t>();
         if(max_connections > 0 && max_connections <= this->connected_clients.size()) {
             lock.unlock();
             logMessage(LOG_QUERY, "[{}] Dropping new query connection attempt because of too many connected query clients.", logging_address(remote_address));
@@ -415,7 +415,7 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
             return;
         }
 
-        auto max_ip_connections = serverInstance->properties()[property::SERVERINSTANCE_QUERY_MAX_CONNECTIONS_PER_IP].as<size_t>();
+        auto max_ip_connections = serverInstance->properties()[property::SERVERINSTANCE_QUERY_MAX_CONNECTIONS_PER_IP].as_unchecked<size_t>();
         if(max_ip_connections > 0) {
             size_t connection_count = 0;
             for(auto& client : this->connected_clients) {

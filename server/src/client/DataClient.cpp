@@ -89,11 +89,11 @@ bool DataClient::loadDataForCurrentServer() {
         }
     });
 
-    if(this->properties()[property::CLIENT_DATABASE_ID].as<ClientDbId>() == 0)
+    if(this->properties()[property::CLIENT_DATABASE_ID].as_or<ClientDbId>(0) == 0)
         return false;
 
     //Load general properties
-    std::deque<ts::PropertyWrapper> copied;
+    std::deque<ts::Property> copied;
     for(const auto& prop : this->_properties->list_properties()){
         if((prop.type().flags & property::FLAG_GLOBAL) == 0) continue;
         if(prop.type().default_value == prop.value()) continue;
@@ -111,7 +111,7 @@ bool DataClient::loadDataForCurrentServer() {
 
     this->_properties->toggleSave(false);
     for(const auto& e : copied) {
-        auto p = this->properties()->find(e.type().type_property, e.type().property_index);
+        auto p = this->properties()->get(e.type().type_property, e.type().property_index);
         p = e.value();
         p.setModified(false);
     }

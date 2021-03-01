@@ -98,7 +98,7 @@ command_result VoiceClient::handleCommandClientInit(Command &cmd) {
             return command_result{error::client_could_not_validate_identity};
         }
 
-        auto requiredLevel = this->getServer()->properties()[property::VIRTUALSERVER_NEEDED_IDENTITY_SECURITY_LEVEL].as<uint8_t>();
+        auto requiredLevel = this->getServer()->properties()[property::VIRTUALSERVER_NEEDED_IDENTITY_SECURITY_LEVEL].as_unchecked<uint8_t>();
         if(security_level < requiredLevel) {
             return command_result{error::client_could_not_validate_identity, to_string(requiredLevel)};
         }

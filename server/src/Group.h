@@ -83,7 +83,7 @@ namespace ts {
             ~Group();
 
             std::shared_ptr<permission::v2::PermissionManager> permissions(){ return this->_permissions; }
-            Properties& properties(){ return *this->_properties; }
+            PropertyManager& properties(){ return *this->_properties; }
 
             GroupNameMode nameMode(){ return (GroupNameMode) (uint8_t) properties()[property::GROUP_NAMEMODE]; }
 
@@ -137,7 +137,7 @@ namespace ts {
 
             GroupManager* handle;
             std::shared_ptr<permission::v2::PermissionManager> _permissions;
-            Properties* _properties;
+            std::shared_ptr<PropertyManager> _properties;
             GroupTarget _target;
             GroupType _type;
     };

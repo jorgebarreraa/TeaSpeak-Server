@@ -11,7 +11,7 @@ using namespace ts::music;
 using namespace std;
 using namespace std::chrono;
 
-PlayablePlaylist::PlayablePlaylist(const std::shared_ptr<MusicBotManager> &handle, const std::shared_ptr<Properties> &props, const std::shared_ptr<permission::v2::PermissionManager>& perms) : Playlist(handle, props, perms) { }
+PlayablePlaylist::PlayablePlaylist(const std::shared_ptr<MusicBotManager> &handle, const std::shared_ptr<PropertyManager> &props, const std::shared_ptr<permission::v2::PermissionManager>& perms) : Playlist(handle, props, perms) { }
 
 PlayablePlaylist::~PlayablePlaylist() {}
 
@@ -19,7 +19,7 @@ void PlayablePlaylist::load_songs() {
     Playlist::load_songs();
 
     unique_lock playlist_lock(this->playlist_mutex);
-    auto song_id = this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as_save<SongId>();
+    auto song_id = this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as_or<SongId>(0);
     auto current_song = this->playlist_find(playlist_lock, song_id);
     if(!current_song && song_id != 0) {
         logWarning(this->get_server_id(), "[Playlist] Failed to reinitialize current song index for playlist {}. Song {} is missing.", this->playlist_id(), song_id);
@@ -60,7 +60,7 @@ std::shared_ptr<ts::music::PlayableSong> PlayablePlaylist::current_song(bool& aw
     auto entry = this->current_loading_entry.lock();
 
     auto id = entry ? entry->song_id : 0;
-    if(this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as<SongId>() != id) /* should not happen */
+    if(this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as_unchecked<SongId>() != id) /* should not happen */
         this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = id;
 
     if(!entry)
@@ -111,7 +111,7 @@ std::shared_ptr<ts::music::PlayableSong> PlayablePlaylist::current_song(bool& aw
 
 std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::playlist_next_entry() {
     if(!this->playlist_head) return nullptr; /* fuzzy check if we're not empty */
-    auto replay_mode = this->properties()[property::PLAYLIST_REPLAY_MODE].as<ReplayMode::value>();
+    auto replay_mode = this->properties()[property::PLAYLIST_REPLAY_MODE].as_unchecked<ReplayMode::value>();
 
     unique_lock playlist_lock(this->playlist_mutex);
     auto old_song = this->playlist_find(playlist_lock, this->currently_playing());
@@ -155,7 +155,7 @@ std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::playlist_next_entry() {
         }
     }
     playlist_lock.unlock();
-    if(old_song && this->properties()[property::PLAYLIST_FLAG_DELETE_PLAYED].as<bool>()) {
+    if(old_song && this->properties()[property::PLAYLIST_FLAG_DELETE_PLAYED].as_unchecked<bool>()) {
         this->delete_song(old_song->entry->song_id);
     }
     return result;
@@ -163,7 +163,7 @@ std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::playlist_next_entry() {
 
 std::shared_ptr<PlaylistEntryInfo> PlayablePlaylist::playlist_previous_entry() {
     if(!this->playlist_head) return nullptr; /* fuzzy check if we're not empty */
-    auto replay_mode = this->properties()[property::PLAYLIST_REPLAY_MODE].as<ReplayMode::value>();
+    auto replay_mode = this->properties()[property::PLAYLIST_REPLAY_MODE].as_unchecked<ReplayMode::value>();
 
     unique_lock playlist_lock(this->playlist_mutex);
     this->properties()[property::PLAYLIST_FLAG_FINISHED] = false;
@@ -200,7 +200,7 @@ bool PlayablePlaylist::set_current_song(SongId song_id) {
         if(current_song) {
             this->enqueue_load(current_song->entry);
             auto id = current_song ? current_song->entry->song_id : 0;
-            if(this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as<SongId>() != id)
+            if(this->properties()[property::PLAYLIST_CURRENT_SONG_ID].as_unchecked<SongId>() != id)
                 this->properties()[property::PLAYLIST_CURRENT_SONG_ID] = id;
         }
     }

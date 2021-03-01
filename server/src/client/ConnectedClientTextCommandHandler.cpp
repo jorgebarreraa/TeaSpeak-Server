@@ -182,7 +182,7 @@ bool ConnectedClient::handle_text_command(
             else {
                 send_message(music_root, "There are " + to_string(mbots.size()) + " music bots " + locationStr + ":");
                 for (const auto &mbot : mbots) {
-                    if(mbot->properties()[property::CLIENT_DISABLED].as<bool>()) {
+                    if(mbot->properties()[property::CLIENT_DISABLED].as_or<bool>(false)) {
                         send_message(music_root, " - [color=red]" + to_string(mbot->getClientDatabaseId()) + " | " + mbot->getDisplayName() + " [DISABLED][/color]");
                     } else {
                         send_message(music_root, " - [color=green]" + to_string(mbot->getClientDatabaseId()) + " | " + mbot->getDisplayName() + "[/color]");

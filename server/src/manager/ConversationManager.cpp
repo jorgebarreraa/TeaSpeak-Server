@@ -1395,7 +1395,7 @@ void ConversationManager::synchronize_channels() {
             continue;
         }
 
-        auto history_size = schannel->properties()[property::CHANNEL_CONVERSATION_HISTORY_LENGTH].as<size_t>();
+        auto history_size = schannel->properties()[property::CHANNEL_CONVERSATION_HISTORY_LENGTH].as_unchecked<size_t>();
         channel->set_history_length(history_size);
     }
 }

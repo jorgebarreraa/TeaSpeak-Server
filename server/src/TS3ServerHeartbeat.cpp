@@ -99,8 +99,8 @@ void VirtualServer::executeServerTick() {
         {
             BEGIN_TIMINGS();
 
-            auto flood_decrease = this->properties()[property::VIRTUALSERVER_ANTIFLOOD_POINTS_TICK_REDUCE].as<FloodPoints>();
-            auto flood_block = this->properties()[property::VIRTUALSERVER_ANTIFLOOD_POINTS_NEEDED_IP_BLOCK].as<FloodPoints>();
+            auto flood_decrease = this->properties()[property::VIRTUALSERVER_ANTIFLOOD_POINTS_TICK_REDUCE].as_or<FloodPoints>(0);
+            auto flood_block = this->properties()[property::VIRTUALSERVER_ANTIFLOOD_POINTS_NEEDED_IP_BLOCK].as_or<FloodPoints>(0);
 
             bool flag_update_spoken = this->spoken_time_timestamp + seconds(30) < system_clock::now();
 
@@ -185,9 +185,11 @@ void VirtualServer::executeServerTick() {
 
                     seconds deleteTimeout(0);
                     if(channel->properties().hasProperty(property::CHANNEL_DELETE_DELAY))
-                        deleteTimeout = seconds(channel->properties()[property::CHANNEL_DELETE_DELAY].as<uint64_t>());
+                        deleteTimeout = seconds(
+                                channel->properties()[property::CHANNEL_DELETE_DELAY].as_or<uint64_t>(0));
 
-                    auto last_left = time_point<system_clock>() + milliseconds(channel->properties()[property::CHANNEL_LAST_LEFT].as<int64_t>());
+                    auto last_left = time_point<system_clock>() + milliseconds(
+                            channel->properties()[property::CHANNEL_LAST_LEFT].as_or<int64_t>(0));
                     auto channel_created = channel->createdTimestamp();
 
                     if(system_clock::now() - last_left < deleteTimeout) continue; //One second stay

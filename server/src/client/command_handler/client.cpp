@@ -237,25 +237,26 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
     }
 
     /* FIXME: Some kind of invite key frags to prevent limit checking! */
-    if (!channel->properties()[property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED].as<bool>() || !channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED].as<bool>()) {
+    if (!channel->properties()[property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED].as_unchecked<bool>() || !channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED].as_unchecked<bool>()) {
         if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_maxclients, channel->channelId()))) {
-            if(!channel->properties()[property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED].as<bool>()) {
-                auto maxClients = channel->properties()[property::CHANNEL_MAXCLIENTS].as<int32_t>();
+            if(!channel->properties()[property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED].as_unchecked<bool>()) {
+                auto maxClients = channel->properties()[property::CHANNEL_MAXCLIENTS].as_unchecked<int32_t>();
                 if (maxClients >= 0 && maxClients < this->server->getClientsByChannel(channel).size() + clients.size()) {
                     return command_result{error::channel_maxclients_reached};
                 }
             }
-            if(!channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED].as<bool>()) {
+            if(!channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED].as_unchecked<bool>()) {
                 shared_ptr<BasicChannel> family_root;
 
-                if(channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].as<bool>()) {
+                if(channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].as_unchecked<bool>()) {
                     family_root = channel;
-                    while(family_root && family_root->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].as<bool>()) {
+                    while(family_root &&
+                            family_root->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].as_unchecked<bool>()) {
                         family_root = family_root->parent();
                     }
                 }
                 if(family_root && !family_root->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED]) { //Could not be CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED
-                    auto maxClients = family_root->properties()[property::CHANNEL_MAXFAMILYCLIENTS].as<int32_t>();
+                    auto maxClients = family_root->properties()[property::CHANNEL_MAXFAMILYCLIENTS].as_unchecked<int32_t>();
                     auto client_count = 0;
                     for(const auto& entry : this->server->getClientsByChannelRoot(channel, false)) {
                         if(entry.get() != this) {
@@ -304,7 +305,8 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
             server_channel_w_lock.lock();
         }
 
-        if(oldChannel->channelType() == ChannelType::temporary && oldChannel->properties()[property::CHANNEL_DELETE_DELAY].as<int64_t>() == 0) {
+        if(oldChannel->channelType() == ChannelType::temporary &&
+                oldChannel->properties()[property::CHANNEL_DELETE_DELAY].as_unchecked<int64_t>() == 0) {
             if(this->server->getClientsByChannelRoot(oldChannel, false).empty()) {
                 this->server->delete_channel(dynamic_pointer_cast<ServerChannel>(oldChannel), this->ref(), "temporary auto delete", server_channel_w_lock, true);
             }
@@ -520,7 +522,7 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
             logError(this->getServerId(), R"([{}] Tried to change a client property to an invalid value for {}. (Key: "{}", Value: "{}"))", CLIENT_STR_LOG_PREFIX, CLIENT_STR_LOG_PREFIX_(client), key, cmd[key].string());
             continue;
         }
-        if(client->properties()[&info].as<string>() == cmd[key].as<string>()) continue;
+        if(client->properties()[&info].as_unchecked<string>() == cmd[key].as<string>()) continue;
 
         if (info == property::CLIENT_DESCRIPTION) {
             if (self) {
@@ -815,47 +817,49 @@ command_result ConnectedClient::handleCommandClientList(Command &cmd) {
         if (cmd.hasParm("uid"))
             result[index]["client_unique_identifier"] = client->getUid();
         if (cmd.hasParm("away")) {
-            result[index]["client_away"] = client->properties()[property::CLIENT_AWAY].as<string>();
-            result[index]["client_away_message"] = client->properties()[property::CLIENT_AWAY_MESSAGE].as<string>();
+            result[index]["client_away"] = client->properties()[property::CLIENT_AWAY].as_unchecked<string>();
+            result[index]["client_away_message"] = client->properties()[property::CLIENT_AWAY_MESSAGE].as_unchecked<string>();
         }
         if (cmd.hasParm("groups")) {
-            result[index]["client_channel_group_id"] = client->properties()[property::CLIENT_CHANNEL_GROUP_ID].as<string>();
-            result[index]["client_servergroups"] = client->properties()[property::CLIENT_SERVERGROUPS].as<string>();
-            result[index]["client_channel_group_inherited_channel_id"] = client->properties()[property::CLIENT_CHANNEL_GROUP_INHERITED_CHANNEL_ID].as<string>();
+            result[index]["client_channel_group_id"] = client->properties()[property::CLIENT_CHANNEL_GROUP_ID].as_unchecked<string>();
+            result[index]["client_servergroups"] = client->properties()[property::CLIENT_SERVERGROUPS].as_unchecked<string>();
+            result[index]["client_channel_group_inherited_channel_id"] = client->properties()[property::CLIENT_CHANNEL_GROUP_INHERITED_CHANNEL_ID].as_unchecked<string>();
         }
         if (cmd.hasParm("times")) {
             result[index]["client_idle_time"] = duration_cast<milliseconds>(system_clock::now() - client->idleTimestamp).count();
-            result[index]["client_total_online_time"] = client->properties()[property::CLIENT_TOTAL_ONLINE_TIME].as<int64_t>() + duration_cast<seconds>(system_clock::now() - client->lastOnlineTimestamp).count();
-            result[index]["client_month_online_time"] = client->properties()[property::CLIENT_MONTH_ONLINE_TIME].as<int64_t>() + duration_cast<seconds>(system_clock::now() - client->lastOnlineTimestamp).count();
+            result[index]["client_total_online_time"] =
+                    client->properties()[property::CLIENT_TOTAL_ONLINE_TIME].as_unchecked<int64_t>() + duration_cast<seconds>(system_clock::now() - client->lastOnlineTimestamp).count();
+            result[index]["client_month_online_time"] =
+                    client->properties()[property::CLIENT_MONTH_ONLINE_TIME].as_unchecked<int64_t>() + duration_cast<seconds>(system_clock::now() - client->lastOnlineTimestamp).count();
             result[index]["client_idle_time"] = duration_cast<milliseconds>(system_clock::now() - client->idleTimestamp).count();
-            result[index]["client_created"] = client->properties()[property::CLIENT_CREATED].as<string>();
-            result[index]["client_lastconnected"] = client->properties()[property::CLIENT_LASTCONNECTED].as<string>();
+            result[index]["client_created"] = client->properties()[property::CLIENT_CREATED].as_unchecked<string>();
+            result[index]["client_lastconnected"] = client->properties()[property::CLIENT_LASTCONNECTED].as_unchecked<string>();
         }
         if (cmd.hasParm("info")) {
-            result[index]["client_version"] = client->properties()[property::CLIENT_VERSION].as<string>();
-            result[index]["client_platform"] = client->properties()[property::CLIENT_PLATFORM].as<string>();
+            result[index]["client_version"] = client->properties()[property::CLIENT_VERSION].as_unchecked<string>();
+            result[index]["client_platform"] = client->properties()[property::CLIENT_PLATFORM].as_unchecked<string>();
         }
 
         if (cmd.hasParm("badges"))
-            result[index]["client_badges"] = client->properties()[property::CLIENT_BADGES].as<string>();
+            result[index]["client_badges"] = client->properties()[property::CLIENT_BADGES].as_unchecked<string>();
         if (cmd.hasParm("country"))
-            result[index]["client_country"] = client->properties()[property::CLIENT_COUNTRY].as<string>();
+            result[index]["client_country"] = client->properties()[property::CLIENT_COUNTRY].as_unchecked<string>();
         if (cmd.hasParm("ip"))
-            result[index]["connection_client_ip"] = allow_ip ? client->properties()[property::CONNECTION_CLIENT_IP].as<string>() : "hidden";
+            result[index]["connection_client_ip"] = allow_ip ? client->properties()[property::CONNECTION_CLIENT_IP].as_unchecked<string>() : "hidden";
         if (cmd.hasParm("icon"))
-            result[index]["client_icon_id"] = client->properties()[property::CLIENT_ICON_ID].as<string>();
+            result[index]["client_icon_id"] = client->properties()[property::CLIENT_ICON_ID].as_unchecked<string>();
 
         if (cmd.hasParm("voice")) {
-            result[index]["client_talk_power"] = client->properties()[property::CLIENT_TALK_POWER].as<string>();
-            result[index]["client_flag_talking"] = client->properties()[property::CLIENT_FLAG_TALKING].as<string>();
-            result[index]["client_input_muted"] = client->properties()[property::CLIENT_INPUT_MUTED].as<string>();
-            result[index]["client_output_muted"] = client->properties()[property::CLIENT_OUTPUT_MUTED].as<string>();
-            result[index]["client_input_hardware"] = client->properties()[property::CLIENT_INPUT_HARDWARE].as<string>();
-            result[index]["client_output_hardware"] = client->properties()[property::CLIENT_OUTPUT_HARDWARE].as<string>();
-            result[index]["client_is_talker"] = client->properties()[property::CLIENT_IS_TALKER].as<string>();
-            result[index]["client_is_priority_speaker"] = client->properties()[property::CLIENT_IS_PRIORITY_SPEAKER].as<string>();
-            result[index]["client_is_recording"] = client->properties()[property::CLIENT_IS_RECORDING].as<string>();
-            result[index]["client_is_channel_commander"] = client->properties()[property::CLIENT_IS_CHANNEL_COMMANDER].as<string>();
+            result[index]["client_talk_power"] = client->properties()[property::CLIENT_TALK_POWER].as_unchecked<string>();
+            result[index]["client_flag_talking"] = client->properties()[property::CLIENT_FLAG_TALKING].as_unchecked<string>();
+            result[index]["client_input_muted"] = client->properties()[property::CLIENT_INPUT_MUTED].as_unchecked<string>();
+            result[index]["client_output_muted"] = client->properties()[property::CLIENT_OUTPUT_MUTED].as_unchecked<string>();
+            result[index]["client_input_hardware"] = client->properties()[property::CLIENT_INPUT_HARDWARE].as_unchecked<string>();
+            result[index]["client_output_hardware"] = client->properties()[property::CLIENT_OUTPUT_HARDWARE].as_unchecked<string>();
+            result[index]["client_is_talker"] = client->properties()[property::CLIENT_IS_TALKER].as_unchecked<string>();
+            result[index]["client_is_priority_speaker"] = client->properties()[property::CLIENT_IS_PRIORITY_SPEAKER].as_unchecked<string>();
+            result[index]["client_is_recording"] = client->properties()[property::CLIENT_IS_RECORDING].as_unchecked<string>();
+            result[index]["client_is_channel_commander"] = client->properties()[property::CLIENT_IS_CHANNEL_COMMANDER].as_unchecked<string>();
 
         }
         index++;
@@ -1103,13 +1107,13 @@ command_result ConnectedClient::handleCommandClientDbInfo(Command &cmd) {
 
         auto props = serverInstance->databaseHelper()->loadClientProperties(this->server, info->client_database_id, ClientType::CLIENT_TEAMSPEAK);
         if(allow_ip) {
-            bulk.put_unchecked("client_lastip", (*props)[property::CONNECTION_CLIENT_IP].as<string>());
+            bulk.put_unchecked("client_lastip", (*props)[property::CONNECTION_CLIENT_IP].as_unchecked<string>());
         } else {
             bulk.put_unchecked("client_lastip", "hidden");
         }
 
 #define ASSIGN_PROPERTY(property) \
-        bulk.put_unchecked(property, (*props)[property].as<string>());
+        bulk.put_unchecked(property, (*props)[property].value());
 
         ASSIGN_PROPERTY(property::CLIENT_ICON_ID);
         ASSIGN_PROPERTY(property::CLIENT_BADGES);
@@ -1212,10 +1216,13 @@ command_result ConnectedClient::handleCommandClientDBFind(Command &cmd) {
                 auto props = serverInstance->databaseHelper()->loadClientProperties(this->server, client_database_id, ClientType::CLIENT_TEAMSPEAK);
                 if (props) {
                     auto& properties = *props;
-                    bulk.put_unchecked("client_badges", properties[property::CLIENT_BADGES].as<std::string>());
-                    bulk.put_unchecked("client_version", properties[property::CLIENT_VERSION].as<std::string>());
-                    bulk.put_unchecked("client_platform", properties[property::CLIENT_PLATFORM].as<std::string>());
-                    bulk.put_unchecked("client_hwid", properties[property::CLIENT_HARDWARE_ID].as<std::string>());
+                    bulk.put_unchecked("client_badges", properties[property::CLIENT_BADGES].as_unchecked<std::string>());
+                    bulk.put_unchecked("client_version",
+                                       properties[property::CLIENT_VERSION].as_unchecked<std::string>());
+                    bulk.put_unchecked("client_platform",
+                                       properties[property::CLIENT_PLATFORM].as_unchecked<std::string>());
+                    bulk.put_unchecked("client_hwid",
+                                       properties[property::CLIENT_HARDWARE_ID].as_unchecked<std::string>());
                 }
             }
     });
@@ -1249,7 +1256,7 @@ command_result ConnectedClient::handleCommandClientInfo(Command &cmd) {
         for (const auto &key : client->properties()->list_properties(property::FLAG_CLIENT_VIEW | property::FLAG_CLIENT_VARIABLE | property::FLAG_CLIENT_INFO, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
             res[result_index][std::string{key.type().name}] = key.value();
         if(view_remote)
-            res[result_index]["connection_client_ip"] = client->properties()[property::CONNECTION_CLIENT_IP].as<string>();
+            res[result_index]["connection_client_ip"] = client->properties()[property::CONNECTION_CLIENT_IP].value();
         else
             res[result_index]["connection_client_ip"] = "hidden";
         res[result_index]["client_idle_time"] = duration_cast<milliseconds>(system_clock::now() - client->idleTimestamp).count();

@@ -183,7 +183,7 @@ size_t WhisperHandler::max_whisper_targets() {
         return false;
     }
 
-    auto result = server->properties()[property::VIRTUALSERVER_MIN_CLIENTS_IN_CHANNEL_BEFORE_FORCED_SILENCE].as_save<size_t>([]{ return kMaxWhisperTargets; });
+    auto result = server->properties()[property::VIRTUALSERVER_MIN_CLIENTS_IN_CHANNEL_BEFORE_FORCED_SILENCE].as_or<size_t>(kMaxWhisperTargets);
     if(result > kMaxWhisperTargets) {
         result = kMaxWhisperTargets;
     }
@@ -273,7 +273,7 @@ ts::command_result WhisperHandler::initialize_session_new(uint32_t stream_id, ui
                     target_clients.push_back(speaking_client);
                 }
             } else if (type == WhisperType::CHANNEL_COMMANDER) {
-                if (speaking_client->properties()[property::CLIENT_IS_CHANNEL_COMMANDER].as_save<bool>([] { return false; })) {
+                if (speaking_client->properties()[property::CLIENT_IS_CHANNEL_COMMANDER].as_or<bool>(false)) {
                     target_clients.push_back(speaking_client);
                 }
             } else {

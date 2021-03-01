@@ -572,9 +572,9 @@ void DatabaseHelper::saveChannelPermissions(const std::shared_ptr<ts::server::Vi
     }
 }
 
-std::shared_ptr<Properties> DatabaseHelper::default_properties_client(std::shared_ptr<Properties> properties, ClientType type){
+std::shared_ptr<PropertyManager> DatabaseHelper::default_properties_client(std::shared_ptr<PropertyManager> properties, ClientType type){
     if(!properties)
-        properties = make_shared<Properties>();
+        properties = make_shared<PropertyManager>();
 
     properties->register_property_type<property::ClientProperties>();
     properties->register_property_type<property::ConnectionProperties>();
@@ -672,8 +672,8 @@ inline sql::result load_properties(ServerId sid, deque<unique_ptr<FastPropertyEn
     return result;
 }
 
-std::shared_ptr<Properties> DatabaseHelper::loadServerProperties(const std::shared_ptr<ts::server::VirtualServer>& server) {
-    auto props = std::make_shared<Properties>();
+std::shared_ptr<PropertyManager> DatabaseHelper::loadServerProperties(const std::shared_ptr<ts::server::VirtualServer>& server) {
+    auto props = std::make_shared<PropertyManager>();
 
     props->register_property_type<property::VirtualServerProperties>();
     (*props)[property::VIRTUALSERVER_HOST] = config::binding::DefaultVoiceHost;
@@ -746,8 +746,8 @@ std::shared_ptr<Properties> DatabaseHelper::loadServerProperties(const std::shar
     return props;
 }
 
-std::shared_ptr<Properties> DatabaseHelper::loadPlaylistProperties(const std::shared_ptr<ts::server::VirtualServer>& server, PlaylistId id) {
-    auto props = std::make_shared<Properties>();
+std::shared_ptr<PropertyManager> DatabaseHelper::loadPlaylistProperties(const std::shared_ptr<ts::server::VirtualServer>& server, PlaylistId id) {
+    auto props = std::make_shared<PropertyManager>();
 
     props->register_property_type<property::PlaylistProperties>();
     (*props)[property::PLAYLIST_ID] = id;
@@ -819,9 +819,9 @@ std::shared_ptr<Properties> DatabaseHelper::loadPlaylistProperties(const std::sh
     return props;
 }
 
-std::shared_ptr<Properties> DatabaseHelper::loadChannelProperties(const shared_ptr<VirtualServer>& server, ChannelId channel) {
+std::shared_ptr<PropertyManager> DatabaseHelper::loadChannelProperties(const shared_ptr<VirtualServer>& server, ChannelId channel) {
     ServerId serverId = server ? server->getServerId() : 0U;
-    auto props = std::make_shared<Properties>();
+    auto props = std::make_shared<PropertyManager>();
 
     props->register_property_type<property::ChannelProperties>();
     if(server) {
@@ -900,7 +900,7 @@ std::shared_ptr<Properties> DatabaseHelper::loadChannelProperties(const shared_p
     return props;
 }
 
-std::shared_ptr<Properties> DatabaseHelper::loadClientProperties(const std::shared_ptr<VirtualServer>& server, ClientDbId cldbid, ClientType type) {
+std::shared_ptr<PropertyManager> DatabaseHelper::loadClientProperties(const std::shared_ptr<VirtualServer>& server, ClientDbId cldbid, ClientType type) {
     auto props = DatabaseHelper::default_properties_client(nullptr, type);
     if(server) {
         props->operator[](property::CLIENT_DESCRIPTION) = server->properties()[property::VIRTUALSERVER_DEFAULT_CLIENT_DESCRIPTION].value();
@@ -959,8 +959,11 @@ std::shared_ptr<Properties> DatabaseHelper::loadClientProperties(const std::shar
             logTrace(server ? server->getServerId() : 0, "[Property] Not saving property '" + std::string{prop.type().name} + "', changed for " + to_string(cldbid) + " (New value: " + prop.value() + ")");
             return;
         }
-        if(!prop.get_handle()) return;
-        if(!prop.get_handle()->isSaveEnabled()) return;
+
+        auto handle = prop.get_handle();
+        if(!handle || !handle->isSaveEnabled()) {
+            return;
+        }
         if(!prop.hasDbReference() && (prop.default_value() == prop.value())) return; //No changes to default value
         prop.setModified(false);
 

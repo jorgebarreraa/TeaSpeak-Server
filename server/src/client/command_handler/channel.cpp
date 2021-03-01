@@ -816,9 +816,9 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
         for (const auto &channel : target_tree->channels()) {
             created_total++;
             if (channel->properties()[property::CHANNEL_CREATED_BY] == own_cldbid) {
-                if (channel->properties()[property::CHANNEL_FLAG_PERMANENT].as<bool>()) {
+                if (channel->properties()[property::CHANNEL_FLAG_PERMANENT].as_or<bool>(false)) {
                     created_perm++;
-                } else if (channel->properties()[property::CHANNEL_FLAG_SEMI_PERMANENT].as<bool>()) {
+                } else if (channel->properties()[property::CHANNEL_FLAG_SEMI_PERMANENT].as_or<bool>(false)) {
                     created_semi++;
                 } else {
                     created_tmp++;
@@ -826,7 +826,8 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
             }
         }
 
-        if (this->server && created_total >= this->server->properties()[property::VIRTUALSERVER_MAX_CHANNELS].as<uint64_t>())
+        if (this->server && created_total >=
+                                    this->server->properties()[property::VIRTUALSERVER_MAX_CHANNELS].as_or<uint64_t>(0))
             return command_result{error::channel_limit_reached};
 
         auto max_channels = this->calculate_permission(permission::i_client_max_channels, parent_channel_id, false);
@@ -2145,11 +2146,11 @@ command_result ConnectedClient::handleCommandChannelAddPerm(Command &cmd) {
 
     /* test if we've the default channel */
     bool family_contains_default_channel{false};
-    if(channel->properties()[property::CHANNEL_FLAG_DEFAULT].as<bool>()) {
+    if(channel->properties()[property::CHANNEL_FLAG_DEFAULT].as_or<bool>(false)) {
         family_contains_default_channel = true;
     } else {
         for(const auto& child_channel : channel_tree->channels(channel)) {
-            if(child_channel->properties()[property::CHANNEL_FLAG_DEFAULT].as<bool>()) {
+            if(child_channel->properties()[property::CHANNEL_FLAG_DEFAULT].as_or<bool>(false)) {
                 family_contains_default_channel = true;
                 break;
             }

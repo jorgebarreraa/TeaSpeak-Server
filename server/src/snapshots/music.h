@@ -13,12 +13,12 @@ namespace ts::server::snapshots {
         std::string unique_id{};
         ClientDbId bot_owner_id{};
 
-        Properties properties{};
+        PropertyManager properties{};
     };
 
     struct playlist_entry {
         PlaylistId playlist_id{0};
-        Properties properties{};
+        PropertyManager properties{};
     };
 
     struct playlist_song_entry {

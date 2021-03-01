@@ -42,7 +42,7 @@ namespace ts {
                 bool startInstance();
                 void stopInstance();
 
-                ts::Properties& properties(){
+                ts::PropertyManager& properties(){
                     return *_properties;
                 }
 
@@ -79,7 +79,7 @@ namespace ts {
                 std::shared_ptr<license::InstanceLicenseInfo> generateLicenseData();
 
                 std::shared_ptr<TeamSpeakLicense> getTeamSpeakLicense() { return this->teamspeak_license; }
-                std::shared_ptr<ts::Properties> getDefaultServerProperties() { return this->default_server_properties; }
+                std::shared_ptr<ts::PropertyManager> getDefaultServerProperties() { return this->default_server_properties; }
                 std::shared_ptr<webio::LoopManager> getWebIoLoop() { return this->web_event_loop; }
                 std::shared_ptr<weblist::WebListManager> getWebList() { return this->web_list; }
 
@@ -132,7 +132,7 @@ namespace ts {
                 file::FileServerHandler* file_server_handler_{nullptr};
                 std::unique_ptr<log::ActionLogger> action_logger_{nullptr};
 
-                ts::Properties* _properties = nullptr;
+                std::shared_ptr<ts::PropertyManager> _properties{};
 
                 std::shared_ptr<ServerCommandExecutor> server_command_executor_{};
 
@@ -140,7 +140,7 @@ namespace ts {
                 std::shared_ptr<webio::LoopManager> web_event_loop = nullptr;
                 std::shared_ptr<weblist::WebListManager> web_list = nullptr;
 
-                std::shared_ptr<ts::Properties> default_server_properties = nullptr;
+                std::shared_ptr<ts::PropertyManager> default_server_properties = nullptr;
                 std::shared_ptr<ts::ServerChannelTree> default_tree = nullptr;
                 std::shared_mutex default_tree_lock;
                 std::shared_ptr<ts::GroupManager> groupManager = nullptr;

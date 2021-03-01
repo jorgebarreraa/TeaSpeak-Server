@@ -789,7 +789,7 @@ bool VirtualServerManager::createServerSnapshot(Command &cmd, shared_ptr<Virtual
                     case property::VIRTUALSERVER_UPLOAD_QUOTA:
                     case property::VIRTUALSERVER_MAX_DOWNLOAD_TOTAL_BANDWIDTH:
                     case property::VIRTUALSERVER_MAX_UPLOAD_TOTAL_BANDWIDTH:
-                        cmd[index][std::string{serverProperty.type().name}] = (uint64_t) serverProperty.as_save<int64_t>();
+                        cmd[index][std::string{serverProperty.type().name}] = (uint64_t) serverProperty.as_or<int64_t>(0);
                     default:
                         break;
                 }
@@ -804,12 +804,13 @@ bool VirtualServerManager::createServerSnapshot(Command &cmd, shared_ptr<Virtual
         cmd[index]["begin_channels"] = "";
         for(const auto& channel : server->getChannelTree()->channels()) {
             for(const auto& channelProperty : channel->properties().list_properties(property::FLAG_SNAPSHOT)) {
-                if(channelProperty.type() == property::CHANNEL_ID)
-                    cmd[index]["channel_id"] = channelProperty.as<string>();
-                else if(channelProperty.type() == property::CHANNEL_PID)
-                    cmd[index]["channel_pid"] = channelProperty.as<string>();
-                else
-                    cmd[index][std::string{channelProperty.type().name}] = channelProperty.as<string>();
+                if(channelProperty.type() == property::CHANNEL_ID) {
+                    cmd[index]["channel_id"] = channelProperty.value();
+                } else if(channelProperty.type() == property::CHANNEL_PID) {
+                    cmd[index]["channel_pid"] = channelProperty.value();
+                } else {
+                    cmd[index][std::string{channelProperty.type().name}] = channelProperty.value();
+                }
             }
             index++;
         }

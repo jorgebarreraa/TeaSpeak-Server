@@ -25,23 +25,23 @@ namespace ts {
                 friend class music::MusicBotManager;
             public:
                 struct PropertyWrapper {
-                     std::shared_ptr<Properties> handle;
+                     std::shared_ptr<PropertyManager> handle;
 
-                    Properties* operator->() {
+                    PropertyManager* operator->() {
                         return handle.get();
                     }
 
-                    const Properties* operator->() const {
+                    const PropertyManager* operator->() const {
                         return handle.get();
                     }
 
                     template<class F>
-                    std::result_of_t<F(Properties &)> operator->*(F &&f) {
+                    std::result_of_t<F(PropertyManager &)> operator->*(F &&f) {
                         return std::forward<F>(f)(*handle);
                     }
 
                     template<class F>
-                    std::result_of_t<F(Properties const &)> operator->*(F &&f) const {
+                    std::result_of_t<F(PropertyManager const &)> operator->*(F &&f) const {
                         return std::forward<F>(f)(*handle);
                     }
 
@@ -53,7 +53,7 @@ namespace ts {
                     */
 
                     template <typename T>
-                    ts::PropertyWrapper operator[](const T& type) {
+                    ts::Property operator[](const T& type) {
                         return (*handle)[type];
                     }
                 };
@@ -126,7 +126,7 @@ namespace ts {
                 std::shared_ptr<VirtualServer> server;
 
                 std::shared_ptr<permission::v2::PermissionManager> clientPermissions = nullptr;
-                std::shared_ptr<Properties> _properties;
+                std::shared_ptr<PropertyManager> _properties;
 
                 std::shared_ptr<BasicChannel> currentChannel = nullptr;
         };

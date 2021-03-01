@@ -68,7 +68,7 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
         this->action_logger_->finalize();
     }
 
-    this->_properties = new Properties();
+    this->_properties = std::make_shared<PropertyManager>();
     this->_properties->register_property_type<property::InstanceProperties>();
     this->properties()[property::SERVERINSTANCE_FILETRANSFER_PORT] = ts::config::binding::DefaultFilePort;
     this->properties()[property::SERVERINSTANCE_FILETRANSFER_HOST] = ts::config::binding::DefaultFileHost;
@@ -139,8 +139,10 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
             }
         }
 
-        debugMessage(LOG_INSTANCE, "Instance admin group id " + to_string(this->properties()[property::SERVERINSTANCE_ADMIN_SERVERQUERY_GROUP].as<GroupId>()));
-        auto instance_server_admin = this->groupManager->findGroup(this->properties()[property::SERVERINSTANCE_ADMIN_SERVERQUERY_GROUP].as<GroupId>());
+        debugMessage(LOG_INSTANCE, "Instance admin group id " + to_string(
+                this->properties()[property::SERVERINSTANCE_ADMIN_SERVERQUERY_GROUP].as_or<GroupId>(0)));
+        auto instance_server_admin = this->groupManager->findGroup(
+                this->properties()[property::SERVERINSTANCE_ADMIN_SERVERQUERY_GROUP].as_or<GroupId>(0));
         if (!instance_server_admin) {
             instance_server_admin = this->groupManager->availableServerGroups(false).front();
             logCritical(LOG_INSTANCE, "Missing instance server admin group! Using first available (" + (instance_server_admin ? instance_server_admin->name() : "nil") + ")");
@@ -148,16 +150,20 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
         if(this->groupManager->listGroupAssignments(this->globalServerAdmin->getClientDatabaseId()).empty())
             this->groupManager->addServerGroup(this->globalServerAdmin->getClientDatabaseId(), instance_server_admin);
 
-        debugMessage(LOG_INSTANCE, "Server guest group id " + to_string(this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as<GroupId>()));
-        auto instance_server_guest = this->groupManager->findGroup(this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as_save<GroupId>());
+        debugMessage(LOG_INSTANCE, "Server guest group id " + to_string(
+                this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as_or<GroupId>(0)));
+        auto instance_server_guest = this->groupManager->findGroup(
+                this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as_or<GroupId>(0));
         if (!instance_server_guest) {
             instance_server_guest = this->groupManager->availableServerGroups(false).front();
             logCritical(LOG_INSTANCE, "Missing instance server guest group! Using first available (" + (instance_server_guest ? instance_server_guest->name() : "nil") + ")");
         }
         this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP] = instance_server_guest->groupId();
 
-        debugMessage(LOG_INSTANCE, "Server music group id " + to_string(this->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as<GroupId>()));
-        auto instance_server_music = this->groupManager->findGroup(this->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as_save<GroupId>());
+        debugMessage(LOG_INSTANCE, "Server music group id " + to_string(
+                this->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as_or<GroupId>(0)));
+        auto instance_server_music = this->groupManager->findGroup(
+                this->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as_or<GroupId>(0));
         if (!instance_server_music) {
             instance_server_music = instance_server_guest;
             logCritical(LOG_INSTANCE, "Missing instance server music group! Using serverguest (" + (instance_server_music ? instance_server_music->name() : "nil") + ")");
@@ -200,7 +206,7 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
     }
 
 
-    if(this->properties()[property::SERVERINSTANCE_MONTHLY_TIMESTAMP].as<int64_t>() == 0) {
+    if(this->properties()[property::SERVERINSTANCE_MONTHLY_TIMESTAMP].as_or<int64_t>(0) == 0) {
         debugMessage(LOG_INSTANCE, "Setting up monthly reset timestamp!");
         this->properties()[property::SERVERINSTANCE_MONTHLY_TIMESTAMP] = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
     }
@@ -210,7 +216,6 @@ InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
 }
 
 InstanceHandler::~InstanceHandler() {
-    delete this->_properties;
     delete this->banMgr;
     delete this->dbHelper;
 
@@ -315,8 +320,8 @@ bool InstanceHandler::startInstance() {
     }
 
     {
-        auto query_bindings_string = this->properties()[property::SERVERINSTANCE_QUERY_HOST].as<string>();
-        auto query_port = this->properties()[property::SERVERINSTANCE_QUERY_PORT].as<uint16_t>();
+        auto query_bindings_string = this->properties()[property::SERVERINSTANCE_QUERY_HOST].value();
+        auto query_port = this->properties()[property::SERVERINSTANCE_QUERY_PORT].as_or<uint16_t>(0);
         auto query_bindings = net::resolve_bindings(query_bindings_string, query_port);
         deque<shared_ptr<QueryServer::Binding>> bindings;
 
@@ -488,7 +493,8 @@ void InstanceHandler::tickInstance() {
 
         {
             ALARM_TIMER(t, "InstanceHandler::tickInstance -> statistics tick [monthly]", milliseconds(2));
-            auto month_timestamp = system_clock::time_point() + seconds(this->properties()[property::SERVERINSTANCE_MONTHLY_TIMESTAMP].as<int64_t>());
+            auto month_timestamp = system_clock::time_point() + seconds(
+                    this->properties()[property::SERVERINSTANCE_MONTHLY_TIMESTAMP].as_or<int64_t>(0));
             auto time_t_old = system_clock::to_time_t(month_timestamp);
             auto time_t_new = system_clock::to_time_t(system_clock::now());
 
@@ -547,9 +553,9 @@ void InstanceHandler::tickInstance() {
 
         this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_ALIVE] = this->calculateSpokenTime().count();
         this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_TOTAL] =
-                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_ALIVE].as<uint64_t>() +
-                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_DELETED].as<uint64_t>() +
-                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_VARIANZ].as<uint64_t>();
+                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_ALIVE].as_or<uint64_t>(0) +
+                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_DELETED].as_or<uint64_t>(0) +
+                this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_VARIANZ].as_or<uint64_t>(0);
     }
 }
 
@@ -641,10 +647,10 @@ std::shared_ptr<ts::server::license::InstanceLicenseInfo> InstanceHandler::gener
     request->metrics.web_clients_online = report.clients_web;
     request->metrics.bots_online = report.bots;
     request->metrics.queries_online = report.queries;
-    request->metrics.speech_total = this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_TOTAL].as<uint64_t>();
-    request->metrics.speech_varianz = this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_VARIANZ].as<uint64_t>();
-    request->metrics.speech_online = this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_ALIVE].as<uint64_t>();
-    request->metrics.speech_dead = this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_DELETED].as<uint64_t>();
+    request->metrics.speech_total = this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_TOTAL].as_or<uint64_t>(0);
+    request->metrics.speech_varianz = this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_VARIANZ].as_or<uint64_t>(0);
+    request->metrics.speech_online = this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_ALIVE].as_or<uint64_t>(0);
+    request->metrics.speech_dead = this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_DELETED].as_or<uint64_t>(0);
 
     static std::string null_str{"\0\0\0\0\0\0\0\0", 8}; /* we need at least some characters */
     request->web_certificate_revision = this->web_cert_revision.empty() ? null_str : this->web_cert_revision;
@@ -667,11 +673,11 @@ std::shared_ptr<ts::server::license::InstanceLicenseInfo> InstanceHandler::gener
 
         { /* unique id */
             auto property_unique_id = this->properties()[property::SERVERINSTANCE_UNIQUE_ID];
-            if(property_unique_id.as<string>().empty())
+            if(property_unique_id.value().empty())
                 property_unique_id = rnd_string(64);
 
             auto hash = digest::sha256(request->info.uname);
-            hash = digest::sha256(hash + property_unique_id.as<string>() + get_mac_address());
+            hash = digest::sha256(hash + property_unique_id.value() + get_mac_address());
             request->info.unique_id = base64::encode(hash);
         }
     }

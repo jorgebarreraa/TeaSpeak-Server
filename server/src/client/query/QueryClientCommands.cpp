@@ -215,7 +215,8 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
             if(!this->whitelisted) {
                 this->handle->client_connect_count[this->getPeerIp()]++;
                 if(this->handle->client_connect_count[this->getPeerIp()] > 3) {
-                    this->handle->client_connect_bans[this->getPeerIp()] = system_clock::now() + seconds(serverInstance->properties()[property::SERVERINSTANCE_SERVERQUERY_BAN_TIME].as<uint64_t>()); //TODO configurable | Disconnect all others?
+                    this->handle->client_connect_bans[this->getPeerIp()] = system_clock::now() + seconds(
+                            serverInstance->properties()[property::SERVERINSTANCE_SERVERQUERY_BAN_TIME].as_unchecked<uint64_t>()); //TODO configurable | Disconnect all others?
                     this->postCommandHandler.emplace_back([&](){
                         this->close_connection(system_clock::now() + seconds(1));
                     });
@@ -227,7 +228,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
             return command_result{error::client_invalid_password, "username or password dose not match"};
         }
     }
-    if(!this->properties()[property::CLIENT_LOGIN_NAME].as<string>().empty()) {
+    if(!this->properties()[property::CLIENT_LOGIN_NAME].as_unchecked<string>().empty()) {
         Command log("logout");
         auto result = this->handleCommandLogout(log);
         if(result.has_error()) {
@@ -296,7 +297,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
         this->task_update_needed_permissions.enqueue();
     }
 
-    this->properties()[property::CLIENT_TOTALCONNECTIONS]++;
+    this->properties()[property::CLIENT_TOTALCONNECTIONS].increment_by<uint64_t>(1);
     this->task_update_channel_client_properties.enqueue();
 
     serverInstance->action_logger()->query_authenticate_logger.log_query_authenticate(this->getServerId(), std::dynamic_pointer_cast<QueryClient>(this->ref()), username, log::QueryAuthenticateResult::SUCCESS);
@@ -305,7 +306,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
 
 command_result QueryClient::handleCommandLogout(Command &) {
     CMD_RESET_IDLE;
-    if(this->properties()[property::CLIENT_LOGIN_NAME].as<string>().empty()) return command_result{error::client_not_logged_in};
+    if(this->properties()[property::CLIENT_LOGIN_NAME].as_unchecked<string>().empty()) return command_result{error::client_not_logged_in};
     this->properties()[property::CLIENT_LOGIN_NAME] = "";
     this->query_account = nullptr;
 
@@ -459,9 +460,9 @@ command_result QueryClient::handleCommandServerInfo(Command &) {
     Command cmd("");
 
     for(const auto &prop : (this->server ? this->server->properties() : *serverInstance->getDefaultServerProperties()).list_properties(property::FLAG_SERVER_VIEW | property::FLAG_SERVER_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
-        cmd[prop.type().name] = prop.as<string>();
+        cmd[prop.type().name] = prop.as_unchecked<string>();
         if(prop.type() == property::VIRTUALSERVER_HOST)
-            cmd["virtualserver_ip"] = prop.as<string>();
+            cmd["virtualserver_ip"] = prop.as_unchecked<string>();
     }
 
     cmd["virtualserver_status"] = this->server ? ServerState::string(this->server->state) : "template";
@@ -551,32 +552,42 @@ command_result QueryClient::handleCommandChannelList(Command& cmd) {
 
         const auto channel_clients = this->server ? this->server->getClientsByChannel(channel).size() : 0;
         result.put_unchecked(index, "cid", channel->channelId());
-        result.put_unchecked(index, "pid", channel->properties()[property::CHANNEL_PID].as<string>());
+        result.put_unchecked(index, "pid", channel->properties()[property::CHANNEL_PID].as_unchecked<string>());
         result.put_unchecked(index, "channel_name", channel->name());
         result.put_unchecked(index, "channel_order", channel->channelOrder());
         result.put_unchecked(index, "total_clients", channel_clients);
         /* result.put_unchecked(index, "channel_needed_subscribe_power", channel->permissions()->getPermissionValue(permission::i_channel_needed_subscribe_power, channel, 0)); */
 
         if(cmd.hasParm("flags")){
-            result.put_unchecked(index, "channel_flag_default", channel->properties()[property::CHANNEL_FLAG_DEFAULT].as<string>());
-            result.put_unchecked(index, "channel_flag_password", channel->properties()[property::CHANNEL_FLAG_PASSWORD].as<string>());
-            result.put_unchecked(index, "channel_flag_permanent", channel->properties()[property::CHANNEL_FLAG_PERMANENT].as<string>());
-            result.put_unchecked(index, "channel_flag_semi_permanent", channel->properties()[property::CHANNEL_FLAG_SEMI_PERMANENT].as<string>());
+            result.put_unchecked(index, "channel_flag_default",
+                                 channel->properties()[property::CHANNEL_FLAG_DEFAULT].as_unchecked<string>());
+            result.put_unchecked(index, "channel_flag_password",
+                                 channel->properties()[property::CHANNEL_FLAG_PASSWORD].as_unchecked<string>());
+            result.put_unchecked(index, "channel_flag_permanent",
+                                 channel->properties()[property::CHANNEL_FLAG_PERMANENT].as_unchecked<string>());
+            result.put_unchecked(index, "channel_flag_semi_permanent",
+                                 channel->properties()[property::CHANNEL_FLAG_SEMI_PERMANENT].as_unchecked<string>());
         }
         if(cmd.hasParm("voice")){
-            result.put_unchecked(index, "channel_codec", channel->properties()[property::CHANNEL_CODEC].as<string>());
-            result.put_unchecked(index, "channel_codec_quality", channel->properties()[property::CHANNEL_CODEC_QUALITY].as<string>());
-            result.put_unchecked(index, "channel_needed_talk_power", channel->properties()[property::CHANNEL_NEEDED_TALK_POWER].as<string>());
+            result.put_unchecked(index, "channel_codec",
+                                 channel->properties()[property::CHANNEL_CODEC].as_unchecked<string>());
+            result.put_unchecked(index, "channel_codec_quality",
+                                 channel->properties()[property::CHANNEL_CODEC_QUALITY].as_unchecked<string>());
+            result.put_unchecked(index, "channel_needed_talk_power",
+                                 channel->properties()[property::CHANNEL_NEEDED_TALK_POWER].as_unchecked<string>());
         }
         if(cmd.hasParm("icon")){
-            result.put_unchecked(index, "channel_icon_id", channel->properties()[property::CHANNEL_ICON_ID].as<string>());
+            result.put_unchecked(index, "channel_icon_id",
+                                 channel->properties()[property::CHANNEL_ICON_ID].as_unchecked<string>());
         }
         if(cmd.hasParm("limits")){
             result.put_unchecked(index, "total_clients_family", this->server ? this->server->getClientsByChannelRoot(channel, false).size() : 0);
             result.put_unchecked(index, "total_clients", this->server ? this->server->getClientsByChannel(channel).size() : 0);
 
-            result.put_unchecked(index, "channel_maxclients", channel->properties()[property::CHANNEL_MAXCLIENTS].as<string>());
-            result.put_unchecked(index, "channel_maxfamilyclients", channel->properties()[property::CHANNEL_MAXFAMILYCLIENTS].as<string>());
+            result.put_unchecked(index, "channel_maxclients",
+                                 channel->properties()[property::CHANNEL_MAXCLIENTS].as_unchecked<string>());
+            result.put_unchecked(index, "channel_maxfamilyclients",
+                                 channel->properties()[property::CHANNEL_MAXFAMILYCLIENTS].as_unchecked<string>());
 
             {
                 auto needed_power = channel->permissions()->permission_value_flagged(permission::i_channel_subscribe_power);
@@ -584,7 +595,8 @@ command_result QueryClient::handleCommandChannelList(Command& cmd) {
             }
         }
         if(cmd.hasParm("topic")) {
-            result.put_unchecked(index, "channel_topic", channel->properties()[property::CHANNEL_TOPIC].as<string>());
+            result.put_unchecked(index, "channel_topic",
+                                 channel->properties()[property::CHANNEL_TOPIC].as_unchecked<string>());
         }
         if(cmd.hasParm("times") || cmd.hasParm("secondsempty")){
             result.put_unchecked(index, "seconds_empty", channel_clients == 0 ? channel->emptySince() : 0);
@@ -606,23 +618,34 @@ command_result QueryClient::handleCommandServerList(Command& cmd) {
     size_t index = 0;
     for(const auto& server : serverInstance->getVoiceServerManager()->serverInstances()) {
         result.put_unchecked(index, "virtualserver_id", server->getServerId());
-        result.put_unchecked(index, "virtualserver_host", server->properties()[property::VIRTUALSERVER_HOST].as<string>());
-        result.put_unchecked(index, "virtualserver_port", server->properties()[property::VIRTUALSERVER_PORT].as<string>());
-        result.put_unchecked(index, "virtualserver_web_host", server->properties()[property::VIRTUALSERVER_WEB_HOST].as<string>());
-        result.put_unchecked(index, "virtualserver_web_port", server->properties()[property::VIRTUALSERVER_WEB_PORT].as<string>());
+        result.put_unchecked(index, "virtualserver_host",
+                             server->properties()[property::VIRTUALSERVER_HOST].as_unchecked<string>());
+        result.put_unchecked(index, "virtualserver_port",
+                             server->properties()[property::VIRTUALSERVER_PORT].as_unchecked<string>());
+        result.put_unchecked(index, "virtualserver_web_host",
+                             server->properties()[property::VIRTUALSERVER_WEB_HOST].as_unchecked<string>());
+        result.put_unchecked(index, "virtualserver_web_port",
+                             server->properties()[property::VIRTUALSERVER_WEB_PORT].as_unchecked<string>());
         result.put_unchecked(index, "virtualserver_status", ServerState::string(server->state));
-        result.put_unchecked(index, "virtualserver_clientsonline", server->properties()[property::VIRTUALSERVER_CLIENTS_ONLINE].as<string>());
-        result.put_unchecked(index, "virtualserver_queryclientsonline", server->properties()[property::VIRTUALSERVER_QUERYCLIENTS_ONLINE].as<string>());
-        result.put_unchecked(index, "virtualserver_maxclients", server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as<string>());
+        result.put_unchecked(index, "virtualserver_clientsonline",
+                             server->properties()[property::VIRTUALSERVER_CLIENTS_ONLINE].as_unchecked<string>());
+        result.put_unchecked(index, "virtualserver_queryclientsonline",
+                             server->properties()[property::VIRTUALSERVER_QUERYCLIENTS_ONLINE].as_unchecked<string>());
+        result.put_unchecked(index, "virtualserver_maxclients",
+                             server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_unchecked<string>());
         if(server->startTimestamp.time_since_epoch().count() > 0 && server->state == ServerState::ONLINE)
             result.put_unchecked(index, "virtualserver_uptime", duration_cast<seconds>(system_clock::now() - server->startTimestamp).count());
         else
             result.put_unchecked(index, "virtualserver_uptime", 0);
-        result.put_unchecked(index, "virtualserver_name", server->properties()[property::VIRTUALSERVER_NAME].as<string>());
-        result.put_unchecked(index, "virtualserver_autostart", server->properties()[property::VIRTUALSERVER_AUTOSTART].as<string>());
-        result.put_unchecked(index, "virtualserver_machine_id", server->properties()[property::VIRTUALSERVER_MACHINE_ID].as<string>());
+        result.put_unchecked(index, "virtualserver_name",
+                             server->properties()[property::VIRTUALSERVER_NAME].as_unchecked<string>());
+        result.put_unchecked(index, "virtualserver_autostart",
+                             server->properties()[property::VIRTUALSERVER_AUTOSTART].as_unchecked<string>());
+        result.put_unchecked(index, "virtualserver_machine_id",
+                             server->properties()[property::VIRTUALSERVER_MACHINE_ID].as_unchecked<string>());
         if(cmd.hasParm("uid"))
-            result.put_unchecked(index, "virtualserver_unique_identifier", server->properties()[property::VIRTUALSERVER_UNIQUE_IDENTIFIER].as<string>());
+            result.put_unchecked(index, "virtualserver_unique_identifier",
+                                 server->properties()[property::VIRTUALSERVER_UNIQUE_IDENTIFIER].as_unchecked<string>());
         else result.put_unchecked(index, "virtualserver_unique_identifier", "");
         index++;
     }
@@ -702,7 +725,7 @@ command_result QueryClient::handleCommandServerCreate(Command& cmd) {
     Command res("");
     res["sid"] = server->getServerId();
     res["error"] = startError;
-    res["virtualserver_port"] = server->properties()[property::VIRTUALSERVER_PORT].as<string>();
+    res["virtualserver_port"] = server->properties()[property::VIRTUALSERVER_PORT].as_unchecked<string>();
     res["token"] = tokens.empty() ? "unknown" : tokens[0]->token;
     res["time_create"] = time_create.count();
     res["time_start"] = time_start.count();
@@ -791,7 +814,7 @@ command_result QueryClient::handleCommandInstanceInfo(Command& cmd) {
 
     Command res("");
     for(const auto& e : serverInstance->properties().list_properties(property::FLAG_INSTANCE_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
-        res[e.type().name] = e.as<string>();
+        res[e.type().name] = e.as_unchecked<string>();
     if(!this->properties()[property::CLIENT_LOGIN_NAME].value().empty())
         res["serverinstance_teaspeak"] = true;
     res["serverinstance_serverquery_max_connections_per_ip"] = res["serverinstance_query_max_connections_per_ip"].as<std::string>();
