@@ -185,7 +185,8 @@ namespace ts {
                 ecc_key* serverKey(){ return _serverKey; }
                 std::string publicServerKey();
 
-                Properties& properties(){ return *this->_properties; }
+                inline PropertyWrapper properties() { return PropertyWrapper{this->_properties}; }
+                inline const PropertyWrapper properties() const { return PropertyWrapper{this->_properties}; }
 
                 inline sql::SqlManager * getSql(){ return this->sql; }
                 sql::AsyncSqlPool* getSqlPool(){ return this->sql->pool; }
@@ -343,7 +344,7 @@ namespace ts {
 
                 //General server properties
                 ecc_key* _serverKey = nullptr;
-                std::shared_ptr<Properties> _properties;
+                std::shared_ptr<PropertyManager> _properties;
                 int _voice_encryption_mode = 2; /* */
 
                 ServerChannelTree* channelTree = nullptr;

@@ -18,7 +18,7 @@ Group::Group(GroupManager* handle, GroupTarget target, GroupType type, GroupId g
     memtrack::allocated<Group>(this);
     this->handle = handle;
 
-    this->_properties = new Properties();
+    this->_properties = std::make_shared<PropertyManager>();
     this->_properties->register_property_type<property::GroupProperties>();
     this->setPermissionManager(make_shared<permission::v2::PermissionManager>());
 
@@ -83,7 +83,6 @@ void Group::apply_properties_from_permissions() {
 }
 
 Group::~Group() {
-    delete this->_properties;
     memtrack::freed<Group>(this);
 }
 
@@ -262,8 +261,9 @@ std::shared_ptr<Group> GroupManager::defaultGroup(GroupTarget type, bool enforce
     auto server = this->server.lock();
     auto id =
             server ?
-            server->properties()[type == GroupTarget::GROUPTARGET_SERVER ? property::VIRTUALSERVER_DEFAULT_SERVER_GROUP : property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP].as_save<GroupId>() :
-            serverInstance->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as_save<GroupId>();
+            server->properties()[type == GroupTarget::GROUPTARGET_SERVER ? property::VIRTUALSERVER_DEFAULT_SERVER_GROUP
+                                                                         : property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP].as_or<GroupId>(0) :
+            serverInstance->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as_or<GroupId>(0);
     auto group = this->findGroupLocal(id);
     if(group || enforce_property) return group;
 
@@ -821,8 +821,8 @@ std::vector<std::shared_ptr<GroupAssignment>> GroupManager::defaultServerGroupGr
         auto server = this->server.lock();
         auto id =
                 server ?
-                server->properties()[property::VIRTUALSERVER_DEFAULT_MUSIC_GROUP].as_save<GroupId>() :
-                serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as_save<GroupId>();
+                server->properties()[property::VIRTUALSERVER_DEFAULT_MUSIC_GROUP].as_or<GroupId>(0) :
+                serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as_or<GroupId>(0);
         auto group = this->findGroupLocal(id);
         if(group) {
             result.push_back(std::make_shared<GroupAssignment>(nullptr, this->getServerId(), 0, group, time_point<system_clock>()));

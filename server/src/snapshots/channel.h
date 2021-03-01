@@ -8,7 +8,7 @@
 
 namespace ts::server::snapshots {
     struct channel_entry {
-        Properties properties{};
+        PropertyManager properties{};
     };
 
     class channel_parser : public parser<channel_entry> {

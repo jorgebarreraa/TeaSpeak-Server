@@ -32,9 +32,10 @@ using namespace std;
 using namespace ts;
 using namespace ts::server;
 
-//{findError("parameter_invalid"), "could not resolve permission " + (cmd[index].has("permid") ? cmd[index]["permid"].as<string>() : cmd[index]["permsid"].as<string>())};                                        \
-//TODO: Log missing permissions?
-
+/*
+TODO: Log missing permissions?
+{findError("parameter_invalid"), "could not resolve permission " + (cmd[index].has("permid") ? cmd[index]["permid"].as<string>() : cmd[index]["permsid"].as<string>())};
+*/
 command_result ConnectedClient::handleCommandChannelGetDescription(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(0);
     RESOLVE_CHANNEL_R(cmd["cid"], true);
@@ -816,9 +817,9 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
         for (const auto &channel : target_tree->channels()) {
             created_total++;
             if (channel->properties()[property::CHANNEL_CREATED_BY] == own_cldbid) {
-                if (channel->properties()[property::CHANNEL_FLAG_PERMANENT].as<bool>()) {
+                if (channel->properties()[property::CHANNEL_FLAG_PERMANENT].as_or<bool>(false)) {
                     created_perm++;
-                } else if (channel->properties()[property::CHANNEL_FLAG_SEMI_PERMANENT].as<bool>()) {
+                } else if (channel->properties()[property::CHANNEL_FLAG_SEMI_PERMANENT].as_or<bool>(false)) {
                     created_semi++;
                 } else {
                     created_tmp++;
@@ -826,7 +827,8 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
             }
         }
 
-        if (this->server && created_total >= this->server->properties()[property::VIRTUALSERVER_MAX_CHANNELS].as<uint64_t>())
+        if (this->server && created_total >=
+                                    this->server->properties()[property::VIRTUALSERVER_MAX_CHANNELS].as_or<uint64_t>(0))
             return command_result{error::channel_limit_reached};
 
         auto max_channels = this->calculate_permission(permission::i_client_max_channels, parent_channel_id, false);
@@ -1181,7 +1183,6 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
     bool updating_max_family_clients{false};
     bool updating_talk_power{false};
     bool updating_type{false};
-    bool updating_conversation{false};
     bool updating_sort_order{false};
 
     /* Step 1: Parse all values which are possible and validate them without any context. */
@@ -1410,7 +1411,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
     }
 
     /* Step 2: Remove all not changed properties and test the updates */
-    auto& channel_properties = channel->properties();
+    auto channel_properties = channel->properties();
     std::map<property::ChannelProperties, std::string> changed_values{};
 
     for(auto& [ key, value ] : values) {
@@ -1477,7 +1478,6 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
 
             case property::CHANNEL_CONVERSATION_HISTORY_LENGTH:
             case property::CHANNEL_CONVERSATION_MODE:
-                updating_conversation = true;
                 break;
 
             /* non updatable properties */
@@ -1552,7 +1552,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
     }
 
     ChannelType::ChannelType target_channel_type;
-    {
+    if(updating_type) {
         auto flag_permanent = converter<bool>::from_string_view(target_channel_property_value(property::CHANNEL_FLAG_PERMANENT));
         auto flag_semi_permanent = converter<bool>::from_string_view(target_channel_property_value(property::CHANNEL_FLAG_SEMI_PERMANENT));
 
@@ -2145,11 +2145,11 @@ command_result ConnectedClient::handleCommandChannelAddPerm(Command &cmd) {
 
     /* test if we've the default channel */
     bool family_contains_default_channel{false};
-    if(channel->properties()[property::CHANNEL_FLAG_DEFAULT].as<bool>()) {
+    if(channel->properties()[property::CHANNEL_FLAG_DEFAULT].as_or<bool>(false)) {
         family_contains_default_channel = true;
     } else {
         for(const auto& child_channel : channel_tree->channels(channel)) {
-            if(child_channel->properties()[property::CHANNEL_FLAG_DEFAULT].as<bool>()) {
+            if(child_channel->properties()[property::CHANNEL_FLAG_DEFAULT].as_or<bool>(false)) {
                 family_contains_default_channel = true;
                 break;
             }
@@ -2476,7 +2476,7 @@ command_result ConnectedClient::handleCommandChannelInfo(Command &cmd) {
 
     Command res("");
 
-    for (const auto &prop : channel->properties().list_properties(property::FLAG_CHANNEL_VIEW | property::FLAG_CHANNEL_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
+    for (const auto &prop : channel->properties()->list_properties(property::FLAG_CHANNEL_VIEW | property::FLAG_CHANNEL_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
         res[prop.type().name] = prop.value();
 
     res["seconds_empty"] = channel->emptySince();

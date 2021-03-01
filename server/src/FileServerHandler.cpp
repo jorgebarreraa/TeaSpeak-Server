@@ -14,7 +14,9 @@ using namespace ts::server::file;
 FileServerHandler::FileServerHandler(ts::server::InstanceHandler *instance) : instance_{instance} {}
 
 bool FileServerHandler::initialize(std::string &error) {
-    if(!file::initialize(error, serverInstance->properties()[property::SERVERINSTANCE_FILETRANSFER_HOST].as<std::string>(), serverInstance->properties()[property::SERVERINSTANCE_FILETRANSFER_PORT].as<uint16_t>())) {
+    if(!file::initialize(error,
+                         serverInstance->properties()[property::SERVERINSTANCE_FILETRANSFER_HOST].value(),
+                         serverInstance->properties()[property::SERVERINSTANCE_FILETRANSFER_PORT].as_or<uint16_t>(30303))) {
         return false;
     }
 
@@ -46,21 +48,21 @@ void FileServerHandler::callback_transfer_registered(const std::shared_ptr<trans
 
     const auto bytes = transfer->expected_file_size - transfer->file_offset;
     if(transfer->direction == transfer::Transfer::DIRECTION_UPLOAD) {
-        server->properties()[property::VIRTUALSERVER_TOTAL_BYTES_UPLOADED] += (int64_t) bytes;
-        server->properties()[property::VIRTUALSERVER_MONTH_BYTES_UPLOADED] += (int64_t) bytes;
+        server->properties()[property::VIRTUALSERVER_TOTAL_BYTES_UPLOADED].increment_by<int64_t>(bytes);
+        server->properties()[property::VIRTUALSERVER_MONTH_BYTES_UPLOADED].increment_by<int64_t>(bytes);
     } else {
-        server->properties()[property::VIRTUALSERVER_TOTAL_BYTES_DOWNLOADED] += (int64_t) bytes;
-        server->properties()[property::VIRTUALSERVER_MONTH_BYTES_DOWNLOADED] += (int64_t) bytes;
+        server->properties()[property::VIRTUALSERVER_TOTAL_BYTES_DOWNLOADED].increment_by<int64_t>(bytes);
+        server->properties()[property::VIRTUALSERVER_MONTH_BYTES_DOWNLOADED].increment_by<int64_t>(bytes);
     }
 
     auto client = server->find_client_by_id(transfer->client_id);
     if(client && client->getUid() == transfer->client_unique_id) {
         if(transfer->direction == transfer::Transfer::DIRECTION_UPLOAD) {
-            client->properties()[property::CLIENT_TOTAL_BYTES_UPLOADED] += (int64_t) bytes;
-            client->properties()[property::CLIENT_MONTH_BYTES_UPLOADED] += (int64_t) bytes;
+            client->properties()[property::CLIENT_TOTAL_BYTES_UPLOADED].increment_by<int64_t>(bytes);
+            client->properties()[property::CLIENT_MONTH_BYTES_UPLOADED].increment_by<int64_t>(bytes);
         } else {
-            client->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED] += (int64_t) bytes;
-            client->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED] += (int64_t) bytes;
+            client->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED].increment_by<int64_t>(bytes);
+            client->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED].increment_by<int64_t>(bytes);
         }
     }
 }
@@ -76,21 +78,21 @@ void FileServerHandler::callback_transfer_aborted(const std::shared_ptr<transfer
 
     const int64_t bytes_left = statistics.file_total_size - statistics.file_current_offset;
     if(transfer->direction == transfer::Transfer::DIRECTION_UPLOAD) {
-        server->properties()[property::VIRTUALSERVER_TOTAL_BYTES_UPLOADED] += -bytes_left;
-        server->properties()[property::VIRTUALSERVER_MONTH_BYTES_UPLOADED] += -bytes_left;
+        server->properties()[property::VIRTUALSERVER_TOTAL_BYTES_UPLOADED].increment_by<int64_t>(-bytes_left);
+        server->properties()[property::VIRTUALSERVER_MONTH_BYTES_UPLOADED].increment_by<int64_t>(-bytes_left);
     } else {
-        server->properties()[property::VIRTUALSERVER_TOTAL_BYTES_DOWNLOADED] += -bytes_left;
-        server->properties()[property::VIRTUALSERVER_MONTH_BYTES_DOWNLOADED] += -bytes_left;
+        server->properties()[property::VIRTUALSERVER_TOTAL_BYTES_DOWNLOADED].increment_by<int64_t>(-bytes_left);
+        server->properties()[property::VIRTUALSERVER_MONTH_BYTES_DOWNLOADED].increment_by<int64_t>(-bytes_left);
     }
 
     auto client = server->find_client_by_id(transfer->client_id);
     if(client && client->getUid() == transfer->client_unique_id) {
         if(transfer->direction == transfer::Transfer::DIRECTION_UPLOAD) {
-            client->properties()[property::CLIENT_TOTAL_BYTES_UPLOADED] += -bytes_left;
-            client->properties()[property::CLIENT_MONTH_BYTES_UPLOADED] += -bytes_left;
+            client->properties()[property::CLIENT_TOTAL_BYTES_UPLOADED].increment_by<int64_t>(-bytes_left);
+            client->properties()[property::CLIENT_MONTH_BYTES_UPLOADED].increment_by<int64_t>(-bytes_left);
         } else {
-            client->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED] += -bytes_left;
-            client->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED] += -bytes_left;
+            client->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED].increment_by<int64_t>(-bytes_left);
+            client->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED].increment_by<int64_t>(-bytes_left);
         }
 
         ts::command_builder notify{"notifystatusfiletransfer"};

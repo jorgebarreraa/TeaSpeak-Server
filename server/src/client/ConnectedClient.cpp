@@ -146,7 +146,7 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
 
     std::deque<property::ClientProperties> updated_client_properties;
     {
-        auto old_talk_power = this->properties()[property::CLIENT_TALK_POWER].as_save<int64_t>();
+        auto old_talk_power = this->properties()[property::CLIENT_TALK_POWER].as_or<int64_t>(0);
         auto new_talk_power = permission_talk_power.has_value ? permission_talk_power.value : 0;
 
         debugMessage(this->getServerId(), "{} Recalculated talk power. New value: {} Old value: {}", CLIENT_STR_LOG_PREFIX, new_talk_power, old_talk_power);
@@ -154,7 +154,7 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
             this->properties()[property::CLIENT_TALK_POWER] = new_talk_power;
             updated_client_properties.emplace_back(property::CLIENT_TALK_POWER);
 
-            auto retract_request = this->properties()[property::CLIENT_IS_TALKER].as<bool>();
+            auto retract_request = this->properties()[property::CLIENT_IS_TALKER].as_or<bool>(false);
             if(!retract_request && channel) {
                 retract_request = channel->talk_power_granted(permission_talk_power);
             }
@@ -176,7 +176,7 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
     }
 
     {
-        IconId current_icon_id = this->properties()[property::CLIENT_ICON_ID].as_save<IconId>();
+        IconId current_icon_id = this->properties()[property::CLIENT_ICON_ID].as_or<IconId>(0);
         IconId new_icon_id{ 0};
 
         auto local_permissions = this->clientPermissions;
@@ -254,7 +254,7 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
 
 void ConnectedClient::updateTalkRights(permission::v2::PermissionFlaggedValue talk_power) {
     bool flag = false;
-    flag |= this->properties()[property::CLIENT_IS_TALKER].as<bool>();
+    flag |= this->properties()[property::CLIENT_IS_TALKER].as_or<bool>(false);
 
     auto current_channel = this->currentChannel;
     if(!flag && current_channel) {
@@ -274,7 +274,8 @@ void ConnectedClient::increaseFloodPoints(uint16_t num) {
 bool ConnectedClient::shouldFloodBlock() {
     if(!this->server) return false;
     if(!this->block_flood) return false;
-    return this->floodPoints > this->server->properties()[property::VIRTUALSERVER_ANTIFLOOD_POINTS_NEEDED_COMMAND_BLOCK].as<uint16_t>();
+    return this->floodPoints >
+            this->server->properties()[property::VIRTUALSERVER_ANTIFLOOD_POINTS_NEEDED_COMMAND_BLOCK].as_or<uint16_t>(150);
 }
 
 std::deque<std::shared_ptr<BasicChannel>> ConnectedClient::subscribeChannel(const std::deque<std::shared_ptr<BasicChannel>>& targets, bool lock_channel, bool enforce) {
@@ -677,11 +678,11 @@ inline void send_channels(ConnectedClient* client, ChannelIT begin, const Channe
             continue;
         }
 
-        for (const auto &elm : channel->properties().list_properties(property::FLAG_CHANNEL_VIEW, client->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
+        for (const auto &elm : channel->properties()->list_properties(property::FLAG_CHANNEL_VIEW, client->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
             if(elm.type() == property::CHANNEL_ORDER)
                 builder.put_unchecked(index, elm.type().name, override_orderid ? 0 : (*begin)->previous_channel);
             else
-                builder.put_unchecked(index, elm.type().name, elm.as<string>());
+                builder.put_unchecked(index, elm.type().name, elm.value());
         }
 
         begin++;
@@ -758,7 +759,7 @@ void ConnectedClient::sendChannelDescription(const std::shared_ptr<BasicChannel>
 
     auto limit = this->getType() == CLIENT_TEAMSPEAK ? 8192 : 131130;
 
-    auto description = channel->properties()[property::CHANNEL_DESCRIPTION].as<std::string>();
+    auto description = channel->properties()[property::CHANNEL_DESCRIPTION].value();
     Command cmd("notifychanneledited");
     cmd["cid"] = channel->channelId();
     cmd["reasonid"] = 9;
@@ -774,20 +775,20 @@ void ConnectedClient::tick_server(const std::chrono::system_clock::time_point &t
         if(this->lastOnlineTimestamp.time_since_epoch().count() == 0) {
             this->lastOnlineTimestamp = time;
         } else if(time - this->lastOnlineTimestamp > seconds(120)) {
-            this->properties()[property::CLIENT_MONTH_ONLINE_TIME] += duration_cast<seconds>(time - lastOnlineTimestamp).count();
-            this->properties()[property::CLIENT_TOTAL_ONLINE_TIME] += duration_cast<seconds>(time - lastOnlineTimestamp).count();
+            this->properties()[property::CLIENT_MONTH_ONLINE_TIME].increment_by<uint64_t>(duration_cast<seconds>(time - lastOnlineTimestamp).count());
+            this->properties()[property::CLIENT_TOTAL_ONLINE_TIME].increment_by<uint64_t>(duration_cast<seconds>(time - lastOnlineTimestamp).count());
             lastOnlineTimestamp = time;
         }
         if(time - this->lastTransfareTimestamp > seconds(5)) {
             lastTransfareTimestamp = time;
             auto update = this->connectionStatistics->mark_file_bytes();
             if(update.first > 0) {
-                this->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED] += update.first;
-                this->properties()[property::CLIENT_TOTAL_BYTES_DOWNLOADED] += update.first;
+                this->properties()[property::CLIENT_MONTH_BYTES_DOWNLOADED].increment_by<uint64_t>(update.first);
+                this->properties()[property::CLIENT_TOTAL_BYTES_DOWNLOADED].increment_by<uint64_t>(update.first);
             }
             if(update.second > 0) {
-                this->properties()[property::CLIENT_MONTH_BYTES_UPLOADED] += update.second;
-                this->properties()[property::CLIENT_TOTAL_BYTES_UPLOADED] += update.second;
+                this->properties()[property::CLIENT_MONTH_BYTES_UPLOADED].increment_by<uint64_t>(update.second);
+                this->properties()[property::CLIENT_TOTAL_BYTES_UPLOADED].increment_by<uint64_t>(update.second);
             }
         }
     }
@@ -799,16 +800,16 @@ void ConnectedClient::tick_server(const std::chrono::system_clock::time_point &t
 void ConnectedClient::sendServerInit() {
     Command command("initserver");
 
-    for(const auto& prop : this->server->properties().list_properties(property::FLAG_SERVER_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
+    for(const auto& prop : this->server->properties()->list_properties(property::FLAG_SERVER_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
         command[std::string{prop.type().name}] = prop.value();
     }
     command["virtualserver_maxclients"] = 32;
 
     //Server stuff
-    command["client_talk_power"] = this->properties()[property::CLIENT_TALK_POWER].as<string>();
-    command["client_needed_serverquery_view_power"] = this->properties()[property::CLIENT_NEEDED_SERVERQUERY_VIEW_POWER].as<string>();
-    command["client_myteamspeak_id"] = this->properties()[property::CLIENT_MYTEAMSPEAK_ID].as<string>();
-    command["client_integrations"] = this->properties()[property::CLIENT_INTEGRATIONS].as<string>();
+    command["client_talk_power"] = this->properties()[property::CLIENT_TALK_POWER].value();
+    command["client_needed_serverquery_view_power"] = this->properties()[property::CLIENT_NEEDED_SERVERQUERY_VIEW_POWER].value();
+    command["client_myteamspeak_id"] = this->properties()[property::CLIENT_MYTEAMSPEAK_ID].value();
+    command["client_integrations"] = this->properties()[property::CLIENT_INTEGRATIONS].value();
 
     if(ts::config::server::DefaultServerLicense == LicenseType::LICENSE_AUTOMATIC_INSTANCE){
         if(serverInstance->getVoiceServerManager()->usedSlots() <= 32)
@@ -818,9 +819,9 @@ void ConnectedClient::sendServerInit() {
         else
             command["lt"] = LicenseType::LICENSE_HOSTING;
     } else if(ts::config::server::DefaultServerLicense == LicenseType::LICENSE_AUTOMATIC_SERVER){
-        if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as<size_t>() <= 32)
+        if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0) <= 32)
             command["lt"] = LicenseType::LICENSE_NONE;
-        else if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as<size_t>() <= 512)
+        else if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0) <= 512)
             command["lt"] = LicenseType::LICENSE_NPL;
         else
             command["lt"] = LicenseType::LICENSE_HOSTING;

@@ -203,7 +203,7 @@ void MusicBotManager::load_bots() {
         size_t disabled_bots = 0;
         for(const auto& bot : this->music_bots) {
             if(bot_limit >= 1) {
-                if(!bot->properties()[property::CLIENT_DISABLED].as<bool>())
+                if(!bot->properties()[property::CLIENT_DISABLED].as_unchecked<bool>())
                     bot_limit--;
             } else {
                 //TODO log message

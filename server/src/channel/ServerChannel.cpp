@@ -54,7 +54,7 @@ size_t ServerChannel::client_count() {
     return result;
 }
 
-void ServerChannel::setProperties(const std::shared_ptr<Properties> &ptr) {
+void ServerChannel::setProperties(const std::shared_ptr<PropertyManager> &ptr) {
     BasicChannel::setProperties(ptr);
 }
 
@@ -92,7 +92,7 @@ std::shared_ptr<BasicChannel> ServerChannelTree::createChannel(ChannelId parentI
 
     /* TODO: Speed up (skip the database query) */
     auto properties = serverInstance->databaseHelper()->loadChannelProperties(this->server_ref.lock(), channel->channelId());
-    for(const auto& prop : channel->properties().list_properties()) {
+    for(const auto& prop : channel->properties()->list_properties()) {
         if(prop.isModified()) { //Copy the already set properties
             (*properties)[prop.type()] = prop.value();
         }
@@ -135,11 +135,12 @@ bool ServerChannelTree::initializeTempParents() {
         auto channel = dynamic_pointer_cast<BasicChannel>(linked_channel->entry);
         assert(channel);
 
-        if(channel->properties().hasProperty(property::CHANNEL_PID) && channel->properties()[property::CHANNEL_PID].as<ChannelId>() != 0){
+        if(channel->properties()[property::CHANNEL_PID].as_or<ChannelId>(0) != 0){
             if(!channel->parent())
                 linked_channel->parent = findLinkedChannelByPool(this->tmpChannelList, channel->properties()[property::CHANNEL_PID]);
             if(!channel->parent()){
-                logError(this->getServerId(), "Invalid channel parent (Channel does not exists). Channel id: {} ({}) Missing parent id: {}", channel->channelId(), channel->name(), channel->properties()[property::CHANNEL_PID].as<ChannelId>());
+                logError(this->getServerId(), "Invalid channel parent (Channel does not exists). Channel id: {} ({}) Missing parent id: {}", channel->channelId(), channel->name(),
+                         channel->properties()[property::CHANNEL_PID].as_or<ChannelId>(0));
                 logError(this->getServerId(), "Resetting parent");
                 channel->properties()[property::CHANNEL_PID] = 0;
             }
@@ -314,7 +315,7 @@ inline std::shared_ptr<TreeView::LinkedTreeEntry> buildChannelTree(ServerId serv
             }
 
             auto evaluated_parent_id = channel->parent() ? channel->parent()->channelId() : 0;
-            if(evaluated_parent_id != channel->properties()[property::CHANNEL_PID].as<ChannelId>()) {
+            if(evaluated_parent_id != channel->properties()[property::CHANNEL_PID].as_or<ChannelId>(0)) {
                 debugMessage(serverId, "Fixed parent id for channel {} ({}). New parent channel {}", entry->entry->channelId(), channel->name(), evaluated_parent_id);
                 channel->properties()[property::CHANNEL_PID] = evaluated_parent_id;
             }

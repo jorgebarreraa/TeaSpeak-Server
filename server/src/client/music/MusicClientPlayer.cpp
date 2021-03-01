@@ -92,7 +92,7 @@ void MusicClient::replay_song(const shared_ptr<music::PlayableSong> &entry, cons
                 });
                 self->changePlayerState(ReplayState::PAUSED);
 
-                if(self->properties()[property::CLIENT_FLAG_NOTIFY_SONG_CHANGE].as<bool>()) {
+                if(self->properties()[property::CLIENT_FLAG_NOTIFY_SONG_CHANGE].as_unchecked<bool>()) {
                     string invoker = "unknown";
                     {
                         auto info_list = serverInstance->databaseHelper()->queryDatabaseInfo(self->getServer(), {entry->getInvoker()});
@@ -185,7 +185,7 @@ void MusicClient::playMusic() {
     auto self = dynamic_pointer_cast<MusicClient>(this->ref());
     ts::music::MusicBotManager::tick_music.execute([self]{
         auto playlist = self->playlist();
-        if(playlist->properties()[property::PLAYLIST_FLAG_FINISHED].as<bool>()) {
+        if(playlist->properties()[property::PLAYLIST_FLAG_FINISHED].as_unchecked<bool>()) {
             playlist->properties()[property::PLAYLIST_FLAG_FINISHED] = false;
             debugMessage(self->getServerId(), "{} Received play, but playlist had finished. Restarting playlist.", CLIENT_STR_LOG_PREFIX_(self));
         }
@@ -226,7 +226,7 @@ void MusicClient::forwardSong() {
     this->handle_event_song_ended();
 
     /* explicitly wanted a "next" song so start over again */
-    if(playlist->properties()[property::PLAYLIST_FLAG_FINISHED].as<bool>()) {
+    if(playlist->properties()[property::PLAYLIST_FLAG_FINISHED].as_unchecked<bool>()) {
         playlist->properties()[property::PLAYLIST_FLAG_FINISHED] = false;
         this->handle_event_song_ended();
     }

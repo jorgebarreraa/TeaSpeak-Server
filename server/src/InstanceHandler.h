@@ -73,9 +73,8 @@ namespace ts {
                 bool startInstance();
                 void stopInstance();
 
-                ts::Properties& properties(){
-                    return *_properties;
-                }
+                inline PropertyWrapper properties() { return PropertyWrapper{this->_properties}; }
+                inline const PropertyWrapper properties() const { return PropertyWrapper{this->_properties}; }
 
                 std::shared_ptr<ts::server::InternalClient> getInitialServerAdmin(){ return globalServerAdmin; }
                 const auto& group_manager(){ return this->group_manager_; }
@@ -106,16 +105,16 @@ namespace ts {
 
                 [[nodiscard]] inline const auto& general_task_executor(){ return this->general_task_executor_; }
 
-                std::shared_ptr<stats::ConnectionStatistics> getStatistics(){ return statistics; }
-                std::shared_ptr<license::InstanceLicenseInfo> generateLicenseData();
+                [[nodiscard]] inline std::shared_ptr<stats::ConnectionStatistics> getStatistics(){ return statistics; }
+                [[nodiscard]] std::shared_ptr<license::InstanceLicenseInfo> generateLicenseData();
 
-                std::shared_ptr<TeamSpeakLicense> getTeamSpeakLicense() { return this->teamspeak_license; }
-                std::shared_ptr<ts::Properties> getDefaultServerProperties() { return this->default_server_properties; }
-                std::shared_ptr<webio::LoopManager> getWebIoLoop() { return this->web_event_loop; }
-                std::shared_ptr<weblist::WebListManager> getWebList() { return this->web_list; }
+                [[nodiscard]] inline std::shared_ptr<TeamSpeakLicense> getTeamSpeakLicense() { return this->teamspeak_license; }
+                [[nodiscard]] inline PropertyWrapper getDefaultServerProperties() { return PropertyWrapper{this->default_server_properties}; }
+                [[nodiscard]] inline std::shared_ptr<webio::LoopManager> getWebIoLoop() { return this->web_event_loop; }
+                [[nodiscard]] inline std::shared_ptr<weblist::WebListManager> getWebList() { return this->web_list; }
 
-                std::shared_ptr<permission::PermissionNameMapper> getPermissionMapper() { return this->permission_mapper; }
-                std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
+                [[nodiscard]] inline std::shared_ptr<permission::PermissionNameMapper> getPermissionMapper() { return this->permission_mapper; }
+                [[nodiscard]] inline std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
 
                 [[nodiscard]] inline const auto& server_command_executor() { return this->server_command_executor_; }
                 [[nodiscard]] inline const auto& permission_helper() { return this->permission_helper_; }
@@ -146,7 +145,7 @@ namespace ts {
                 file::FileServerHandler* file_server_handler_{nullptr};
                 std::unique_ptr<log::ActionLogger> action_logger_{nullptr};
 
-                ts::Properties* _properties = nullptr;
+                std::shared_ptr<ts::PropertyManager> _properties{};
 
                 std::shared_ptr<ServerCommandExecutor> server_command_executor_{};
 
@@ -154,7 +153,7 @@ namespace ts {
                 std::shared_ptr<webio::LoopManager> web_event_loop = nullptr;
                 std::shared_ptr<weblist::WebListManager> web_list = nullptr;
 
-                std::shared_ptr<ts::Properties> default_server_properties = nullptr;
+                std::shared_ptr<ts::PropertyManager> default_server_properties = nullptr;
                 std::shared_mutex default_tree_lock;
                 std::shared_ptr<ts::ServerChannelTree> default_tree = nullptr;
 

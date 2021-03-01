@@ -90,7 +90,7 @@ namespace ts {
                     };
                 };
 
-                Playlist(const std::shared_ptr<MusicBotManager>& /* manager */, std::shared_ptr<Properties>  /* properties */, std::shared_ptr<permission::v2::PermissionManager> /* permissions */);
+                Playlist(const std::shared_ptr<MusicBotManager>& /* manager */, std::shared_ptr<PropertyManager>  /* properties */, std::shared_ptr<permission::v2::PermissionManager> /* permissions */);
                 virtual ~Playlist();
 
                 virtual void load_songs();
@@ -103,14 +103,14 @@ namespace ts {
                 virtual bool delete_song(SongId /* song */);
                 virtual bool reorder_song(SongId /* song */, SongId /* new id */);
 
-                inline Properties& properties() const { return *this->_properties; }
+                inline PropertyManager& properties() const { return *this->_properties; }
 
                 inline PlaylistId playlist_id() {
-                    return this->properties()[property::PLAYLIST_ID].as<PlaylistId>();
+                    return this->properties()[property::PLAYLIST_ID].as_unchecked<PlaylistId>();
                 }
 
                 inline Type::value playlist_type() {
-                    return this->properties()[property::PLAYLIST_TYPE].as<Type::value>();
+                    return this->properties()[property::PLAYLIST_TYPE].as_unchecked<Type::value>();
                 }
 
                 inline int32_t max_songs() {
@@ -128,10 +128,11 @@ namespace ts {
                 bool is_subscriber(const std::shared_ptr<server::ConnectedClient>&);
             protected:
                 virtual void set_self_ref(const std::shared_ptr<Playlist>& /* playlist */);
-                [[nodiscard]] bool is_playlist_owner(ClientDbId database_id) const override { return this->properties()[property::PLAYLIST_OWNER_DBID].as_save<ClientDbId>() == database_id; }
+                [[nodiscard]] bool is_playlist_owner(ClientDbId database_id) const override { return
+                            this->properties()[property::PLAYLIST_OWNER_DBID].as_or<ClientDbId>(0) == database_id; }
 
                 std::atomic<SongId> current_id;
-                std::shared_ptr<Properties> _properties;
+                std::shared_ptr<PropertyManager> _properties;
                 std::weak_ptr<MusicBotManager> manager;
                 std::weak_ptr<Playlist> _self;
                 bool _songs_loaded = false;

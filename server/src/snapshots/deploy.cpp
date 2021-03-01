@@ -35,7 +35,7 @@ VirtualServerManager::SnapshotDeployResult VirtualServerManager::deploy_snapshot
     }
 
     std::string server_host{server ? server->properties()[property::VIRTUALSERVER_HOST].value() : config::binding::DefaultVoiceHost};
-    uint16_t server_port{server ? server->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>() : this->next_available_port(server_host)};
+    uint16_t server_port{server ? server->properties()[property::VIRTUALSERVER_PORT].as_unchecked<uint16_t>() : this->next_available_port(server_host)};
     this->delete_server_in_db(kSnapshotServerId, false);
     auto result = sql::command{this->handle->getSql(), "INSERT INTO `servers` (`serverId`, `host`, `port`) VALUES (:sid, :host, :port)"}
             .value(":sid", kSnapshotServerId)
@@ -206,7 +206,7 @@ bool VirtualServerManager::try_deploy_snapshot(std::string &error, ts::ServerId 
         /* Update channel parents and order id */
         for(auto& channel : snapshot_data.parsed_channels) {
             {
-                auto pid = channel.properties[property::CHANNEL_PID].as<ChannelId>();
+                auto pid = channel.properties[property::CHANNEL_PID].as_unchecked<ChannelId>();
                 if(pid > 0) {
                     auto new_id = mappings.channel_id.find(pid);
                     if(new_id == mappings.channel_id.end()) {
@@ -218,7 +218,7 @@ bool VirtualServerManager::try_deploy_snapshot(std::string &error, ts::ServerId 
             }
 
             {
-                auto oid = channel.properties[property::CHANNEL_ORDER].as<ChannelId>();
+                auto oid = channel.properties[property::CHANNEL_ORDER].as_unchecked<ChannelId>();
                 if(oid > 0) {
                     auto new_id = mappings.channel_id.find(oid);
                     if(new_id == mappings.channel_id.end()) {
@@ -246,11 +246,11 @@ bool VirtualServerManager::try_deploy_snapshot(std::string &error, ts::ServerId 
         };
 
         for(auto& channel : snapshot_data.parsed_channels) {
-            auto channel_id = channel.properties[property::CHANNEL_ID].as<ChannelId>();
+            auto channel_id = channel.properties[property::CHANNEL_ID].as_unchecked<ChannelId>();
             insert_query.add_entry(
                     target_server_id,
                     channel_id,
-                    channel.properties[property::CHANNEL_PID].as<ChannelId>()
+                    channel.properties[property::CHANNEL_PID].as_unchecked<ChannelId>()
             );
 
             for(const auto& property : channel.properties.list_properties(property::FLAG_SAVE)) {
@@ -585,7 +585,7 @@ bool VirtualServerManager::try_deploy_snapshot(std::string &error, ts::ServerId 
             auto value = property.value();
             switch(property.type().property_index) {
                 case property::VIRTUALSERVER_DEFAULT_SERVER_GROUP: {
-                    auto new_id = mappings.server_group_id.find(property.as<GroupId>());
+                    auto new_id = mappings.server_group_id.find(property.as_unchecked<GroupId>());
                     if(new_id == mappings.server_group_id.end()) {
                         logWarning(logging_server_id, "Missing server group mapping for group {}. {} will reference an invalid group.", property.value(), property.type().name);
                         break;
@@ -597,7 +597,7 @@ bool VirtualServerManager::try_deploy_snapshot(std::string &error, ts::ServerId 
 
                 case property::VIRTUALSERVER_DEFAULT_CHANNEL_ADMIN_GROUP:
                 case property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP: {
-                    auto new_id = mappings.channel_group_id.find(property.as<GroupId>());
+                    auto new_id = mappings.channel_group_id.find(property.as_unchecked<GroupId>());
                     if(new_id == mappings.channel_group_id.end()) {
                         logWarning(logging_server_id, "Missing channel group mapping for group {}. {} will reference an invalid group.", property.value(), property.type().name);
                         break;
@@ -796,7 +796,7 @@ bool VirtualServerManager::try_deploy_snapshot(std::string &error, ts::ServerId 
 
                 auto value = property.value();
                 if(property.type() == property::CLIENT_LAST_CHANNEL) {
-                    auto channel_id = property.as<ChannelId>();
+                    auto channel_id = property.as_unchecked<ChannelId>();
 
                     auto new_channel_id = mappings.channel_id.find(channel_id);
                     if(new_channel_id == mappings.channel_id.end()) {

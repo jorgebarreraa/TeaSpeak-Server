@@ -29,45 +29,11 @@ namespace ts {
                 friend class QueryServer;
                 friend class music::MusicBotManager;
             public:
-                struct PropertyWrapper {
-                     std::shared_ptr<Properties> handle;
-
-                    Properties* operator->() {
-                        return handle.get();
-                    }
-
-                    const Properties* operator->() const {
-                        return handle.get();
-                    }
-
-                    template<class F>
-                    std::result_of_t<F(Properties &)> operator->*(F &&f) {
-                        return std::forward<F>(f)(*handle);
-                    }
-
-                    template<class F>
-                    std::result_of_t<F(Properties const &)> operator->*(F &&f) const {
-                        return std::forward<F>(f)(*handle);
-                    }
-
-                    /*
-                    template <typename T>
-                    ts::PropertyWrapper operator[](T type) {
-                        return (*handle)[type];
-                    }
-                    */
-
-                    template <typename T>
-                    ts::PropertyWrapper operator[](const T& type) {
-                        return (*handle)[type];
-                    }
-                };
-
                 DataClient(sql::SqlManager*, const std::shared_ptr<VirtualServer>&);
                 virtual ~DataClient();
 
-
-                PropertyWrapper properties(){ return { this->_properties }; }
+                inline PropertyWrapper properties() { return PropertyWrapper{this->_properties}; }
+                inline const PropertyWrapper properties() const { return PropertyWrapper{this->_properties}; }
                 [[nodiscard]] inline auto permissions(){ return this->clientPermissions; }
 
                 /* main permission calculate function */
@@ -137,7 +103,7 @@ namespace ts {
                 std::shared_ptr<VirtualServer> server;
 
                 std::shared_ptr<permission::v2::PermissionManager> clientPermissions = nullptr;
-                std::shared_ptr<Properties> _properties;
+                std::shared_ptr<PropertyManager> _properties;
 
                 std::shared_ptr<BasicChannel> currentChannel = nullptr;
         };

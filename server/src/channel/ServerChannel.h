@@ -22,7 +22,7 @@ namespace ts {
             ServerChannel(uint32_t rtc_channel_id, ChannelId parentId, ChannelId channelId);
             ~ServerChannel() override;
 
-            void setProperties(const std::shared_ptr<Properties> &ptr) override;
+            void setProperties(const std::shared_ptr<PropertyManager> &ptr) override;
 
             uint32_t rtc_channel_id;
 
