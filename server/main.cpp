@@ -421,7 +421,7 @@ int main(int argc, char** argv) {
     {
         rlimit rlimit{0, 0};
         //forum.teaspeak.de/index.php?threads/2570/
-        constexpr auto seek_help_message = "Fore more help visit the forum and read this thread (https://forum.teaspeak.de/index.php?threads/2570/).";
+        constexpr auto seek_help_message = "For more help visit the forum and read this thread (https://forum.teaspeak.de/index.php?threads/2570/).";
         if(getrlimit(RLIMIT_NOFILE, &rlimit) != 0) {
             //prlimit -n4096 -p pid_of_process
             logWarningFmt(true, LOG_INSTANCE, "Failed to get open file rlimit ({}). Please ensure its over 16384.", strerror(errno));

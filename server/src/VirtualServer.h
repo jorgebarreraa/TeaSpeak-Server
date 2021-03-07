@@ -110,25 +110,7 @@ namespace ts {
             uint16_t bots = 0;
         };
 
-        struct CalculateCache {
-            bool global_skip = false;
-            bool global_skip_set = false;
-
-            std::shared_ptr<permission::v2::PermissionManager> client_permissions;
-            std::vector<std::shared_ptr<GroupAssignment>> assignment_server_groups;
-            bool assignment_server_groups_set = false;
-
-            ChannelId assignment_channel_group_channel;
-            std::shared_ptr<GroupAssignment> assignment_channel_group;
-            bool assignment_channel_group_set = false;
-
-            std::shared_ptr<BasicChannel> server_channel;
-            ChannelId last_server_channel = 0;
-
-            inline std::vector<std::shared_ptr<GroupAssignment>> getGroupAssignments(VirtualServer* server, ClientDbId cldbid, ClientType type);
-            inline std::shared_ptr<GroupAssignment> getChannelAssignment(VirtualServer* server, ClientDbId client_dbid, ChannelId channel);
-            inline std::shared_ptr<BasicChannel> getServerChannel(VirtualServer*, ChannelId);
-        };
+        struct CalculateCache {};
 
         class VirtualServer {
                 friend class WebClient;
@@ -258,8 +240,6 @@ namespace ts {
 
                 ServerState::value getState() { return this->state; }
 
-                bool could_default_create_channel();
-
                 inline std::shared_ptr<VirtualServer> ref() { return this->self.lock(); }
                 inline bool disable_ip_saving() { return this->_disable_ip_saving; }
                 inline std::chrono::system_clock::time_point start_timestamp() { return this->startTimestamp; };
@@ -299,6 +279,9 @@ namespace ts {
                 inline auto& get_channel_tree_lock() { return this->channel_tree_lock; }
 
                 void update_channel_from_permissions(const std::shared_ptr<BasicChannel>& /* channel */, const std::shared_ptr<ConnectedClient>& /* issuer */);
+
+                inline void enqueue_notify_channel_group_list() { this->task_notify_channel_group_list.enqueue(); }
+                inline void enqueue_notify_server_group_list() {  this->task_notify_server_group_list.enqueue(); }
             protected:
                 bool registerClient(std::shared_ptr<ConnectedClient>);
                 bool unregisterClient(std::shared_ptr<ConnectedClient>, std::string, std::unique_lock<std::shared_mutex>& channel_tree_lock);
@@ -362,6 +345,9 @@ namespace ts {
 
                 std::chrono::milliseconds spoken_time{0};
                 std::chrono::system_clock::time_point spoken_time_timestamp;
+
+                multi_shot_task task_notify_channel_group_list{};
+                multi_shot_task task_notify_server_group_list{};
 
                 bool _disable_ip_saving = false;
         };

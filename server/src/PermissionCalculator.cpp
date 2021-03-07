@@ -84,6 +84,16 @@ void ClientPermissionCalculator::initialize_client(DataClient* client) {
     }
 }
 
+PermissionFlaggedValue ClientPermissionCalculator::calculate_permission(permission::PermissionType permission,
+                                                                                        bool granted) {
+    auto result = this->calculate_permissions({permission}, granted);
+    if(result.empty()) {
+        return { permNotGranted, false };
+    }
+
+    return result.front().second;
+}
+
 std::vector<std::pair<PermissionType, PermissionFlaggedValue>> ClientPermissionCalculator::calculate_permissions(
         const std::deque<permission::PermissionType> &permissions,
         bool calculate_granted
@@ -328,7 +338,8 @@ const std::shared_ptr<groups::ChannelGroup>& ClientPermissionCalculator::assigne
         return *this->assigned_channel_group_;
     }
 
-    auto channel_group_assignment = this->group_manager_->assignments().channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->client_database_id, this->channel_id_);
+    auto channel_group_assignment = this->group_manager_->assignments().exact_channel_group_of_client(
+            groups::GroupAssignmentCalculateMode::GLOBAL, this->client_database_id, this->channel_id_);
     if(!channel_group_assignment.has_value()) {
         return *this->assigned_channel_group_;
     }

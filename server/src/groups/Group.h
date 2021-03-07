@@ -5,17 +5,17 @@
 
 namespace ts::server::groups {
     enum GroupType {
-        GROUP_TYPE_QUERY,
-        GROUP_TYPE_TEMPLATE,
-        GROUP_TYPE_NORMAL,
+        GROUP_TYPE_TEMPLATE = 0x00,
+        GROUP_TYPE_NORMAL = 0x01,
+        GROUP_TYPE_QUERY = 0x02,
 
         GROUP_TYPE_UNKNOWN = 0xFF
     };
 
     enum GroupNameMode {
-        GROUP_NAME_MODE_HIDDEN,
-        GROUP_NAME_MODE_BEFORE,
-        GROUP_NAME_MODE_BEHIND
+        GROUP_NAME_MODE_HIDDEN = 0x00,
+        GROUP_NAME_MODE_BEFORE = 0x01,
+        GROUP_NAME_MODE_BEHIND = 0x02
     };
 
     typedef uint32_t GroupSortId;

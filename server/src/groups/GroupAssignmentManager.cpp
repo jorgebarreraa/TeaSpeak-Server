@@ -4,6 +4,7 @@
 #include <log/LogUtils.h>
 #include "./GroupAssignmentManager.h"
 #include "./GroupManager.h"
+#include "BasicChannel.h"
 
 using namespace ts::server::groups;
 
@@ -217,7 +218,7 @@ std::vector<ts::GroupId> GroupAssignmentManager::server_groups_of_client(ts::ser
     return result;
 }
 
-std::vector<ChannelGroupAssignment> GroupAssignmentManager::channel_groups_of_client(GroupAssignmentCalculateMode mode, ClientDbId cldbid) {
+std::vector<ChannelGroupAssignment> GroupAssignmentManager::exact_channel_groups_of_client(GroupAssignmentCalculateMode mode, ClientDbId cldbid) {
     std::vector<ChannelGroupAssignment> result{};
     bool cache_found{false};
     {
@@ -262,7 +263,7 @@ std::vector<ChannelGroupAssignment> GroupAssignmentManager::channel_groups_of_cl
 
     if(mode == GroupAssignmentCalculateMode::GLOBAL) {
         if(auto parent = this->manager_->parent_manager(); parent) {
-            auto parent_groups = parent->assignments().channel_groups_of_client(mode, cldbid);
+            auto parent_groups = parent->assignments().exact_channel_groups_of_client(mode, cldbid);
             result.reserve(result.size() + parent_groups.size());
             result.insert(result.begin(), parent_groups.begin(), parent_groups.end());
         }
@@ -271,16 +272,39 @@ std::vector<ChannelGroupAssignment> GroupAssignmentManager::channel_groups_of_cl
     return result;
 }
 
-std::optional<ChannelGroupAssignment> GroupAssignmentManager::channel_group_of_client(GroupAssignmentCalculateMode mode,
-                                                                                      ClientDbId client_database_id, ChannelId channel_id) {
+std::optional<ChannelGroupAssignment> GroupAssignmentManager::exact_channel_group_of_client(GroupAssignmentCalculateMode mode,
+                                                                                            ClientDbId client_database_id, ChannelId channel_id) {
     /* TODO: Improve performance by not querying all groups */
-    auto assignments = this->channel_groups_of_client(mode, client_database_id);
+    auto assignments = this->exact_channel_groups_of_client(mode, client_database_id);
     for(const auto& assignment : assignments) {
         if(assignment.channel_id != channel_id) {
             continue;
         }
 
         return std::make_optional(assignment);
+    }
+
+    return std::nullopt;
+}
+
+std::optional<ts::GroupId> GroupAssignmentManager::calculate_channel_group_of_client(GroupAssignmentCalculateMode mode,
+                                                                                 ClientDbId client_database_id,
+                                                                                 std::shared_ptr<BasicChannel> &channel) {
+    auto assignments = this->exact_channel_groups_of_client(mode, client_database_id);
+    while(channel) {
+        for(const auto& assignment : assignments) {
+            if(assignment.channel_id != channel->channelId()) {
+                continue;
+            }
+
+            return std::make_optional(assignment.group_id);
+        }
+
+        if(permission::v2::permission_granted(1, channel->permissions()->permission_value_flagged(permission::b_channel_group_inheritance_end))) {
+            break;
+        }
+
+        channel = channel->parent();
     }
 
     return std::nullopt;
@@ -330,6 +354,59 @@ std::deque<ts::ClientDbId> GroupAssignmentManager::server_group_clients(GroupId 
     return result;
 }
 
+std::deque<std::tuple<ts::GroupId, ts::ChannelId, ts::ClientDbId>> GroupAssignmentManager::channel_group_list(
+        GroupId group_id,
+        ChannelId channel_id,
+        ClientDbId client_database_id
+) {
+    std::string sql_query{};
+    sql_query += "SELECT `groupId`, `cldbid`, `channelId` FROM `assignedGroups` WHERE `serverId` = :sid";
+    if(group_id > 0) {
+        sql_query += " AND `groupId` = :groupId";
+    }
+    if(channel_id > 0) {
+        sql_query += " AND `channelId` = :cid";
+    }
+    if(client_database_id > 0) {
+        sql_query += " AND `cldbid` = :cldbid";
+    }
+    sql::command sql{this->sql_manager(), sql_query};
+    sql.value(":groupId", group_id);
+    sql.value(":cid", channel_id);
+    sql.value(":cldbid", client_database_id);
+
+    std::deque<std::tuple<ts::GroupId, ts::ChannelId, ts::ClientDbId>> result{};
+    LOG_SQL_CMD(sql.query([&](int length, std::string* values, std::string* names) {
+        GroupId group_id;
+        ChannelId channel_id;
+        ClientDbId client_database_id;
+
+        int index{0};
+        try {
+            assert(names[index] == "groupId");
+            group_id = std::stoull(values[index++]);
+
+            assert(names[index] == "cldbid");
+            channel_id = std::stoull(values[index++]);
+
+            assert(names[index] == "channelId");
+            client_database_id = std::stoull(values[index++]);
+
+            assert(index == length);
+        } catch (std::exception& ex) {
+            logError(this->server_id(), "Failed to parse client group assignment at index {}: {}",
+                     index - 1,
+                     ex.what()
+            );
+            return;
+        }
+
+        result.emplace_back(group_id, channel_id, client_database_id);
+    }));
+
+    return result;
+}
+
 GroupAssignmentResult GroupAssignmentManager::add_server_group(ClientDbId client, GroupId group) {
     bool cache_verified{false};
     {
@@ -340,8 +417,9 @@ GroupAssignmentResult GroupAssignmentManager::add_server_group(ClientDbId client
             auto it = std::find_if(entry->server_group_assignments.begin(), entry->server_group_assignments.end(), [&](const ServerGroupAssignment& assignment) {
                 return assignment.group_id == group;
             });
-            if(it != entry->server_group_assignments.end())
+            if(it != entry->server_group_assignments.end()) {
                 return GroupAssignmentResult::ADD_ALREADY_MEMBER_OF_GROUP;
+            }
             entry->server_group_assignments.emplace_back(group);
             cache_verified = true;
             break;
@@ -384,8 +462,9 @@ GroupAssignmentResult GroupAssignmentManager::remove_server_group(ClientDbId cli
             auto it = std::find_if(entry->server_group_assignments.begin(), entry->server_group_assignments.end(), [&](const ServerGroupAssignment& assignment) {
                 return assignment.group_id == group;
             });
-            if(it == entry->server_group_assignments.end())
+            if(it == entry->server_group_assignments.end()) {
                 return GroupAssignmentResult::REMOVE_NOT_MEMBER_OF_GROUP;
+            }
             entry->server_group_assignments.erase(it);
             cache_verified = true;
             break;
@@ -507,8 +586,14 @@ void GroupAssignmentManager::cleanup_channel_temporary_assignment(ClientDbId cli
             auto assignment = std::find_if(client->channel_group_assignments.begin(), client->channel_group_assignments.end(), [&](const ChannelGroupAssignment& assignment) {
                 return assignment.channel_id == channel;
             });
-            if(assignment->temporary_assignment)
+
+            if(assignment == client->channel_group_assignments.end()) {
+                break;
+            }
+
+            if(assignment->temporary_assignment) {
                 client->channel_group_assignments.erase(assignment);
+            }
             break;
         }
     }

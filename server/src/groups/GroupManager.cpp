@@ -114,6 +114,27 @@ void AbstractGroupManager::unload_data() {
     }
 }
 
+void AbstractGroupManager::reset_groups(const std::shared_ptr<GroupManager> &template_provider, std::map<GroupId, GroupId> &mapping) {
+    std::lock_guard manage_lock{this->group_manage_mutex_};
+    this->unload_data();
+
+    /* Delete all old groups */
+    {
+        /* FIXME: Only delete groups with our database target! */
+        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type",
+                                 variable{":serverId", this->server_id()},
+                                 variable{":type", ts::permission::SQL_PERM_GROUP}).execute());
+        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `assignedGroups` WHERE `serverId` = :serverId",
+                                 variable{":serverId", this->server_id()}).execute());
+        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `groups` WHERE `serverId` = :serverId",
+                                 variable{":serverId", this->server_id()}).execute());
+    }
+
+    if(auto error = this->load_data(true); error != GroupLoadResult::SUCCESS) {
+        logCritical(this->server_id(), "Failed to load groups after group unload ({}). There might be no groups loaded now!", (int) error);
+    }
+}
+
 void AbstractGroupManager::reset_groups(bool db_cleanup) {
     std::lock_guard manage_lock{this->group_manage_mutex_};
     this->unload_data();
@@ -224,6 +245,12 @@ std::shared_ptr<Group> AbstractGroupManager::find_group_by_name_(GroupCalculateM
 }
 
 GroupCreateResult AbstractGroupManager::create_group_(GroupType type, const std::string &name, std::shared_ptr<Group>& result) {
+    if(name.empty()) {
+        return GroupCreateResult::NAME_TOO_SHORT;
+    } else if(name.length() > 30) {
+        return GroupCreateResult::NAME_TOO_LONG;
+    }
+
     std::lock_guard manage_lock{this->group_manage_mutex_};
     if(this->find_group_by_name_(GroupCalculateMode::LOCAL, name)) {
         return GroupCreateResult::NAME_ALREADY_IN_USED;
@@ -264,9 +291,6 @@ GroupCopyResult AbstractGroupManager::copy_group_(GroupId source, GroupType targ
 
         case GroupCreateResult::NAME_ALREADY_IN_USED:
             return GroupCopyResult::NAME_ALREADY_IN_USE;
-
-        case GroupCreateResult::FAILED_TO_GENERATE_ID:
-            return GroupCopyResult::FAILED_TO_GENERATE_ID;
     }
 
     assert(result);
@@ -335,12 +359,17 @@ GroupDeleteResult AbstractGroupManager::delete_group_(GroupId group_id) {
     std::lock_guard manage_lock{this->group_manage_mutex_};
 
     {
-        std::lock_guard glock{this->group_mutex_};
+        std::unique_lock glock{this->group_mutex_};
         auto it = std::find_if(this->groups_.begin(), this->groups_.begin(), [&](const std::shared_ptr<Group>& group) {
             return group->group_id() == group_id;
         });
 
         if(it == this->groups_.end()) {
+            if(this->parent_manager_) {
+                glock.unlock();
+                return this->parent_manager_->delete_group_(group_id);
+            }
+
             return GroupDeleteResult::INVALID_GROUP_ID;
         }
 
@@ -354,6 +383,9 @@ GroupDeleteResult AbstractGroupManager::delete_group_(GroupId group_id) {
     return GroupDeleteResult::SUCCESS;
 }
 
+void AbstractGroupManager::reset_groups_(const std::shared_ptr<GroupManager> &source, std::map<GroupId, GroupId> &mapping) {
+
+}
 
 /* Server group manager */
 ServerGroupManager::ServerGroupManager(const std::shared_ptr<GroupManager> &handle, std::shared_ptr<ServerGroupManager> parent)

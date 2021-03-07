@@ -57,6 +57,13 @@ void ConnectedClient::initialize_weak_reference(const std::shared_ptr<ConnectedC
             self->updateChannelClientProperties(true, true);
         }
     }};
+
+    this->task_update_displayed_groups = multi_shot_task{serverInstance->general_task_executor(), "update displayed groups for " + this->getLoggingPeerIp(), [weak_self]{
+        auto self = weak_self.lock();
+        if(self) {
+            self->update_displayed_client_groups();
+        }
+    }};
 }
 
 bool ConnectedClient::loadDataForCurrentServer() {
@@ -1012,6 +1019,63 @@ bool ConnectedClient::update_client_needed_permissions() {
     return updated;
 }
 
+void ConnectedClient::update_displayed_client_groups(bool& server_groups_changed, bool& channel_group_changed) {
+    auto ref_server = this->server;
+    auto group_manager = ref_server ? ref_server->group_manager() : serverInstance->group_manager();
+
+    GroupId channel_group_id{0};
+    ChannelId channel_inherit_id{0};
+    std::string server_group_assignments{};
+
+    {
+        auto server_groups = group_manager->assignments().server_groups_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->getClientDatabaseId());
+        for(const auto& group_id : server_groups) {
+            server_group_assignments += ",";
+            server_group_assignments += std::to_string(group_id);
+        }
+
+        if(!server_group_assignments.empty()) {
+            server_group_assignments = server_group_assignments.substr(1);
+        }
+    }
+
+    {
+        std::shared_ptr<BasicChannel> inherited_channel{this->currentChannel};
+        auto channel_group = group_manager->assignments().calculate_channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->getClientDatabaseId(), inherited_channel);
+        if(channel_group.has_value()) {
+            assert(inherited_channel);
+            channel_group_id = *channel_group;
+            channel_inherit_id = inherited_channel->channelId();
+        } else {
+            channel_group_id = 0;
+            channel_inherit_id = 0;
+        }
+    }
+
+    server_groups_changed = false;
+    channel_group_changed = false;
+
+    std::deque<property::ClientProperties> updated_properties{};
+    if(this->properties()[property::CLIENT_SERVERGROUPS].update_value(server_group_assignments)) {
+        updated_properties.push_back(property::CLIENT_SERVERGROUPS);
+        server_groups_changed = true;
+    }
+
+    if(this->properties()[property::CLIENT_CHANNEL_GROUP_ID].update_value(channel_group_id)) {
+        updated_properties.push_back(property::CLIENT_CHANNEL_GROUP_ID);
+        channel_group_changed = true;
+    }
+
+    if(this->properties()[property::CLIENT_CHANNEL_GROUP_INHERITED_CHANNEL_ID].update_value(channel_inherit_id)) {
+        updated_properties.push_back(property::CLIENT_CHANNEL_GROUP_ID);
+        channel_group_changed = true;
+    }
+
+    if(!updated_properties.empty() && ref_server) {
+        ref_server->notifyClientPropertyUpdates(this->ref(), updated_properties);
+    }
+}
+
 void ConnectedClient::sendTSPermEditorWarning() {
     if(config::voice::warn_on_permission_editor) {
         if(system_clock::now() - this->command_times.servergrouplist > milliseconds(1000)) return;
@@ -1192,11 +1256,7 @@ void ConnectedClient::useToken(token::TokenId token_id) {
     }
 
     if(tree_registered && (server_groups_changed || channel_group_changed)) {
-        /* TODO: Set "Update server groups" as task */
-        auto updated_properties = this->getServer()->group_manager()->update_server_group_property(this->ref(), true, this->currentChannel);
-        if(!updated_properties.empty()) {
-            this->getServer()->notifyClientPropertyUpdates(this->ref(), updated_properties);
-        }
+        this->task_update_displayed_groups.enqueue();
     }
 
     if(tree_registered && server_groups_changed) {

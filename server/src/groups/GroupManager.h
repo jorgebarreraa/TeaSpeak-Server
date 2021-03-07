@@ -24,7 +24,8 @@ namespace ts::server::groups {
     enum struct GroupCreateResult {
         SUCCESS,
         NAME_ALREADY_IN_USED,
-        FAILED_TO_GENERATE_ID,
+        NAME_TOO_SHORT,
+        NAME_TOO_LONG,
         DATABASE_ERROR
     };
 
@@ -33,7 +34,6 @@ namespace ts::server::groups {
         UNKNOWN_SOURCE_GROUP,
         UNKNOWN_TARGET_GROUP,
         NAME_ALREADY_IN_USE,
-        FAILED_TO_GENERATE_ID,
         DATABASE_ERROR
     };
 
@@ -73,9 +73,14 @@ namespace ts::server::groups {
             bool initialize(std::string& /* error */);
             GroupLoadResult load_data(bool /* initialize */ = false);
             void unload_data();
-            void reset_groups(bool /* cleanup database */);
 
             void save_permissions(size_t& /* total groups */, size_t& /* saved groups */);
+
+            /**
+             * Reset all known groups.
+             * If the template group provider is empty no new groups will be created.
+             */
+            void reset_groups(const std::shared_ptr<GroupManager>& /* template group provider */, std::map<GroupId, GroupId>& /* mapping */);
         protected:
             std::shared_ptr<AbstractGroupManager> parent_manager_;
             DatabaseGroupTarget database_target_;

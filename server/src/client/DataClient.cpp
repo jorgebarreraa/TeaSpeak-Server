@@ -6,6 +6,7 @@
 #include "./DataClient.h"
 #include "../InstanceHandler.h"
 #include "../groups/GroupManager.h"
+#include "../groups/GroupAssignmentManager.h"
 
 using namespace std;
 using namespace ts;
@@ -196,22 +197,32 @@ std::vector<std::shared_ptr<groups::ServerGroup>> DataClient::assignedServerGrou
         }
     }
 
+    if(result.empty() && ref_server) {
+        auto default_group_id = ref_server->properties()[property::VIRTUALSERVER_DEFAULT_SERVER_GROUP].as_or<GroupId>(0);
+        auto default_group = group_manager->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, default_group_id);
+        if(default_group) {
+            result.push_back(default_group);
+        }
+    }
+
     return result;
 }
 
-std::shared_ptr<groups::ChannelGroup> DataClient::assignedChannelGroup(const shared_ptr<BasicChannel> &channel) {
+std::shared_ptr<groups::ChannelGroup> DataClient::assignedChannelGroup(const std::shared_ptr<BasicChannel> &channel) {
     auto ref_server = this->server;
     assert(channel);
     if(!channel || !ref_server) {
         return nullptr;
     }
 
-    std::shared_ptr<groups::ChannelGroup> result{};
+    std::shared_ptr<BasicChannel> inherited_channel{channel};
 
     auto group_manager = ref_server ? ref_server->group_manager() : serverInstance->group_manager();
-    auto channel_group_assignment = group_manager->assignments().channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->getClientDatabaseId(), channel->channelId());
-    if(channel_group_assignment.has_value()) {
-        result = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, channel_group_assignment->group_id);
+    auto assigned_group_id = group_manager->assignments().calculate_channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->getClientDatabaseId(), inherited_channel);
+
+    std::shared_ptr<groups::ChannelGroup> result{};
+    if(assigned_group_id.has_value()) {
+        result = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, *assigned_group_id);
     }
 
     if(!result) {

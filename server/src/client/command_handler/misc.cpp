@@ -20,6 +20,8 @@
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
 #include "../../manager/ActionLogger.h"
+#include "../../groups/GroupManager.h"
+#include "../../absl/btree/map.h"
 #include <experimental/filesystem>
 #include <cstdint>
 #include <StringVariable.h>
@@ -443,28 +445,41 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
-    auto serverGroup = this->server->group_manager()->findGroup(cmd["cgid"].as<GroupId>());
-    if (!serverGroup && cmd["cgid"].as<GroupId>() == 0)
-        serverGroup = this->server->group_manager()->defaultGroup(GroupTarget::GROUPTARGET_CHANNEL);
+    auto target_channel_group_id = cmd["cgid"].as<GroupId>();
+    std::shared_ptr<groups::ChannelGroup> target_channel_group{}, default_channel_group{};
 
-    if (!serverGroup || serverGroup->target() != GROUPTARGET_CHANNEL)
-        return command_result{error::group_invalid_id};
+    default_channel_group = this->server->default_channel_group();
+    if(target_channel_group_id == 0) {
+        target_channel_group = default_channel_group;
+        if(!target_channel_group) {
+            return command_result{error::vs_critical};
+        }
+    } else {
+        target_channel_group = this->server->group_manager()->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, cmd["cgid"].as<GroupId>());
+        if(!target_channel_group) {
+            return command_result{error::group_invalid_id};
+        }
+    }
 
-    shared_lock server_channel_lock(this->server->channel_tree_lock); /* ensure we dont get moved or somebody could move us */
+    shared_lock server_channel_lock{this->server->channel_tree_lock}; /* ensure we dont get moved or somebody could move us */
     auto channel_id = cmd["cid"].as<ChannelId>();
     auto channel = this->server->channelTree->findChannel(channel_id);
-    if (!channel) return command_result{error::channel_invalid_id};
+    if (!channel) {
+        return command_result{error::channel_invalid_id};
+    }
 
     auto target_cldbid = cmd["cldbid"].as<ClientDbId>();
     {
         auto channel_group_member_add_power = this->calculate_permission(permission::i_channel_group_member_add_power, channel_id);
-        if(!serverGroup->permission_granted(permission::i_channel_group_needed_member_add_power, channel_group_member_add_power, true)) {
-            if(target_cldbid != this->getClientDatabaseId())
+        if(!target_channel_group->permission_granted(permission::i_channel_group_needed_member_add_power, channel_group_member_add_power, true)) {
+            if(target_cldbid != this->getClientDatabaseId()) {
                 return command_result{permission::i_channel_group_member_add_power};
+            }
 
             auto channel_group_self_add_power = this->calculate_permission(permission::i_channel_group_self_add_power, channel_id);
-            if(!serverGroup->permission_granted(permission::i_channel_group_needed_member_add_power, channel_group_self_add_power, true))
+            if(!target_channel_group->permission_granted(permission::i_channel_group_needed_member_add_power, channel_group_self_add_power, true)) {
                 return command_result{permission::i_channel_group_self_add_power};
+            }
         }
 
 
@@ -474,66 +489,68 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
 
 
         if(client_needed_permission_modify_power.has_value) {
-            if(!permission::v2::permission_granted(client_needed_permission_modify_power, client_permission_modify_power))
+            if(!permission::v2::permission_granted(client_needed_permission_modify_power, client_permission_modify_power)) {
                 return command_result{permission::i_client_permission_modify_power};
-        }
-    }
-
-    std::shared_ptr<GroupAssignment> old_group;
-    {
-        old_group = this->server->group_manager()->getChannelGroupExact(target_cldbid, channel, false);
-        if(old_group) {
-            auto channel_group_member_remove_power = this->calculate_permission(permission::i_channel_group_member_remove_power, channel_id);
-            if(!old_group->group->permission_granted(permission::i_channel_group_needed_member_remove_power, channel_group_member_remove_power, true)) {
-                if(target_cldbid != this->getClientDatabaseId())
-                    return command_result{permission::i_channel_group_member_remove_power};
-
-                auto channel_group_self_remove_power = this->calculate_permission(permission::i_channel_group_self_remove_power, channel_id);
-                if(!old_group->group->permission_granted(permission::i_channel_group_needed_member_remove_power, channel_group_self_remove_power, true))
-                    return command_result{permission::i_channel_group_self_remove_power};
             }
         }
     }
 
-    this->server->group_manager()->setChannelGroup(target_cldbid, serverGroup, channel);
+    auto old_group_id = this->server->group_manager()->assignments().exact_channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, target_cldbid, channel->channelId());
+    std::shared_ptr<groups::ChannelGroup> old_group{};
+
+    if(old_group_id.has_value()) {
+        old_group = this->server->group_manager()->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, old_group_id->group_id);
+        if(old_group) {
+            auto channel_group_member_remove_power = this->calculate_permission(permission::i_channel_group_member_remove_power, channel_id);
+            if(!old_group->permission_granted(permission::i_channel_group_needed_member_remove_power, channel_group_member_remove_power, true)) {
+                if(target_cldbid != this->getClientDatabaseId()) {
+                    return command_result{permission::i_channel_group_member_remove_power};
+                }
+
+                auto channel_group_self_remove_power = this->calculate_permission(permission::i_channel_group_self_remove_power, channel_id);
+                if(!old_group->permission_granted(permission::i_channel_group_needed_member_remove_power, channel_group_self_remove_power, true)) {
+                    return command_result{permission::i_channel_group_self_remove_power};
+                }
+            }
+        }
+    }
+
+    this->server->group_manager()->assignments().set_channel_group(target_cldbid, target_channel_group->group_id(), channel->channelId(), !target_channel_group->is_permanent());
 
     std::shared_ptr<ConnectedClient> connected_client{};
     for (const auto &targetClient : this->server->findClientsByCldbId(target_cldbid)) {
         connected_client = targetClient;
 
-        unique_lock client_channel_lock_w(targetClient->channel_lock);
-        auto updates = this->server->group_manager()->update_server_group_property(targetClient, false, targetClient->getChannel()); /* needs a write lock */
-        client_channel_lock_w.unlock();
-        shared_lock client_channel_lock_r(targetClient->channel_lock);
-        auto result = this->server->notifyClientPropertyUpdates(targetClient, updates);
-        if (result) {
-            targetClient->task_update_needed_permissions.enqueue();
+        bool channel_group_changed, server_group_changed;
+        targetClient->update_displayed_client_groups(server_group_changed, channel_group_changed);
 
-            if(targetClient->properties()[property::CLIENT_CHANNEL_GROUP_INHERITED_CHANNEL_ID] == channel->channelId()) { //Only if group assigned over the channel
-                for (const auto &viewer : this->server->getClients()) {
-                    /* if in view will be tested within that method */
-                    shared_lock viewer_channel_lock(viewer->channel_lock, defer_lock);
-                    if(viewer != targetClient)
-                        viewer_channel_lock.lock();
-                    viewer->notifyClientChannelGroupChanged(this->ref(), targetClient, targetClient->getChannel(), channel, serverGroup, false);
+        if(channel_group_changed) {
+            targetClient->task_update_needed_permissions.enqueue();
+            targetClient->task_update_displayed_groups.enqueue();
+
+            for (const auto &viewer : this->server->getClients()) {
+                /* if in view will be tested within that method */
+                std::shared_lock viewer_channel_lock{viewer->channel_lock, defer_lock};
+                if(viewer != targetClient) {
+                    viewer_channel_lock.lock();
                 }
+                viewer->notifyClientChannelGroupChanged(this->ref(), targetClient, targetClient->getChannel(), channel, target_channel_group, false);
             }
         }
-
-        targetClient->task_update_channel_client_properties.enqueue();
     }
 
     if(old_group) {
         serverInstance->action_logger()->group_assignment_logger.log_group_assignment_remove(this->getServerId(),
                                                                                              this->ref(), log::GroupTarget::CHANNEL,
-                                                                                             old_group->group->groupId(), old_group->group->name(),
+                                                                                             old_group->group_id(), old_group->display_name(),
                                                                                              target_cldbid, connected_client ? connected_client->getDisplayName() : ""
         );
     }
-    if(serverGroup != this->server->group_manager()->defaultGroup(GroupTarget::GROUPTARGET_CHANNEL)) {
+
+    if(target_channel_group != default_channel_group) {
         serverInstance->action_logger()->group_assignment_logger.log_group_assignment_add(this->getServerId(),
                                                                                           this->ref(), log::GroupTarget::CHANNEL,
-                                                                                          serverGroup->groupId(), serverGroup->name(),
+                                                                                          target_channel_group->group_id(), target_channel_group->display_name(),
                                                                                           target_cldbid, connected_client ? connected_client->getDisplayName() : ""
         );
     }
@@ -1241,8 +1258,8 @@ void check_token_action_permissions(const std::shared_ptr<ConnectedClient>& clie
 
         switch(action.type) {
             case ActionType::AddServerGroup: {
-                auto target_group = client->getServer()->group_manager()->findGroup(action.id1);
-                if(!target_group || target_group->type() == GroupType::GROUP_TYPE_TEMPLATE || target_group->target() != GroupTarget::GROUPTARGET_SERVER) {
+                auto target_group = client->getServer()->group_manager()->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, action.id1);
+                if(!target_group || target_group->group_type() == groups::GroupType::GROUP_TYPE_TEMPLATE) {
                     action.type = ActionType::ActionIgnore;
                     result.set_result(index, ts::command_result{error::group_invalid_id});
                     break;
@@ -1258,8 +1275,8 @@ void check_token_action_permissions(const std::shared_ptr<ConnectedClient>& clie
             }
 
             case ActionType::RemoveServerGroup: {
-                auto target_group = client->getServer()->group_manager()->findGroup(action.id1);
-                if(!target_group || target_group->type() == GroupType::GROUP_TYPE_TEMPLATE || target_group->target() != GroupTarget::GROUPTARGET_SERVER) {
+                auto target_group = client->getServer()->group_manager()->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, action.id1);
+                if(!target_group || target_group->group_type() == groups::GroupType::GROUP_TYPE_TEMPLATE) {
                     action.type = ActionType::ActionIgnore;
                     result.set_result(index, ts::command_result{error::group_invalid_id});
                     break;
@@ -1275,8 +1292,8 @@ void check_token_action_permissions(const std::shared_ptr<ConnectedClient>& clie
             }
 
             case ActionType::SetChannelGroup: {
-                auto target_group = client->getServer()->group_manager()->findGroup(action.id1);
-                if(!target_group || target_group->type() == GroupType::GROUP_TYPE_TEMPLATE || target_group->target() != GroupTarget::GROUPTARGET_CHANNEL) {
+                auto target_group = client->getServer()->group_manager()->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, action.id1);
+                if(!target_group || target_group->group_type() == groups::GroupType::GROUP_TYPE_TEMPLATE) {
                     action.type = ActionType::ActionIgnore;
                     result.set_result(index, ts::command_result{error::group_invalid_id});
                     break;
@@ -2029,8 +2046,10 @@ command_result ConnectedClient::handleCommandPermFind(Command &cmd) {
         }
         return 0;
     });
-    if(entries.empty())
+
+    if(entries.empty()) {
         return command_result{error::database_empty_result};
+    }
 
     struct CommandPerm {
         permission::PermissionType p;
@@ -2044,7 +2063,16 @@ command_result ConnectedClient::handleCommandPermFind(Command &cmd) {
     perms.resize(entries.size());
 
     size_t index{0};
-    auto all_groups = this->server->group_manager()->availableGroups(true);
+
+    /* 1 := Server | 2 := Channel */
+    btree::map<GroupId, int> group_types{};
+    for(const auto& s_group : this->server->group_manager()->server_groups()->available_groups(groups::GroupCalculateMode::GLOBAL)) {
+        group_types[s_group->group_id()] = 1;
+    }
+    for(const auto& c_group : this->server->group_manager()->channel_groups()->available_groups(groups::GroupCalculateMode::GLOBAL)) {
+        group_types[c_group->group_id()] = 2;
+    }
+
     for(const auto& entry : entries) {
         auto& perm = perms[index++];
 
@@ -2090,19 +2118,24 @@ command_result ConnectedClient::handleCommandPermFind(Command &cmd) {
             perm.id2 = 0;
             perm.t = 2; /* channel permission */
         } else if(entry->type == permission::SQL_PERM_GROUP) {
-            auto group = std::find_if(all_groups.begin(), all_groups.end(), [&](const auto& group) { return group->groupId() == entry->group_id; });
-            if(group == all_groups.end()) {
-                index--; /* unknown group */
-                continue;
-            }
-            if((*group)->target() == GroupTarget::GROUPTARGET_CHANNEL) {
-                perm.id1 = 0;
-                perm.id2 = entry->group_id;
-                perm.t = 3; /* channel group */
-            } else {
-                perm.id1 = entry->group_id;
-                perm.id2 = 0;
-                perm.t = 0; /* server group */
+            auto group_type = group_types[entry->group_id];
+            switch(group_type) {
+                case 1:
+                    perm.id1 = entry->group_id;
+                    perm.id2 = 0;
+                    perm.t = 0; /* server group */
+                    break;
+
+                case 2:
+                    perm.id1 = 0;
+                    perm.id2 = entry->group_id;
+                    perm.t = 3; /* channel group */
+                    break;
+
+                case 0:
+                default:
+                    /* unknown group */
+                    break;
             }
         }
 #endif
@@ -2128,21 +2161,6 @@ command_result ConnectedClient::handleCommandPermFind(Command &cmd) {
         return &a > &b;
     });
 
-#if 0
-    Command result(this->notify_response_command("notifypermfind"));
-    index = 0;
-
-    // http://yat.qa/ressourcen/server-query-kommentare/#permfind
-    for(const auto& e : perms) {
-        result[index]["p"] = e.p;
-        result[index]["v"] = e.v;
-        result[index]["id1"] = e.id1;
-        result[index]["id2"] = e.id2;
-        result[index]["t"] = e.t;
-        index++;
-    }
-    this->sendCommand(result);
-#else
     command_builder result{this->notify_response_command("notifypermfind"), 64, perms.size()};
     index = 0;
 
@@ -2155,7 +2173,6 @@ command_result ConnectedClient::handleCommandPermFind(Command &cmd) {
         bulk.put("id2", e.id2);
     }
     this->sendCommand(result);
-#endif
 
     return command_result{error::ok};
 }
@@ -2171,7 +2188,9 @@ command_result ConnectedClient::handleCommandPermOverview(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
     auto client_dbid = cmd["cldbid"].as<ClientDbId>();
-    if(!serverInstance->databaseHelper()->validClientDatabaseId(this->getServer(), client_dbid)) return command_result{error::client_invalid_id};
+    if(!serverInstance->databaseHelper()->validClientDatabaseId(this->getServer(), client_dbid)) {
+        return command_result{error::client_invalid_id};
+    }
 
     if(client_dbid == this->getClientDatabaseId()) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_client_permissionoverview_own, 1);
@@ -2182,26 +2201,28 @@ command_result ConnectedClient::handleCommandPermOverview(Command &cmd) {
     string channel_query, perm_query;
 
     auto channel = this->server ? this->server->channelTree->findChannel(cmd["cid"]) : serverInstance->getChannelTree()->findChannel(cmd["cid"]);
-    if(!channel) return command_result{error::channel_invalid_id};
+    if(!channel) {
+        return command_result{error::channel_invalid_id};
+    }
 
-    auto server_groups = this->server->group_manager()->getServerGroups(client_dbid, ClientType::CLIENT_TEAMSPEAK);
-    auto channel_group = this->server->group_manager()->getChannelGroup(client_dbid, channel, true);
+    auto channel_group = this->assignedChannelGroup(channel);
     auto permission_manager = serverInstance->databaseHelper()->loadClientPermissionManager(this->getServerId(), client_dbid);
 
     Command result(this->getExternalType() == ClientType::CLIENT_TEAMSPEAK ? "notifypermoverview" : "");
     size_t index = 0;
     result["cldbid"] = client_dbid;
     result["cid"] = channel->channelId();
-    if(cmd["return_code"].size() > 0)
+    if(cmd["return_code"].size() > 0) {
         result["return_code"] = cmd["return_code"].string();
+    }
 
-    for(const auto& server_group : server_groups) {
-        auto permission_manager = server_group->group->permissions();
+    for(const auto& server_group : this->assignedServerGroups()) {
+        auto permission_manager = server_group->permissions();
         for(const auto& permission_data : permission_manager->permissions()) {
             auto& permission = std::get<1>(permission_data);
             if(permission.flags.value_set) {
                 result[index]["t"] = 0; /* server group */
-                result[index]["id1"] = server_group->group->groupId();
+                result[index]["id1"] = server_group->group_id();
                 result[index]["id2"] = 0;
 
                 result[index]["p"] = std::get<0>(permission_data);
@@ -2212,7 +2233,7 @@ command_result ConnectedClient::handleCommandPermOverview(Command &cmd) {
             }
             if(permission.flags.grant_set) {
                 result[index]["t"] = 0; /* server group */
-                result[index]["id1"] = server_group->group->groupId();
+                result[index]["id1"] = server_group->group_id();
                 result[index]["id2"] = 0;
 
                 result[index]["p"] = (std::get<0>(permission_data) | PERM_ID_GRANT);

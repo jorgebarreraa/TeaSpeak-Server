@@ -9,6 +9,7 @@
 #include <misc/sassert.h>
 #include <log/LogUtils.h>
 #include "./web/WebClient.h"
+#include "../groups/GroupManager.h"
 
 using namespace std::chrono;
 using namespace std;
@@ -41,41 +42,83 @@ do {                                                                        \
     }                                                                       \
 } while(0)
 
-bool ConnectedClient::notifyServerGroupList(bool as_notify) {
-    Command cmd(as_notify ? "notifyservergrouplist" : "");
-    int index = 0;
+template <typename T>
+inline void build_group_notify(ts::command_builder& notify, bool is_channel_groups, const std::vector<std::shared_ptr<T>>& available_groups) {
+    std::string group_id_key{};
+    permission::PermissionType permission_modify{};
+    permission::PermissionType permission_add{};
+    permission::PermissionType permission_remove{};
 
-    for (const auto& group : (this->server ? this->server->group_manager() : serverInstance->group_manager().get())->availableServerGroups(true)) {
-        if(group->target() == GroupTarget::GROUPTARGET_CHANNEL) {
-            cmd[index]["cgid"] = group->groupId();
-        } else {
-            cmd[index]["sgid"] = group->groupId();
-        }
-        for (const auto &prop : group->properties().list_properties(property::FLAG_GROUP_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
-            cmd[index][std::string{prop.type().name}] = prop.value();
+    if(is_channel_groups) {
+        group_id_key = "cgid";
 
+        permission_modify = permission::i_channel_group_needed_modify_power;
+        permission_add = permission::i_channel_group_needed_member_add_power;
+        permission_remove = permission::i_channel_group_needed_member_remove_power;
+    } else {
+        group_id_key = "sgid";
 
-        auto modify_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_modify_power);
-        auto add_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_add_power);
-        auto remove_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_remove_power);
-        cmd[index]["n_modifyp"] = modify_power.has_value ? modify_power.value : 0;
-        cmd[index]["n_member_addp"] = add_power.has_value ? add_power.value : 0;
-        cmd[index]["n_member_removep"] = remove_power.has_value ? remove_power.value : 0;
-        index++;
+        permission_modify = permission::i_server_group_needed_modify_power;
+        permission_add = permission::i_server_group_needed_member_add_power;
+        permission_remove = permission::i_server_group_needed_member_remove_power;
     }
 
-    this->sendCommand(cmd);
+    size_t index{0};
+    for(const auto& group : available_groups) {
+        auto bulk = notify.bulk(index++);
+        bulk.put_unchecked(group_id_key, group->group_id());
+        bulk.put_unchecked("type", (uint8_t) group->group_type());
+        bulk.put_unchecked("name", group->display_name());
+        bulk.put_unchecked("sortid", group->sort_id());
+        bulk.put_unchecked("savedb", group->save_assignments());
+        bulk.put_unchecked("namemode", (uint8_t) group->name_mode());
+        bulk.put_unchecked("iconid", group->icon_id());
+
+        auto modify_power = group->permissions()->permission_value_flagged(permission_modify);
+        auto add_power = group->permissions()->permission_value_flagged(permission_add);
+        auto remove_power = group->permissions()->permission_value_flagged(permission_remove);
+
+        bulk.put_unchecked("n_modifyp", modify_power.has_value ? modify_power.value : 0);
+        bulk.put_unchecked("n_member_addp", add_power.has_value ? add_power.value : 0);
+        bulk.put_unchecked("n_member_removep", remove_power.has_value ? remove_power.value : 0);
+    }
+}
+
+bool ConnectedClient::notifyServerGroupList(std::optional<ts::command_builder> &generated_notify, bool as_notify) {
+    if(!generated_notify.has_value()) {
+        auto server_ref = this->server;
+        auto group_manager = server_ref ? server_ref->group_manager() : serverInstance->group_manager();
+        auto available_groups = group_manager->channel_groups()->available_groups(groups::GroupCalculateMode::GLOBAL);
+
+        build_group_notify(generated_notify.emplace(as_notify ? "notifyservergrouplist" : ""), false, available_groups);
+    }
+
+    this->sendCommand(*generated_notify);
     return true;
 }
 
+bool ConnectedClient::notifyChannelGroupList(std::optional<ts::command_builder>& generated_notify, bool as_notify) {
+    if(!generated_notify.has_value()) {
+        auto server_ref = this->server;
+        auto group_manager = server_ref ? server_ref->group_manager() : serverInstance->group_manager();
+        auto available_groups = group_manager->channel_groups()->available_groups(groups::GroupCalculateMode::GLOBAL);
 
-bool ConnectedClient::notifyGroupPermList(const std::shared_ptr<Group>& group, bool as_sid) {
-    ts::command_builder result{this->getExternalType() == CLIENT_TEAMSPEAK ? group->target() == GROUPTARGET_SERVER ? "notifyservergrouppermlist" : "notifychannelgrouppermlist" : ""};
+        build_group_notify(generated_notify.emplace(as_notify ? "notifychannelgrouplist" : ""), true, available_groups);
+    }
 
-    if (group->target() == GROUPTARGET_SERVER)
-        result.put_unchecked(0, "sgid", group->groupId());
-    else
-        result.put_unchecked(0, "cgid", group->groupId());
+    this->sendCommand(*generated_notify);
+    return true;
+}
+
+bool ConnectedClient::notifyGroupPermList(const std::shared_ptr<groups::Group>& group, bool as_sid) {
+    auto is_channel_group = !!dynamic_pointer_cast<groups::ChannelGroup>(group);
+    ts::command_builder result{this->notify_response_command(is_channel_group ? "notifychannelgrouppermlist" : "notifyservergrouppermlist")};
+
+    if (!is_channel_group) {
+        result.put_unchecked(0, "sgid", group->group_id());
+    } else {
+        result.put_unchecked(0, "cgid", group->group_id());
+    }
 
     int index = 0;
 
@@ -165,32 +208,6 @@ bool ConnectedClient::notifyClientPermList(ClientDbId cldbid, const std::shared_
     }
 
     this->sendCommand(res);
-    return true;
-}
-
-bool ConnectedClient::notifyChannelGroupList(bool as_notify) {
-    Command cmd(as_notify ? "notifychannelgrouplist" : "");
-    int index = 0;
-    for (const auto &group : (this->server ? this->server->group_manager() : serverInstance->group_manager().get())->availableChannelGroups(true)) {
-        if(group->target() == GroupTarget::GROUPTARGET_CHANNEL) {
-            cmd[index]["cgid"] = group->groupId();
-        } else {
-            cmd[index]["sgid"] = group->groupId();
-        }
-        for (auto &prop : group->properties().list_properties(property::FLAG_GROUP_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
-            cmd[index][std::string{prop.type().name}] = prop.value();
-
-
-        auto modify_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_modify_power);
-        auto add_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_add_power);
-        auto remove_power = group->permissions()->permission_value_flagged(permission::i_displayed_group_needed_member_remove_power);
-        cmd[index]["n_modifyp"] = modify_power.has_value ? modify_power.value : 0;
-        cmd[index]["n_member_addp"] = add_power.has_value ? add_power.value : 0;
-        cmd[index]["n_member_removep"] = remove_power.has_value ? remove_power.value : 0;
-        index++;
-    }
-    if(index == 0) return false;
-    this->sendCommand(cmd);
     return true;
 }
 

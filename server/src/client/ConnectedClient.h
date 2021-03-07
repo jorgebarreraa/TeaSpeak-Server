@@ -57,6 +57,12 @@ namespace ts {
         class WebClient;
         class MusicClient;
 
+        namespace groups {
+            class Group;
+            class ServerGroup;
+            class ChannelGroup;
+        }
+
         struct ConnectionInfoData {
             std::chrono::time_point<std::chrono::system_clock> timestamp;
             std::map<std::string, std::string> properties;
@@ -74,7 +80,6 @@ namespace ts {
                 friend class DataClient;
                 friend class SpeakingClient;
                 friend class connection::VoiceClientConnection;
-                friend class ts::GroupManager;
                 friend class VirtualServerManager;
             public:
                 explicit ConnectedClient(sql::SqlManager*, const std::shared_ptr<VirtualServer>& server);
@@ -129,13 +134,14 @@ namespace ts {
                 /** Notifies (after request) */
                 bool sendNeededPermissions(bool /* force an update */); /* invoke this because it dosn't spam the client */
                 virtual bool notifyClientNeededPermissions();
-                virtual bool notifyServerGroupList(bool as_notify = true);
-                virtual bool notifyGroupPermList(const std::shared_ptr<Group>&, bool);
+                virtual bool notifyGroupPermList(const std::shared_ptr<groups::Group>&, bool);
                 virtual bool notifyClientPermList(ClientDbId, const std::shared_ptr<permission::v2::PermissionManager>&, bool);
-                virtual bool notifyChannelGroupList(bool as_notify = true);
                 virtual bool notifyConnectionInfo(const std::shared_ptr<ConnectedClient> &target, const std::shared_ptr<ConnectionInfoData> &info);
                 virtual bool notifyChannelSubscribed(const std::deque<std::shared_ptr<BasicChannel>> &);
                 virtual bool notifyChannelUnsubscribed(const std::deque<std::shared_ptr<BasicChannel>> &);
+
+                virtual bool notifyServerGroupList(std::optional<ts::command_builder>& /* generated notify */, bool /* as notify */);
+                virtual bool notifyChannelGroupList(std::optional<ts::command_builder>& /* generated notify */, bool /* as notify */);
 
                 /** Notifies (without request) */
                 //Group server
@@ -299,6 +305,12 @@ namespace ts {
                  */
                 bool update_client_needed_permissions();
 
+                /**
+                 * Attention: This method should never be called directly!
+                 *            Use `task_update_displayed_groups` instead to schedule an update.
+                 */
+                void update_displayed_client_groups(bool& server_groups_changed, bool& channel_group_changed);
+
                 std::shared_lock<std::shared_mutex> require_connected_state(bool blocking = false) {
                     //try_to_lock_t
                     std::shared_lock<std::shared_mutex> disconnect_lock{};
@@ -398,6 +410,7 @@ namespace ts {
 
                 multi_shot_task task_update_needed_permissions{};
                 multi_shot_task task_update_channel_client_properties{};
+                multi_shot_task task_update_displayed_groups{};
 
                 bool loadDataForCurrentServer() override;
 

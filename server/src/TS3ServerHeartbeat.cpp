@@ -6,6 +6,7 @@
 #include "VirtualServer.h"
 #include "./manager/ConversationManager.h"
 #include "./music/MusicBotManager.h"
+#include "./groups/GroupManager.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -234,18 +235,7 @@ void VirtualServer::executeServerTick() {
 
         {
             BEGIN_TIMINGS();
-
-            auto groups = this->group_manager()->availableGroups(false);
-            for(auto& group : groups) {
-                auto permissions = group->permissions();
-                if(permissions->require_db_updates()) {
-                    auto begin = system_clock::now();
-                    serverInstance->databaseHelper()->saveGroupPermissions(this->getServerId(), group->groupId(), 0, permissions);
-                    auto end = system_clock::now();
-                    debugMessage(this->serverId, "Saved group permissions for group {} ({}) in {}ms", group->groupId(), group->name(), duration_cast<milliseconds>(end - begin).count());
-                }
-            }
-
+            this->group_manager()->save_permissions();
             END_TIMINGS(timing_groups);
         }
 

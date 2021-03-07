@@ -1,7 +1,6 @@
 #include <cstring>
 #include <functional>
 #include <protocol/buffers.h>
-#include <openssl/sha.h>
 #include <netinet/in.h>
 #include <bitset>
 #include <tomcrypt.h>
@@ -28,6 +27,7 @@
 #include <misc/sassert.h>
 #include <src/manager/ActionLogger.h>
 #include "./groups/GroupManager.h"
+#include "./PermissionCalculator.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -364,13 +364,35 @@ bool VirtualServer::initialize(bool test_properties) {
 
     /* lets cleanup the conversations for not existent channels */
     this->conversation_manager_->synchronize_channels();
+
+    {
+        auto ref_self = this->self;
+        this->task_notify_channel_group_list = multi_shot_task{serverInstance->general_task_executor(), "server notify channel group list", [ref_self]{
+            auto this_ = ref_self.lock();
+            if(this_) {
+                this_->forEachClient([](const std::shared_ptr<ConnectedClient>& client) {
+                    std::optional<ts::command_builder> generated_notify{};
+                    client->notifyChannelGroupList(generated_notify, true);
+                });
+            }
+        }};
+        this->task_notify_server_group_list = multi_shot_task{serverInstance->general_task_executor(), "server notify server group list", [ref_self]{
+            auto this_ = ref_self.lock();
+            if(this_) {
+                this_->forEachClient([](const std::shared_ptr<ConnectedClient>& client) {
+                    std::optional<ts::command_builder> generated_notify{};
+                    client->notifyServerGroupList(generated_notify, true);
+                });
+            }
+        }};
+    }
+
     return true;
 }
 
 VirtualServer::~VirtualServer() {
     memtrack::freed<VirtualServer>(this);
     delete this->tokenManager;
-    delete this->groups;
     delete this->channelTree;
     delete this->letters;
     delete this->complains;
@@ -653,10 +675,6 @@ void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
     this->webControlServer = nullptr;
 #endif
 
-    if(this->groups) {
-        this->groups->clearCache();
-    }
-
     properties()[property::VIRTUALSERVER_CLIENTS_ONLINE] = 0;
     properties()[property::VIRTUALSERVER_QUERYCLIENTS_ONLINE] = 0;
     properties()[property::VIRTUALSERVER_CHANNELS_ONLINE] = 0;
@@ -778,10 +796,12 @@ std::shared_ptr<ConnectedClient> VirtualServer::findClient(std::string name, boo
 bool VirtualServer::forEachClient(std::function<void(std::shared_ptr<ConnectedClient>)> function) {
     for(const auto& elm : this->getClients()) {
         shared_lock close_lock(elm->finalDisconnectLock, try_to_lock_t{});
-        if(close_lock.owns_lock()) //If not locked than client is on the way to disconnect
+        if(close_lock.owns_lock()) {
+            //If not locked than client is on the way to disconnect
             if(elm->state == ConnectionState::CONNECTED && elm->getType() != ClientType::CLIENT_INTERNAL) {
                 function(elm);
             }
+        }
     }
     return true;
 }
@@ -883,32 +903,6 @@ void VirtualServer::broadcastMessage(std::shared_ptr<ConnectedClient> invoker, s
     });
 }
 
-std::vector<std::shared_ptr<GroupAssignment>> CalculateCache::getGroupAssignments(VirtualServer* server, ClientDbId cldbid, ClientType type) {
-    if(assignment_server_groups_set) return assignment_server_groups;
-
-    assignment_server_groups = server->group_manager()->getServerGroups(cldbid, type);
-    assignment_server_groups_set = true;
-    return assignment_server_groups;
-}
-
-std::shared_ptr<GroupAssignment> CalculateCache::getChannelAssignment(VirtualServer* server, ClientDbId client_dbid, ChannelId channel_id) {
-    if(this->assignment_channel_group_set && this->assignment_channel_group_channel == channel_id) return this->assignment_channel_group;
-
-    auto channel = this->getServerChannel(server, channel_id);
-    assignment_channel_group = channel ? server->group_manager()->getChannelGroup(client_dbid, channel, true) : nullptr;
-    assignment_channel_group_set = true;
-    assignment_channel_group_channel = channel_id;
-    return assignment_channel_group;
-}
-
-std::shared_ptr<BasicChannel> CalculateCache::getServerChannel(ts::server::VirtualServer *server, ts::ChannelId channel_id) {
-    if(this->last_server_channel == channel_id)
-        return this->server_channel;
-    this->last_server_channel = channel_id;
-    this->server_channel = server && channel_id > 0 ? server->getChannelTree()->findChannel(channel_id) : nullptr;
-    return this->server_channel;
-}
-
 ts_always_inline bool channel_ignore_permission(ts::permission::PermissionType type) {
     return permission::i_icon_id == type;
 }
@@ -920,207 +914,8 @@ vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlagge
         ChannelId channel_id,
         bool calculate_granted,
         std::shared_ptr<CalculateCache> cache) {
-    if(permissions.empty()) return {};
-
-    vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlaggedValue>> result;
-    result.reserve(permissions.size());
-
-
-    if(!cache) {
-        cache = make_shared<CalculateCache>();
-    }
-
-    if(!cache->client_permissions) {
-        cache->client_permissions = serverInstance->databaseHelper()->loadClientPermissionManager(this->getServerId(), client_dbid);
-    }
-
-    bool have_skip_permission = false;
-    int skip_permission_type = -1; /* -1 := unset | 0 := skip, not explicit | 1 := skip, explicit */
-
-    /*
-     * server_group_data[0] := Server group id
-     * server_group_data[1] := Skip flag
-     * server_group_data[2] := Negate flag
-     * server_group_data[3] := Permission value
-     */
-    typedef std::tuple<GroupId, bool, bool, permission::PermissionValue> GroupData;
-    bool server_group_data_initialized = false;
-    vector<GroupData> server_group_data;
-    GroupData* active_server_group;
-
-    /* function to calculate skip permission */
-    auto calculate_skip = [&]{
-        skip_permission_type = 0;
-        /* test for skip permission within the client permission manager */
-        {
-            auto skip_value = cache->client_permissions->permission_value_flagged(permission::b_client_skip_channelgroup_permissions);
-            if(skip_value.has_value) {
-                have_skip_permission = skip_value.value == 1;
-                skip_permission_type = 1;
-                logTrace(this->serverId, "[Permission] Found skip permission in client permissions. Value: {}", have_skip_permission);
-            }
-        }
-        /* test for skip permission within all server groups */
-        if(skip_permission_type != 1) {
-            for(const auto& assignment : cache->getGroupAssignments(this, client_dbid, client_type)) {
-                auto group_permissions = assignment->group->permissions();
-                auto flagged_value = group_permissions->permission_value_flagged(permission::b_client_skip_channelgroup_permissions);
-                if(flagged_value.has_value) {
-                    have_skip_permission |= flagged_value.value == 1;
-                    if(have_skip_permission) {
-                        logTrace(this->serverId, "[Permission] Found skip permission in client server group. Group: {} ({}), Value: {}", assignment->group->groupId(), assignment->group->name(), have_skip_permission);
-                        break;
-                    }
-                }
-            }
-        }
-    };
-
-    auto initialize_group_data = [&](const permission::PermissionType& permission_type) {
-        server_group_data_initialized = true;
-        active_server_group = nullptr;
-
-        auto assigned_groups = cache->getGroupAssignments(this, client_dbid, client_type);
-        server_group_data.resize(assigned_groups.size());
-        auto it = server_group_data.begin();
-        for(auto& group : assigned_groups) {
-            auto group_permissions = group->group->permissions();
-            auto permission_flags = group_permissions->permission_flags(permission_type);
-
-            auto flag_set = calculate_granted ? permission_flags.grant_set : permission_flags.value_set;
-            if(!flag_set)
-                continue;
-
-            //TODO: Test if there is may a group channel permissions
-            auto value = group_permissions->permission_values(permission_type);
-            *it = std::make_tuple(group->group->groupId(), (bool) permission_flags.skip, (bool) permission_flags.negate, calculate_granted ? value.grant : value.value);
-            it++;
-        }
-        if(it == server_group_data.begin())
-            return; /* no server group has that permission */
-
-        server_group_data.erase(it, server_group_data.end()); /* remove unneeded */
-
-        auto found_negate = false;
-        for(auto& group : server_group_data) {
-            if(std::get<2>(group)) {
-                found_negate = true;
-                break;
-            }
-        }
-
-        if(found_negate) {
-            server_group_data.erase(remove_if(server_group_data.begin(), server_group_data.end(), [](auto data) { return !std::get<2>(data); }), server_group_data.end());
-            logTrace(this->serverId, "[Permission] Found negate flag within server groups. Groups left: {}", server_group_data.size());
-            if(server_group_data.empty())
-                logTrace(this->serverId, "[Permission] After non negated groups have been kicked out the negated groups are empty! This should not happen! Permission: {}, Client ID: {}", permission_type, client_dbid);
-            permission::PermissionValue current_lowest = 0;
-            for(auto& group : server_group_data) {
-                if(!active_server_group || (std::get<3>(group) < current_lowest && std::get<3>(group) != -1)) {
-                    current_lowest = std::get<3>(group);
-                    active_server_group = &group;
-                }
-            }
-        } else {
-            permission::PermissionValue current_highest = 0;
-            for(auto& group : server_group_data) {
-                if(!active_server_group || (std::get<3>(group) > current_highest || std::get<3>(group) == -1)) {
-                    current_highest = std::get<3>(group);
-                    active_server_group = &group;
-                }
-            }
-        }
-    };
-
-    for(const auto& permission : permissions) {
-        server_group_data_initialized = false; /* reset all group data */
-        auto client_permission_flags = cache->client_permissions->permission_flags(permission);
-        /* lets try to resolve the channel specific permission */
-        if(channel_id > 0 && client_permission_flags.channel_specific) {
-            auto data = cache->client_permissions->channel_permission(permission, channel_id);
-            if(calculate_granted ? data.flags.grant_set : data.flags.value_set) {
-                result.push_back({permission, {calculate_granted ? data.values.grant : data.values.value, true}});
-                logTrace(this->serverId, "[Permission] Calculation for client {} of permission {} returned {} (Client channel permission)", client_dbid, permission::resolvePermissionData(permission)->name, data.values.value);
-                continue;
-            }
-        }
-
-
-        bool skip_channel_permissions = channel_id == 0;
-        if(!skip_channel_permissions) {
-            /* look if somewhere is the skip permission flag set */
-            if(skip_permission_type == -1) {/* initialize skip flag */
-                calculate_skip();
-            }
-            skip_channel_permissions = have_skip_permission;
-        }
-        if(!skip_channel_permissions) {
-            /* okey we've no global skip. Then now lookup the groups and the client permissions */
-            if(calculate_granted ? client_permission_flags.grant_set : client_permission_flags.value_set) {
-                /* okey the client has the permission, this counts */
-                skip_channel_permissions = client_permission_flags.skip;
-            } else {
-                if(!server_group_data_initialized)
-                    initialize_group_data(permission);
-
-                if(active_server_group)
-                    skip_channel_permissions = std::get<1>(*active_server_group);
-            }
-        }
-
-        if(!skip_channel_permissions) {
-            /* lookup the channel group */
-            {
-                auto channel_assignment = cache->getChannelAssignment(this, client_dbid, channel_id);
-                if(channel_assignment) {
-                    auto group_permissions = channel_assignment->group->permissions();
-                    auto permission_flags = group_permissions->permission_flags(permission);
-
-                    auto flag_set = calculate_granted ? permission_flags.grant_set : permission_flags.value_set;
-                    if(flag_set) {
-                        auto value = group_permissions->permission_values(permission);
-                        result.push_back({permission, {calculate_granted ? value.grant : value.value, true}});
-                        logTrace(this->serverId, "[Permission] Calculation for client {} of permission {} returned {} (Channel group permission)", client_dbid, permission::resolvePermissionData(permission)->name, calculate_granted ? value.grant : value.value);
-                        continue;
-                    }
-                }
-            }
-
-            /* lookup the channel permissions. Whyever? */
-            {
-                auto channel = cache->getServerChannel(this, channel_id);
-                if(channel) {
-                    auto channel_permissions = channel->permissions();
-                    auto data = calculate_granted ? channel_permissions->permission_granted_flagged(permission) : channel_permissions->permission_value_flagged(permission);
-                    if(data.has_value) {
-                        result.push_back({permission, {data.value, true}});
-                        logTrace(this->serverId, "[Permission] Calculation for client {} of permission {} returned {} (Channel permission)", client_dbid, permission::resolvePermissionData(permission)->name, data.value);
-                        continue;
-                    }
-                }
-            }
-        }
-
-        if(calculate_granted ? client_permission_flags.grant_set : client_permission_flags.value_set) {
-            auto client_value = cache->client_permissions->permission_values(permission);
-            result.push_back({permission, {calculate_granted ? client_value.grant : client_value.value, true}});
-            logTrace(this->serverId, "[Permission] Calculation for client {} of permission {} returned {} (Client permission)", client_dbid, permission::resolvePermissionData(permission)->name, client_value.value);
-            continue;
-        }
-
-        if(!server_group_data_initialized)
-            initialize_group_data(permission);
-        if(active_server_group) {
-            result.push_back({permission, {get<3>(*active_server_group), true}});
-            logTrace(this->serverId, "[Permission] Calculation for client {} of permission {} returned {} (Server group permission of group {})", client_dbid, permission::resolvePermissionData(permission)->name, get<3>(*active_server_group), get<0>(*active_server_group));
-            continue;
-        }
-
-        logTrace(this->serverId, "[Permission] Calculation for client {} of permission {} returned in no permission.", client_dbid, permission::resolvePermissionData(permission)->name);
-        result.push_back({permission, {permNotGranted, false}});
-    }
-
-    return result;
+    ClientPermissionCalculator calculator{this->ref(), client_dbid, client_type, channel_id};
+    return calculator.calculate_permissions(permissions, calculate_granted);
 }
 
 permission::v2::PermissionFlaggedValue VirtualServer::calculate_permission(
@@ -1137,13 +932,16 @@ permission::v2::PermissionFlaggedValue VirtualServer::calculate_permission(
 }
 
 bool VirtualServer::verifyServerPassword(std::string password, bool hashed) {
-    if(!this->properties()[property::VIRTUALSERVER_FLAG_PASSWORD].as_or<bool>(false)) return true;
-    if(password.empty()) return false;
+    if(!this->properties()[property::VIRTUALSERVER_FLAG_PASSWORD].as_or<bool>(false)) {
+        return true;
+    }
 
-    if(!hashed){
-        char buffer[SHA_DIGEST_LENGTH];
-        SHA1(reinterpret_cast<const unsigned char *>(password.data()), password.length(), reinterpret_cast<unsigned char *>(buffer));
-        password = base64_encode(string(buffer, SHA_DIGEST_LENGTH));
+    if(password.empty()) {
+        return false;
+    }
+
+    if(!hashed) {
+        password = base64::encode(digest::sha1(password));
     }
 
     return password == this->properties()[property::VIRTUALSERVER_PASSWORD].value();
@@ -1175,105 +973,70 @@ VirtualServer::NetworkReport VirtualServer::generate_network_report() {
 }
 
 bool VirtualServer::resetPermissions(std::string& new_permission_token) {
-    LOG_SQL_CMD(sql::command(this->sql, "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` != :channel_type", variable{":serverId", this->serverId}, variable{":channel_type", permission::SQL_PERM_CHANNEL}).execute());
-    LOG_SQL_CMD(sql::command(this->sql, "DELETE FROM `assignedGroups` WHERE `serverId` = :serverId", variable{":serverId", this->serverId}).execute());
-    LOG_SQL_CMD(sql::command(this->sql, "DELETE FROM `groups` WHERE `serverId` = :serverId", variable{":serverId", this->serverId}).execute());
+    std::map<GroupId, GroupId> server_group_mapping{};
+    std::map<GroupId, GroupId> channel_group_mapping{};
+    {
+        this->group_manager()->server_groups()->reset_groups(serverInstance->group_manager(), server_group_mapping);
+        this->group_manager()->channel_groups()->reset_groups(serverInstance->group_manager(), channel_group_mapping);
+        this->group_manager()->assignments().reset_all();
+    }
 
+    /* assign the properties */
+    {
+        this->properties()[property::VIRTUALSERVER_DEFAULT_SERVER_GROUP] =
+                server_group_mapping[serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_SERVERDEFAULT_GROUP].as_or<GroupId>(0)];
+
+        this->properties()[property::VIRTUALSERVER_DEFAULT_MUSIC_GROUP] =
+                server_group_mapping[serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as_or<GroupId>(0)];
+
+        this->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_ADMIN_GROUP] =
+                channel_group_mapping[serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELADMIN_GROUP].as_or<GroupId>(0)];
+
+        this->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP] =
+                channel_group_mapping[serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELDEFAULT_GROUP].as_or<GroupId>(0)];
+    }
 
     {
-        threads::MutexLock lock(this->group_manager()->cacheLock);
-        this->group_manager()->deleteAllGroups();
-        deque<shared_ptr<Group>> saved_groups;
-        for(const auto& group : serverInstance->group_manager()->availableGroups(false)){
-            if(group->type() != GroupType::GROUP_TYPE_TEMPLATE) continue;
+        this->properties()[property::VIRTUALSERVER_ASK_FOR_PRIVILEGEKEY] = false;
 
-            debugMessage(this->serverId, "Copy default group {{Id: {}, Type: {}, Target: {}, Name: {}}} to server", group->groupId(), group->type(), group->target(), group->name());
-            this->group_manager()->copyGroup(group, GroupType::GROUP_TYPE_NORMAL, group->name(), this->serverId);
+        auto admin_group_id = server_group_mapping[serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_SERVERADMIN_GROUP].as_or<GroupId>(0)];
+        auto admin_group = this->group_manager()->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, admin_group_id);
+        if(!admin_group) {
+            logCritical(this->getServerId(), "Missing default server admin group. Don't generate a new token.");
+            new_permission_token = "missing server admin group";
+        } else {
+            auto token = this->tokenManager->create_token(0, "default server admin token", 1, std::chrono::system_clock::time_point{});
+            if(!token) {
+                logCritical(this->serverId, "Failed to register the default server admin token.");
+            } else {
+                std::vector<token::TokenAction> actions{};
+                actions.push_back(token::TokenAction{
+                        .id = 0,
+                        .type = token::ActionType::AddServerGroup,
+                        .id1 = admin_group->group_id(),
+                        .id2 = 0
+                });
+
+                this->tokenManager->add_token_actions(token->id, actions);
+                new_permission_token = token->token;
+
+                this->properties()[property::VIRTUALSERVER_AUTOGENERATED_PRIVILEGEKEY] = token->token;
+                this->properties()[property::VIRTUALSERVER_ASK_FOR_PRIVILEGEKEY] = true;
+            }
         }
     }
 
-    //Server admin
-    auto default_server_admin = serverInstance->group_manager()->findGroup(
-            serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_SERVERADMIN_GROUP].as_or<GroupId>(0));
-    auto default_server_music = serverInstance->group_manager()->findGroup(
-            serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_MUSICDEFAULT_GROUP].as_or<GroupId>(0));
-    auto default_server_guest = serverInstance->group_manager()->findGroup(
-            serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_SERVERDEFAULT_GROUP].as_or<GroupId>(0));
-
-    auto default_channel_admin = serverInstance->group_manager()->findGroup(
-            serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELADMIN_GROUP].as_or<GroupId>(0));
-    auto default_channel_guest = serverInstance->group_manager()->findGroup(
-            serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELDEFAULT_GROUP].as_or<GroupId>(0));
-
-    if(!default_server_guest) {
-        logCritical(0, "Missing default server guest template group!");
-        assert(!serverInstance->group_manager()->availableChannelGroups().empty());
-
-        default_server_guest = serverInstance->group_manager()->availableServerGroups().front();
-        logCritical(0, "Using group {} as default server guest group for server {}.", default_server_guest->name(), this->serverId);
-    }
-    if(!default_channel_admin) {
-        logCritical(0, "Missing default channel guest template group!");
-        assert(!serverInstance->group_manager()->availableChannelGroups().empty());
-
-        default_channel_admin = serverInstance->group_manager()->availableChannelGroups().front();
-        logCritical(0, "Using group {} as channel server guest group for server {}.", default_channel_admin->name(), this->serverId);
-    }
-    if(!default_server_music) {
-        logCritical(0, "Missing default channel guest template group!");
-        assert(!serverInstance->group_manager()->availableChannelGroups().empty());
-
-        default_server_music = serverInstance->group_manager()->availableChannelGroups().front();
-        logCritical(0, "Using group {} as channel server guest group for server {}.", default_server_music->name(), this->serverId);
-    }
-
-    if(!default_server_admin) {
-        logCritical(0, "Missing default server admin template group! Using default guest group ({})", default_server_guest->name());
-        default_server_admin =     default_server_guest;
-    }
-
-    if(!default_channel_admin) {
-        logCritical(0, "Missing default channel admin template group! Using default guest group ({})", default_channel_guest->name());
-        default_channel_admin = default_channel_guest;
-    }
-
-    this->properties()[property::VIRTUALSERVER_DEFAULT_SERVER_GROUP] = this->group_manager()->findGroup(GroupTarget::GROUPTARGET_SERVER, default_server_guest->name()).front()->groupId();
-    this->properties()[property::VIRTUALSERVER_DEFAULT_MUSIC_GROUP] = this->group_manager()->findGroup(GroupTarget::GROUPTARGET_SERVER, default_server_music->name()).front()->groupId();
-    this->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_ADMIN_GROUP] = this->group_manager()->findGroup(GroupTarget::GROUPTARGET_CHANNEL, default_channel_admin->name()).front()->groupId();
-    this->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP] = this->group_manager()->findGroup(GroupTarget::GROUPTARGET_CHANNEL, default_channel_guest->name()).front()->groupId();
-
-    auto server_admin_group_id = this->group_manager()->findGroup(GroupTarget::GROUPTARGET_SERVER, default_server_admin->name()).front()->groupId();
-    auto token = this->tokenManager->create_token(0, "Default server admin token", 1, std::chrono::system_clock::time_point{});
-    if(!token) {
-        logCritical(this->serverId, "Failed to register the default server admin token.");
-        this->properties()[property::VIRTUALSERVER_ASK_FOR_PRIVILEGEKEY] = false;
-    } else {
-        std::vector<token::TokenAction> actions{};
-        actions.push_back(token::TokenAction{
-                .id = 0,
-                .type = token::ActionType::AddServerGroup,
-                .id1 = server_admin_group_id,
-                .id2 = 0
-        });
-
-        this->tokenManager->add_token_actions(token->id, actions);
-        new_permission_token = token->token;
-
-        this->properties()[property::VIRTUALSERVER_AUTOGENERATED_PRIVILEGEKEY] = token->token;
-        this->properties()[property::VIRTUALSERVER_ASK_FOR_PRIVILEGEKEY] = true;
-    }
     this->ensureValidDefaultGroups();
 
     for(const auto& client : this->getClients()) {
-        if(client->getType() != ClientType::CLIENT_QUERY) {
-            client->notifyServerGroupList();
-            client->notifyChannelGroupList();
-        }
-        if(this->notifyClientPropertyUpdates(client, this->group_manager()->update_server_group_property(client, true, client->getChannel()))) {
-            client->task_update_needed_permissions.enqueue();
-        }
+        client->task_update_displayed_groups.enqueue();
+        client->task_update_needed_permissions.enqueue();
         client->task_update_channel_client_properties.enqueue();
     }
+
+    this->task_notify_channel_group_list.enqueue();
+    this->task_notify_server_group_list.enqueue();
+
     return true;
 }
 
@@ -1395,15 +1158,16 @@ void VirtualServer::update_channel_from_permissions(const std::shared_ptr<BasicC
                         deleted.push_back(channel->channelId());
                     }
                 }
-                if(!deleted.empty())
+                if(!deleted.empty()) {
                     cl->notifyChannelHide(deleted, false);
+                }
             }
         });
     }
 }
 
 std::shared_ptr<groups::ChannelGroup> VirtualServer::default_channel_group() {
-    auto group_id = this->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP].as_save<GroupId>();
+    auto group_id = this->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP].as_or<GroupId>(0);
     auto group = this->group_manager()->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, group_id);
     if(!group) {
         auto groups = this->group_manager()->channel_groups()->available_groups(groups::GroupCalculateMode::GLOBAL);

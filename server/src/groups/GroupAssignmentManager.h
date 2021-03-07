@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <mutex>
 #include <deque>
 #include <string>
@@ -10,6 +11,10 @@
 
 namespace sql {
     class SqlManager;
+}
+
+namespace ts {
+    class BasicChannel;
 }
 
 namespace ts::server {
@@ -63,17 +68,30 @@ namespace ts::server {
                 bool load_data(std::string& /* error */);
                 void unload_data();
 
+                void reset_all();
+
                 /* client specific cache methods */
                 void enable_cache_for_client(GroupAssignmentCalculateMode /* mode */, ClientDbId /* client database id */);
                 void disable_cache_for_client(GroupAssignmentCalculateMode /* mode */, ClientDbId /* client database id */);
 
                 /* info/query methods */
                 [[nodiscard]] std::vector<GroupId> server_groups_of_client(GroupAssignmentCalculateMode /* mode */, ClientDbId /* client database id */);
-                [[nodiscard]] std::vector<ChannelGroupAssignment> channel_groups_of_client(GroupAssignmentCalculateMode /* mode */, ClientDbId /* client database id */);
-                [[nodiscard]] std::optional<ChannelGroupAssignment> channel_group_of_client(GroupAssignmentCalculateMode /* mode */, ClientDbId /* client database id */, ChannelId /* channel id */);
+                [[nodiscard]] std::vector<ChannelGroupAssignment> exact_channel_groups_of_client(GroupAssignmentCalculateMode /* mode */, ClientDbId /* client database id */);
+                [[nodiscard]] std::optional<ChannelGroupAssignment> exact_channel_group_of_client(GroupAssignmentCalculateMode /* mode */, ClientDbId /* client database id */, ChannelId /* channel id */);
+
+                /**
+                 * Calculate the target channel group for the client.
+                 * The parameters `target channel` will contain the channel where the group has been inherited from.
+                 * Note: `target channel` will be altered if the resutl is empty.
+                 * @return The target channel group id
+                 */
+                [[nodiscard]] std::optional<GroupId> calculate_channel_group_of_client(GroupAssignmentCalculateMode /* mode */, ClientDbId /* client database id */, std::shared_ptr<BasicChannel>& /* target channel */);
 
                 [[nodiscard]] std::deque<ClientDbId> server_group_clients(GroupId /* group id */);
-                //[[nodiscard]] std::deque<ClientDbId> channel_group_clients(GroupId /* group id */, ChannelId /* channel id */);
+                [[nodiscard]] std::deque<std::tuple<GroupId, ChannelId, ClientDbId>> channel_group_list(GroupId /* group id */, ChannelId /* channel id */, ClientDbId /* client database id */);
+
+                [[nodiscard]] bool is_server_group_empty(GroupId /* group id */);
+                [[nodiscard]] bool is_channel_group_empty(GroupId /* group id */);
 
                 /* change methods */
                 GroupAssignmentResult add_server_group(ClientDbId /* client database id */, GroupId /* group id */);
@@ -84,6 +102,10 @@ namespace ts::server {
                 void cleanup_assignments();
                 void cleanup_channel_assignments(ChannelId /* channel */);
                 void cleanup_channel_temporary_assignment(ClientDbId /* client database id */, ChannelId /* channel */);
+
+                void handle_channel_deleted(ChannelId /* channel id */);
+                void handle_server_group_deleted(GroupId /* group id */);
+                void handle_channel_group_deleted(GroupId /* group id */);
             private:
                 struct ClientCache {
                     ClientDbId client_database_id{0};
