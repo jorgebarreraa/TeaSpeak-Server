@@ -119,8 +119,6 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
             permission::b_client_ignore_antiflood,
             permission::i_channel_view_power,
             permission::b_channel_ignore_view_power,
-            permission::i_icon_id,
-            permission::b_client_is_priority_speaker,
     }, channel ? channel->channelId() : 0);
 
     permission::v2::PermissionFlaggedValue
