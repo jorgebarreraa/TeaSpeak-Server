@@ -348,7 +348,7 @@ void read_bindings(YAML::Node& root, const std::deque<std::shared_ptr<EntryBindi
 inline string apply_comments(stringstream &in, map<string, deque<string>>& comments);
 std::deque<std::shared_ptr<EntryBinding>> create_local_bindings(int& version, std::string& license);
 
-#define CURRENT_CONFIG_VERSION 15
+#define CURRENT_CONFIG_VERSION 16
 static std::string _config_path;
 vector<string> config::parseConfig(const std::string& path) {
     _config_path = path;
@@ -461,6 +461,13 @@ vector<string> config::parseConfig(const std::string& path) {
                             auto nodes_key = resolveNode(config, "threads.music.execute_limit").back();
                             if(nodes_key.IsDefined() && nodes_key.as<uint32_t>() == 15)
                                 nodes_key = "2";
+                        }
+                    }
+                    case 15: {
+                        auto nodes_key = resolveNode(config, "web.webrtc.stun.ip").back();
+                        if(nodes_key.IsDefined() && nodes_key.as<std::string>() == "127.0.0.1") {
+                            nodes_key.reset();
+                            resolveNode(config, "web.webrtc.stun.enabled").back() = "1";
                         }
                     }
                     default:
@@ -1542,16 +1549,14 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
         }
         {
             CREATE_BINDING("webrtc.stun.enabled", 0);
-            BIND_INTEGRAL(config::web::stun_enabled, false, false, true);
+            BIND_INTEGRAL(config::web::stun_enabled, true, false, true);
             ADD_DESCRIPTION("Whatever to use a STUN server");
             ADD_NOTE_RELOADABLE();
         }
         {
-            CREATE_BINDING("webrtc.stun.ip", 0);
-            BIND_STRING(config::web::stun_host, "127.0.0.1");
+            CREATE_BINDING("webrtc.stun.host", 0);
+            BIND_STRING(config::web::stun_host, "stun.l.google.com");
             ADD_DESCRIPTION("The address of the stun server to use.");
-            ADD_DESCRIPTION("Attention: This must be an IP address!");
-            ADD_DESCRIPTION("Example whise you could use the resolved IP address of 'stun.l.google.com' as the stun server address.");
             ADD_NOTE_RELOADABLE();
         }
         {

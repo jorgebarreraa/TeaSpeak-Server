@@ -79,6 +79,27 @@ uint32_t librtc_callback_rtc_configure(const void* callback_data_ptr, void* conf
     options.max_port = config::web::webrtc_port_max;
 
     std::string stun_host{config::web::stun_host};
+    if(!net::is_ipv4(stun_host) && !net::is_ipv6(stun_host)) {
+        auto timestamp_begin = std::chrono::system_clock::now();
+        auto result = gethostbyname(stun_host.c_str());
+        auto timestamp_end = std::chrono::system_clock::now();
+
+        if(!result) {
+            logError(target_client->getServerId(), "{} Failed to resolve stun hostname {}: {}", target_client->getLoggingPrefix(), stun_host, strerror(errno));
+            return 1;
+        }
+
+        auto addresses = (struct in_addr **) result->h_addr_list;
+        if(!*addresses) {
+            logError(target_client->getServerId(), "{} Failed to resolve stun hostname {}: Empty result", target_client->getLoggingPrefix(), stun_host);
+            return 1;
+        }
+
+        stun_host = inet_ntoa(**addresses);
+        logTrace(target_client->getServerId(), "{} Resolved stun host {} to {} within {}ms", target_client->getLoggingPrefix(), config::web::stun_host, stun_host,
+            std::chrono::duration_cast<std::chrono::milliseconds>(timestamp_end - timestamp_begin).count()
+        );
+    }
     options.stun_host = stun_host.c_str();
     options.stun_port = config::web::stun_port;
     if(!config::web::stun_enabled) {
