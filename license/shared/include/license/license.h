@@ -346,7 +346,7 @@ namespace license {
 	    std::chrono::system_clock::time_point creation;
 
 	    bool deleted{false};
-	    uint32_t upgrade_id{0};
+	    uint64_t upgrade_id{0};
 
         inline bool isNotExpired() { return (end.time_since_epoch().count() == 0 || std::chrono::system_clock::now() < this->end); }
     };

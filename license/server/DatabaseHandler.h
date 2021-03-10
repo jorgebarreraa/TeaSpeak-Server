@@ -5,8 +5,8 @@
 #include <LicenseRequest.pb.h>
 
 namespace license::server::database {
-    typedef size_t license_key_id_t;
-    typedef size_t upgrade_id_t;
+    typedef uint64_t license_key_id_t;
+    typedef uint64_t upgrade_id_t;
 
     class DatabaseHandler;
     class KeyIdCache {
