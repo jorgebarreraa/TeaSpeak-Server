@@ -7,6 +7,7 @@
 #include <misc/net.h>
 #include <misc/endianness.h>
 #include <json/json.h>
+#include <log/LogUtils.h>
 #include "StatisticManager.h"
 #include "WebAPI.h"
 
