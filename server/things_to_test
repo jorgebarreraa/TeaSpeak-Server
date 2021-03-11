@@ -8,6 +8,16 @@ general server & channel groups
 Notified channel & server member add/remove powers
 Group edit if the notify<server/channel> group triggers
 
-channelgroupclientlist
+Icon IDs seem to be buggy with groups
+group permission copy dosn't work
+permission reset
 
-TODO: Delete the group header
+servergroupclientlist
+
+server default group edit
+channelgroupclientlist
+temporary group/channel assignments
+Test with `kCacheAllClients` and without `kCacheAllClients`
+
+TODO:
+- Delete the group header

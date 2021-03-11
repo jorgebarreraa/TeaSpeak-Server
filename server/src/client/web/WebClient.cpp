@@ -227,7 +227,6 @@ bool WebClient::close_connection(const std::chrono::system_clock::time_point& ti
             unique_lock server_channel_lock(this->server->channel_tree_lock);
             this->server->unregisterClient(this->ref(), "disconnected", server_channel_lock);
         }
-        this->server->group_manager()->disableCache(this->getClientDatabaseId());
         //this->server = nullptr;
     }
 

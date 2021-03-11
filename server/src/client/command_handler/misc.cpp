@@ -461,7 +461,7 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
         }
     }
 
-    shared_lock server_channel_lock{this->server->channel_tree_lock}; /* ensure we dont get moved or somebody could move us */
+    std::shared_lock server_channel_lock{this->server->channel_tree_lock}; /* ensure we dont get moved or somebody could move us */
     auto channel_id = cmd["cid"].as<ChannelId>();
     auto channel = this->server->channelTree->findChannel(channel_id);
     if (!channel) {
@@ -524,17 +524,23 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
         bool channel_group_changed, server_group_changed;
         targetClient->update_displayed_client_groups(server_group_changed, channel_group_changed);
 
+        auto client_channel = targetClient->getChannel();
+        if(!client_channel) {
+            continue;
+        }
+
         if(channel_group_changed) {
             targetClient->task_update_needed_permissions.enqueue();
             targetClient->task_update_displayed_groups.enqueue();
 
+            std::optional<ts::command_builder> notify{};
             for (const auto &viewer : this->server->getClients()) {
-                /* if in view will be tested within that method */
-                std::shared_lock viewer_channel_lock{viewer->channel_lock, defer_lock};
-                if(viewer != targetClient) {
-                    viewer_channel_lock.lock();
-                }
-                viewer->notifyClientChannelGroupChanged(this->ref(), targetClient, targetClient->getChannel(), channel, target_channel_group, false);
+                viewer->notifyClientChannelGroupChanged(
+                        notify,
+                        this->ref(), targetClient,
+                        client_channel->channelId(),
+                        targetClient->properties()[property::CLIENT_CHANNEL_GROUP_INHERITED_CHANNEL_ID],
+                        targetClient->properties()[property::CLIENT_CHANNEL_GROUP_ID]);
             }
         }
     }
@@ -2205,7 +2211,6 @@ command_result ConnectedClient::handleCommandPermOverview(Command &cmd) {
         return command_result{error::channel_invalid_id};
     }
 
-    auto channel_group = this->assignedChannelGroup(channel);
     auto permission_manager = serverInstance->databaseHelper()->loadClientPermissionManager(this->getServerId(), client_dbid);
 
     Command result(this->getExternalType() == ClientType::CLIENT_TEAMSPEAK ? "notifypermoverview" : "");
@@ -2302,14 +2307,18 @@ command_result ConnectedClient::handleCommandPermOverview(Command &cmd) {
         }
     }
 
-    {
-        auto permission_manager = channel_group->group->permissions();
+    auto interited_channel{channel};
+    auto channel_group = this->assignedChannelGroup(interited_channel);
+    if(channel_group) {
+        assert(interited_channel);
+
+        auto permission_manager = channel_group->permissions();
         for(const auto& permission_data : permission_manager->permissions()) {
             auto& permission = std::get<1>(permission_data);
             if(permission.flags.value_set) {
                 result[index]["t"] = 3; /* channel group */
-                result[index]["id1"] = channel_group->channelId;
-                result[index]["id2"] = channel_group->group->groupId();
+                result[index]["id1"] = interited_channel->channelId();
+                result[index]["id2"] = channel_group->group_id();
 
                 result[index]["p"] = std::get<0>(permission_data);
                 result[index]["v"] = permission.values.value;
@@ -2319,8 +2328,8 @@ command_result ConnectedClient::handleCommandPermOverview(Command &cmd) {
             }
             if(permission.flags.grant_set) {
                 result[index]["t"] = 3; /* channel group */
-                result[index]["id1"] = channel_group->channelId;
-                result[index]["id2"] = channel_group->group->groupId();
+                result[index]["id1"] = interited_channel->channelId();
+                result[index]["id2"] = channel_group->group_id();
 
                 result[index]["p"] = (std::get<0>(permission_data) | PERM_ID_GRANT);
                 result[index]["v"] = permission.values.grant;

@@ -70,9 +70,9 @@ inline void build_group_notify(ts::command_builder& notify, bool is_channel_grou
         bulk.put_unchecked("type", (uint8_t) group->group_type());
         bulk.put_unchecked("name", group->display_name());
         bulk.put_unchecked("sortid", group->sort_id());
-        bulk.put_unchecked("savedb", group->save_assignments());
+        bulk.put_unchecked("savedb", group->is_permanent());
         bulk.put_unchecked("namemode", (uint8_t) group->name_mode());
-        bulk.put_unchecked("iconid", group->icon_id());
+        bulk.put_unchecked("iconid", (int32_t) group->icon_id());
 
         auto modify_power = group->permissions()->permission_value_flagged(permission_modify);
         auto add_power = group->permissions()->permission_value_flagged(permission_add);
@@ -88,7 +88,7 @@ bool ConnectedClient::notifyServerGroupList(std::optional<ts::command_builder> &
     if(!generated_notify.has_value()) {
         auto server_ref = this->server;
         auto group_manager = server_ref ? server_ref->group_manager() : serverInstance->group_manager();
-        auto available_groups = group_manager->channel_groups()->available_groups(groups::GroupCalculateMode::GLOBAL);
+        auto available_groups = group_manager->server_groups()->available_groups(groups::GroupCalculateMode::GLOBAL);
 
         build_group_notify(generated_notify.emplace(as_notify ? "notifyservergrouplist" : ""), false, available_groups);
     }
@@ -225,57 +225,95 @@ bool ConnectedClient::notifyTextMessage(ChatMessageMode mode, const shared_ptr<C
     return true;
 }
 
-bool ConnectedClient::notifyServerGroupClientAdd(const shared_ptr<ConnectedClient> &invoker, const shared_ptr<ConnectedClient> &client, const shared_ptr<Group> &group) {
-    Command cmd("notifyservergroupclientadded");
-    INVOKER(cmd, invoker);
-
-    cmd["sgid"] = group->groupId();
-    cmd["clid"] = client->getClientId();
-    cmd["name"] = client->getDisplayName();
-    cmd["cluid"] = client->getUid();
-
-    this->sendCommand(cmd);
-    return true;
-}
-
-bool ConnectedClient::notifyServerGroupClientRemove(std::shared_ptr<ConnectedClient> invoker, std::shared_ptr<ConnectedClient> client, std::shared_ptr<Group> group) {
-    Command cmd("notifyservergroupclientdeleted");
-    INVOKER(cmd, invoker);
-
-    cmd["sgid"] = group->groupId();
-    cmd["clid"] = client->getClientId();
-    cmd["name"] = client->getDisplayName();
-    cmd["cluid"] = client->getUid();
-
-    this->sendCommand(cmd);
-    return true;
-}
-
-bool ConnectedClient::notifyClientChannelGroupChanged(
+bool ConnectedClient::notifyServerGroupClientAdd(
+        std::optional<ts::command_builder>& notify,
         const std::shared_ptr<ConnectedClient> &invoker,
-        const std::shared_ptr<ConnectedClient> &client,
-        const std::shared_ptr<BasicChannel>& channel,
-        const std::shared_ptr<BasicChannel>& inherited,
-        const std::shared_ptr<Group>& group,
-        bool lock_channel_tree) {
-    assert(!lock_channel_tree); /* not supported */
+        const std::shared_ptr<ConnectedClient> &target_client,
+        const GroupId& group_id) {
 
-    if(!this->isClientVisible(client, false) && client != this) return false;
-    if(client->getChannel() != channel) return false;
+    /* Deny any client moves 'till we've send the notify */
+    std::shared_lock<std::shared_mutex> channel_tree_lock{};
+    if(this->server) {
+        channel_tree_lock = std::shared_lock{this->server->channel_tree_lock};
+    }
 
-    assert(client);
-    assert(channel);
-    assert(inherited);
-    assert(group);
-    Command cmd("notifyclientchannelgroupchanged");
-    INVOKER(cmd, invoker);
+    if(!this->isClientVisible(target_client, true)) {
+        return false;
+    }
 
-    cmd["cgid"] = group->groupId();
-    cmd["clid"] = client->getClientId();
-    cmd["cid"] = channel->channelId();
-    cmd["cgi"] = inherited ? inherited->channelId() : channel->channelId(); //The inherited channel
+    if(!notify.has_value()) {
+        notify.emplace("notifyservergroupclientadded");
+        INVOKER_NEW((*notify), invoker);
 
-    this->sendCommand(cmd);
+        notify->put_unchecked(0, "sgid", group_id);
+        notify->put_unchecked(0, "clid", target_client->getClientId());
+        notify->put_unchecked(0, "name", target_client->getDisplayName());
+        notify->put_unchecked(0, "cluid", target_client->getUid());
+    }
+
+    this->sendCommand(*notify);
+    return true;
+}
+
+bool ConnectedClient::notifyServerGroupClientRemove(
+        std::optional<ts::command_builder>& notify,
+        const std::shared_ptr<ConnectedClient> &invoker,
+        const std::shared_ptr<ConnectedClient> &target_client,
+        const GroupId& group_id) {
+
+    /* Deny any client moves 'till we've send the notify */
+    std::shared_lock<std::shared_mutex> channel_tree_lock{};
+    if(this->server) {
+        channel_tree_lock = std::shared_lock{this->server->channel_tree_lock};
+    }
+
+    if(!this->isClientVisible(target_client, true)) {
+        return false;
+    }
+
+    if(!notify.has_value()) {
+        notify.emplace("notifyservergroupclientdeleted");
+        INVOKER_NEW((*notify), invoker);
+
+        notify->put_unchecked(0, "sgid", group_id);
+        notify->put_unchecked(0, "clid", target_client->getClientId());
+        notify->put_unchecked(0, "name", target_client->getDisplayName());
+        notify->put_unchecked(0, "cluid", target_client->getUid());
+    }
+
+    this->sendCommand(*notify);
+    return true;
+}
+
+bool ConnectedClient::notifyClientChannelGroupChanged(std::optional<ts::command_builder> &notify,
+                                                      const std::shared_ptr<ConnectedClient> &invoker,
+                                                      const std::shared_ptr<ConnectedClient> &target_client,
+                                                      const ChannelId &channel_id,
+                                                      const ChannelId &inherited_channel_id,
+                                                      const GroupId &group_id) {
+    /* Deny any client moves 'till we've send the notify */
+    std::shared_lock<std::shared_mutex> channel_tree_lock{};
+    if(this->server) {
+        channel_tree_lock = std::shared_lock{this->server->channel_tree_lock};
+    }
+
+    /* No need to check if the channel is visible since if this is the case the client would not be visible as well. */
+    if(!this->isClientVisible(target_client, true)) {
+        return false;
+    }
+
+    if(!notify.has_value()) {
+        notify.emplace("notifyclientchannelgroupchanged");
+        INVOKER_NEW((*notify), invoker);
+
+        notify->put_unchecked(0, "cgid", group_id);
+        notify->put_unchecked(0, "clid", target_client->getClientId());
+        notify->put_unchecked(0, "name", target_client->getDisplayName());
+        notify->put_unchecked(0, "cid", channel_id);
+        notify->put_unchecked(0, "cgi", inherited_channel_id == 0 ? channel_id : inherited_channel_id);
+    }
+
+    this->sendCommand(*notify);
     return true;
 }
 

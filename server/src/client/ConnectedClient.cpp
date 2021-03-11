@@ -61,7 +61,8 @@ void ConnectedClient::initialize_weak_reference(const std::shared_ptr<ConnectedC
     this->task_update_displayed_groups = multi_shot_task{serverInstance->general_task_executor(), "update displayed groups for " + this->getLoggingPeerIp(), [weak_self]{
         auto self = weak_self.lock();
         if(self) {
-            self->update_displayed_client_groups();
+            bool changed{false};
+            self->update_displayed_client_groups(changed, changed);
         }
     }};
 }
@@ -487,6 +488,15 @@ bool ConnectedClient::notifyClientLeftView(
                     invoker = this->server->serverRoot;
             }
             break;
+
+        case ViewReasonId::VREASON_USER_ACTION:
+        case ViewReasonId::VREASON_SYSTEM:
+        case ViewReasonId::VREASON_TIMEOUT:
+        case ViewReasonId::VREASON_SERVER_STOPPED:
+        case ViewReasonId::VREASON_SERVER_LEFT:
+        case ViewReasonId::VREASON_CHANNEL_UPDATED:
+        case ViewReasonId::VREASON_EDITED:
+        case ViewReasonId::VREASON_SERVER_SHUTDOWN:
         default:
             break;
     }
@@ -818,7 +828,7 @@ void ConnectedClient::sendServerInit() {
     command["client_myteamspeak_id"] = this->properties()[property::CLIENT_MYTEAMSPEAK_ID].value();
     command["client_integrations"] = this->properties()[property::CLIENT_INTEGRATIONS].value();
 
-    if(ts::config::server::DefaultServerLicense == LicenseType::LICENSE_AUTOMATIC_INSTANCE){
+    if(ts::config::server::DefaultServerLicense == LicenseType::LICENSE_AUTOMATIC_INSTANCE) {
         if(serverInstance->getVoiceServerManager()->usedSlots() <= 32)
             command["lt"] = LicenseType::LICENSE_NONE;
         else if(serverInstance->getVoiceServerManager()->usedSlots() <= 512)
@@ -1037,19 +1047,28 @@ void ConnectedClient::update_displayed_client_groups(bool& server_groups_changed
         if(!server_group_assignments.empty()) {
             server_group_assignments = server_group_assignments.substr(1);
         }
+
+        std::unique_lock view_lock{this->channel_lock};
+        this->cached_server_groups = server_groups;
     }
 
     {
         std::shared_ptr<BasicChannel> inherited_channel{this->currentChannel};
+
         auto channel_group = group_manager->assignments().calculate_channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->getClientDatabaseId(), inherited_channel);
         if(channel_group.has_value()) {
             assert(inherited_channel);
             channel_group_id = *channel_group;
             channel_inherit_id = inherited_channel->channelId();
+        } else if(ref_server) {
+            channel_group_id = ref_server->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP].as_or<GroupId>(0);
+            channel_inherit_id = 0;
         } else {
             channel_group_id = 0;
             channel_inherit_id = 0;
         }
+
+        this->cached_channel_group = channel_group_id;
     }
 
     server_groups_changed = false;
@@ -1174,7 +1193,7 @@ void ConnectedClient::useToken(token::TokenId token_id) {
                 }
 
                 if(action.type == token::ActionType::AddServerGroup) {
-                    auto result = this->server->group_manager()->assignments().add_server_group(this->getClientDatabaseId(), group->group_id());
+                    auto result = this->server->group_manager()->assignments().add_server_group(this->getClientDatabaseId(), group->group_id(), !group->is_permanent());
                     switch(result) {
                         case GroupAssignmentResult::SUCCESS:
                             debugMessage(this->getServerId(), "{} Executing token action add server group for group {}.", CLIENT_STR_LOG_PREFIX, action.id1);
@@ -1260,15 +1279,16 @@ void ConnectedClient::useToken(token::TokenId token_id) {
     }
 
     if(tree_registered && server_groups_changed) {
-        for(const auto &viewer : this->server->getClients()) {
-            if(viewer->isClientVisible(this->ref(), true)) {
-                for(const auto& group : added_server_groups) {
-                    viewer->notifyServerGroupClientAdd(this->server->serverRoot, this->ref(), group);
-                }
-
-                for(const auto& group : removed_server_groups) {
-                    viewer->notifyServerGroupClientRemove(this->server->serverRoot, this->ref(), group);
-                }
+        for(const auto& group : added_server_groups) {
+            std::optional<ts::command_builder> notify{};
+            for(const auto &viewer : this->server->getClients()) {
+                viewer->notifyServerGroupClientAdd(notify, this->server->serverRoot, this->ref(), group->group_id());
+            }
+        }
+        for(const auto& group : added_server_groups) {
+            std::optional<ts::command_builder> notify{};
+            for(const auto &viewer : this->server->getClients()) {
+                viewer->notifyServerGroupClientRemove(notify, this->server->serverRoot, this->ref(), group->group_id());
             }
         }
     }

@@ -117,12 +117,12 @@ bool DatabaseHandler::setup(std::string& error) {
             SET_VERSION(6);
 
 	    case 6:
-	        CTBL("CREATE TABLE license_upgrade_log (`upgrade_id` INT, `timestamp` INT, `unique_id` VARCHAR(64), `server_ip` INT, `succeeded` TINYINT);");
+	        CTBL("CREATE TABLE license_upgrade_log (`upgrade_id` INT, `timestamp` INT, `unique_id` VARCHAR(64), `server_ip` VARCHAR(32), `succeeded` TINYINT);");
             CIDX("CREATE INDEX `upgrade_id_timestamp` ON `license_upgrade_log` (`upgrade_id`, `timestamp`)");
             SET_VERSION(7);
 
         default:;
-        }
+    }
 	return true;
 }
 

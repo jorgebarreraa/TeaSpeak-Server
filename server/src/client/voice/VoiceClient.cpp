@@ -21,7 +21,7 @@ constexpr static auto kMaxWhisperClientNameLength{30};
 constexpr static auto kWhisperClientUniqueIdLength{28}; /* base64 encoded SHA1 hash */
 
 VoiceClient::VoiceClient(const std::shared_ptr<VoiceServer>& server, const sockaddr_storage* address) :
-    SpeakingClient(server->server->sql, server->server),
+    SpeakingClient{server->server->sql, server->server},
     voice_server(server) {
     assert(address);
     memtrack::allocated<VoiceClient>(this);

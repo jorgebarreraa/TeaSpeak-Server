@@ -172,8 +172,6 @@ inline sql::result load_permissions_v2(
         sql::command& command,
         bool test_channel, /* only used for client permissions (client channel permissions) */
         bool is_channel) {
-    auto start = system_clock::now();
-
     return command.query([&](int length, char** values, char** names){
         permission::PermissionType key = permission::PermissionType::undefined;
         permission::PermissionValue value = permNotGranted, granted = permNotGranted;
@@ -214,10 +212,11 @@ inline sql::result load_permissions_v2(
             return 0;
         }
 
-        if(channel_id == 0 || is_channel)
+        if(channel_id == 0 || is_channel) {
             manager->load_permission(key, {value, granted}, skipped, negated, value != permNotGranted, granted != permNotGranted);
-        else
+        } else {
             manager->load_permission(key, {value, granted}, channel_id, skipped, negated, value != permNotGranted, granted != permNotGranted);
+        }
         return 0;
     });
 
@@ -387,7 +386,7 @@ std::shared_ptr<permission::v2::PermissionManager> DatabaseHelper::loadGroupPerm
     return result;
 }
 
-void DatabaseHelper::saveGroupPermissions(const ServerId &server_id, ts::GroupId group_id, uint8_t /* target */, const std::shared_ptr<ts::permission::v2::PermissionManager> &permissions) {
+void DatabaseHelper::saveGroupPermissions(const ServerId &server_id, ts::GroupId group_id, uint8_t target, const std::shared_ptr<ts::permission::v2::PermissionManager> &permissions) {
     const auto updates = permissions->flush_db_updates();
     if(updates.empty())
         return;
@@ -398,8 +397,8 @@ void DatabaseHelper::saveGroupPermissions(const ServerId &server_id, ts::GroupId
         auto permission_data = permission::resolvePermissionData(update.permission);
         auto value = update.update_value == v2::delete_value ? permNotGranted : update.values.value;
         auto grant = update.update_grant == v2::delete_value ? permNotGranted : update.values.grant;
-        logTrace(server_id, "[CHANNEL] Updating group permission for group {}: {}. New value: {}. New grant: {}. Query: {}",
-                 group_id,
+        logTrace(server_id, "Updating group permission for group {}/{}: {}. New value: {}. New grant: {}. Query: {}",
+                 target, group_id,
                  permission_data->name,
                  value,
                  grant,
@@ -608,9 +607,7 @@ bool DatabaseHelper::assignDatabaseId(sql::SqlManager *sql, ServerId serverId, s
             return false;
 
         debugMessage(serverId, "Successfully registered client {} for server {} with database id {}.", cl->getUid(), serverId, cl->getClientDatabaseId());
-        return true;
     }
-
     return true;
 }
 

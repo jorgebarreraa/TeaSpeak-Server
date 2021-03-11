@@ -34,6 +34,7 @@ namespace ts::server::groups {
         UNKNOWN_SOURCE_GROUP,
         UNKNOWN_TARGET_GROUP,
         NAME_ALREADY_IN_USE,
+        NAME_INVALID,
         DATABASE_ERROR
     };
 
@@ -48,11 +49,13 @@ namespace ts::server::groups {
     enum struct GroupDeleteResult {
         SUCCESS,
         INVALID_GROUP_ID,
+        /* Artificial result, not used by the delete method but needed */
+        GROUP_NOT_EMPTY,
         DATABASE_ERROR
     };
 
     class GroupManager;
-    class AbstractGroupManager {
+    class AbstractGroupManager : public std::enable_shared_from_this<AbstractGroupManager> {
             friend class Group;
             friend class GroupAssignmentManager;
         public:
@@ -77,10 +80,9 @@ namespace ts::server::groups {
             void save_permissions(size_t& /* total groups */, size_t& /* saved groups */);
 
             /**
-             * Reset all known groups.
-             * If the template group provider is empty no new groups will be created.
+             * Reset all known groups and copy the template groups from our group parent (if it isn't null)
              */
-            void reset_groups(const std::shared_ptr<GroupManager>& /* template group provider */, std::map<GroupId, GroupId>& /* mapping */);
+            void reset_groups(std::map<GroupId, GroupId>& /* mapping */);
         protected:
             std::shared_ptr<AbstractGroupManager> parent_manager_;
             DatabaseGroupTarget database_target_;
@@ -98,7 +100,7 @@ namespace ts::server::groups {
             [[nodiscard]] sql::SqlManager* sql_manager();
             [[nodiscard]] ServerId server_id();
 
-            [[nodiscard]] std::shared_ptr<Group> find_group_(GroupCalculateMode /* mode */, GroupId /* group id */);
+            [[nodiscard]] std::shared_ptr<Group> find_group_(std::shared_ptr<AbstractGroupManager>& /* owning manager */, GroupCalculateMode /* mode */, GroupId /* group id */);
             [[nodiscard]] std::shared_ptr<Group> find_group_by_name_(GroupCalculateMode /* mode */, const std::string& /* group name */);
             [[nodiscard]] GroupCreateResult create_group_(GroupType type, const std::string& /* group name */, std::shared_ptr<Group>& /* result */);
             [[nodiscard]] GroupCopyResult copy_group_(GroupId /* group id */, GroupType /* target group type */, const std::string& /* target group name */, std::shared_ptr<Group>& /* result */);
@@ -140,7 +142,25 @@ namespace ts::server::groups {
             }
 
             [[nodiscard]] inline std::shared_ptr<ServerGroup> find_group(GroupCalculateMode mode, GroupId group_id) {
-                return this->cast_result(this->find_group_(mode, group_id));
+                std::shared_ptr<AbstractGroupManager> owning_manager{};
+                return this->cast_result(this->find_group_(owning_manager, mode, group_id));
+            }
+
+            /**
+             *
+             * @param owning_manager
+             * @param mode
+             * @param group_id
+             * @return the group if found. `owning_manager` will be set to the owning manager.
+             */
+            [[nodiscard]] inline std::shared_ptr<ServerGroup> find_group_ext(std::shared_ptr<ServerGroupManager>& owning_manager, GroupCalculateMode mode, GroupId group_id) {
+                std::shared_ptr<AbstractGroupManager> owning_manager_;
+                auto result = this->cast_result(this->find_group_(owning_manager_, mode, group_id));
+                if(owning_manager_) {
+                    owning_manager = std::dynamic_pointer_cast<ServerGroupManager>(owning_manager_);
+                    assert(owning_manager);
+                }
+                return result;
             }
 
             [[nodiscard]] inline std::shared_ptr<ServerGroup> find_group_by_name(GroupCalculateMode mode, const std::string& group_name) {
@@ -212,7 +232,25 @@ namespace ts::server::groups {
             }
 
             [[nodiscard]] inline std::shared_ptr<ChannelGroup> find_group(GroupCalculateMode mode, GroupId group_id) {
-                return this->cast_result(this->find_group_(mode, group_id));
+                std::shared_ptr<AbstractGroupManager> owning_manager{};
+                return this->cast_result(this->find_group_(owning_manager, mode, group_id));
+            }
+
+            /**
+             *
+             * @param owning_manager
+             * @param mode
+             * @param group_id
+             * @return the group if found. `owning_manager` will be set to the owning manager.
+             */
+            [[nodiscard]] inline std::shared_ptr<ChannelGroup> find_group_ext(std::shared_ptr<ChannelGroupManager>& owning_manager, GroupCalculateMode mode, GroupId group_id) {
+                std::shared_ptr<AbstractGroupManager> owning_manager_;
+                auto result = this->cast_result(this->find_group_(owning_manager_, mode, group_id));
+                if(owning_manager_) {
+                    owning_manager = std::dynamic_pointer_cast<ChannelGroupManager>(owning_manager_);
+                    assert(owning_manager);
+                }
+                return result;
             }
 
             [[nodiscard]] inline std::shared_ptr<ChannelGroup> find_group_by_name(GroupCalculateMode mode, const std::string& group_name) {

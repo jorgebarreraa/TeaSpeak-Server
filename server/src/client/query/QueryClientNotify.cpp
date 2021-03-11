@@ -75,20 +75,27 @@ bool QueryClient::notifyTextMessage(ChatMessageMode mode, const shared_ptr<Conne
     return ConnectedClient::notifyTextMessage(mode, sender, targetId, channel_id, tp, textMessage);
 }
 
-bool QueryClient::notifyServerGroupClientAdd(const shared_ptr<ConnectedClient> &invoker, const shared_ptr<ConnectedClient> &client, const shared_ptr<Group> &group) {
+
+bool QueryClient::notifyServerGroupClientAdd(optional<ts::command_builder> &anOptional,
+                                             const shared_ptr<ConnectedClient> &ptr,
+                                             const shared_ptr<ConnectedClient> &sharedPtr, const GroupId &id) {
     CHK_EVENT(QEVENTGROUP_CLIENT_GROUPS, QEVENTSPECIFIER_CLIENT_GROUPS_ADD);
-    return ConnectedClient::notifyServerGroupClientAdd(invoker, client, group);
+    return ConnectedClient::notifyServerGroupClientAdd(anOptional, ptr, sharedPtr, id);
 }
 
-bool QueryClient::notifyServerGroupClientRemove(std::shared_ptr<ConnectedClient> invoker, std::shared_ptr<ConnectedClient> client, std::shared_ptr<Group> group) {
+bool QueryClient::notifyServerGroupClientRemove(optional<ts::command_builder> &anOptional,
+                                                const shared_ptr<ConnectedClient> &ptr,
+                                                const shared_ptr<ConnectedClient> &sharedPtr, const GroupId &id) {
     CHK_EVENT(QEVENTGROUP_CLIENT_GROUPS, QEVENTSPECIFIER_CLIENT_GROUPS_REMOVE);
-    return ConnectedClient::notifyServerGroupClientRemove(invoker, client, group);
+    return ConnectedClient::notifyServerGroupClientRemove(anOptional, ptr, sharedPtr, id);
 }
 
-bool QueryClient::notifyClientChannelGroupChanged(const std::shared_ptr<ConnectedClient> &invoker, const std::shared_ptr<ConnectedClient> &client, const std::shared_ptr<BasicChannel> &ptr, const std::shared_ptr<BasicChannel> &shared_ptr,
-                                                  const std::shared_ptr<Group> &group, bool lock_channel_tree) {
+bool QueryClient::notifyClientChannelGroupChanged(optional<ts::command_builder> &anOptional,
+                                                  const shared_ptr <ConnectedClient> &ptr,
+                                                  const shared_ptr <ConnectedClient> &sharedPtr, const ChannelId &id,
+                                                  const ChannelId &channelId, const GroupId &groupId) {
     CHK_EVENT(QEVENTGROUP_CLIENT_GROUPS, QEVENTSPECIFIER_CLIENT_GROUPS_CHANNEL_CHANGED);
-    return ConnectedClient::notifyClientChannelGroupChanged(invoker, client, ptr, shared_ptr, group, lock_channel_tree);
+    return ConnectedClient::notifyClientChannelGroupChanged(anOptional, ptr, sharedPtr, id, channelId, groupId);
 }
 
 bool QueryClient::notifyChannelMoved(const std::shared_ptr<BasicChannel> &channel, ChannelId order, const std::shared_ptr<ConnectedClient> &invoker) {

@@ -51,11 +51,13 @@ void GroupManager::save_permissions() {
     auto time_server_groups = std::chrono::duration_cast<std::chrono::milliseconds>(timestamp_1 - timestamp_0).count();
     auto time_channel_groups = std::chrono::duration_cast<std::chrono::milliseconds>(timestamp_2 - timestamp_1).count();
 
-    debugMessage(this->server_id(), "Saved {}/{} server and {}/{} channel group permissions in {}ms or {}ms",
-        saved_groups_server, total_groups_server,
-        saved_groups_channel, total_groups_channel,
-        time_server_groups, time_channel_groups
-    );
+    if(saved_groups_channel > 0 || saved_groups_channel > 0) {
+        debugMessage(this->server_id(), "Saved {}/{} server and {}/{} channel group permissions in {}ms or {}ms",
+                     saved_groups_server, total_groups_server,
+                     saved_groups_channel, total_groups_channel,
+                     time_server_groups, time_channel_groups
+        );
+    }
 }
 
 /* Abstract group manager */
@@ -114,46 +116,59 @@ void AbstractGroupManager::unload_data() {
     }
 }
 
-void AbstractGroupManager::reset_groups(const std::shared_ptr<GroupManager> &template_provider, std::map<GroupId, GroupId> &mapping) {
+void AbstractGroupManager::reset_groups(std::map<GroupId, GroupId> &mapping) {
     std::lock_guard manage_lock{this->group_manage_mutex_};
     this->unload_data();
 
     /* Delete all old groups */
     {
-        /* FIXME: Only delete groups with our database target! */
-        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type",
+        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` IN (SELECT `groupId` FROM `groups` WHERE `serverId` = :serverId AND AND `target` = :target)",
                                  variable{":serverId", this->server_id()},
-                                 variable{":type", ts::permission::SQL_PERM_GROUP}).execute());
-        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `assignedGroups` WHERE `serverId` = :serverId",
-                                 variable{":serverId", this->server_id()}).execute());
-        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `groups` WHERE `serverId` = :serverId",
-                                 variable{":serverId", this->server_id()}).execute());
+                                 variable{":type", ts::permission::SQL_PERM_GROUP},
+                                 variable{":target", (uint8_t) this->database_target_}).execute());
+
+        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `assignedGroups` WHERE `serverId` = :serverId AND `groupId` IN (SELECT `groupId` FROM `groups` WHERE `serverId` = :serverId AND AND `target` = :target)",
+                                 variable{":serverId", this->server_id()},
+                                 variable{":target", (uint8_t) this->database_target_}).execute());
+
+        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `groups` WHERE `serverId` = :serverId AND `target` = :target",
+                                 variable{":serverId", this->server_id()},
+                                 variable{":target", (uint8_t) this->database_target_}
+        ).execute());
     }
 
     if(auto error = this->load_data(true); error != GroupLoadResult::SUCCESS) {
         logCritical(this->server_id(), "Failed to load groups after group unload ({}). There might be no groups loaded now!", (int) error);
     }
+
+    if(this->parent_manager_) {
+        for(const auto& group : this->parent_manager_->groups_) {
+            if(group->group_type() != GroupType::GROUP_TYPE_TEMPLATE) {
+                continue;
+            }
+
+            //GroupCopyResult
+            std::shared_ptr<Group> created_group{};
+            auto result = this->copy_group_(group->group_id(), GroupType::GROUP_TYPE_NORMAL, group->display_name(), created_group);
+            switch(result) {
+                case GroupCopyResult::SUCCESS:
+                    break;
+
+                case GroupCopyResult::NAME_INVALID:
+                case GroupCopyResult::NAME_ALREADY_IN_USE:
+                case GroupCopyResult::UNKNOWN_TARGET_GROUP:
+                case GroupCopyResult::UNKNOWN_SOURCE_GROUP:
+                case GroupCopyResult::DATABASE_ERROR:
+                    logCritical(this->server_id(), "Failed to copy template group {}: {}", group->group_id(), (uint8_t) result);
+                    break;
+            }
+
+            logTrace(this->server_id(), "Copied template group {}. New id: {}", group->group_id(), created_group->group_id());
+            mapping[group->group_id()] = created_group->group_id();
+        }
+    }
 }
 
-void AbstractGroupManager::reset_groups(bool db_cleanup) {
-    std::lock_guard manage_lock{this->group_manage_mutex_};
-    this->unload_data();
-
-    if(db_cleanup) {
-        /* FIXME: Only delete groups with our database target! */
-        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type",
-                                 variable{":serverId", this->server_id()},
-                                 variable{":type", ts::permission::SQL_PERM_GROUP}).execute());
-        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `assignedGroups` WHERE `serverId` = :serverId",
-                                 variable{":serverId", this->server_id()}).execute());
-        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `groups` WHERE `serverId` = :serverId",
-                                 variable{":serverId", this->server_id()}).execute());
-    }
-
-    if(auto error = this->load_data(true); error != GroupLoadResult::SUCCESS) {
-        logCritical(this->server_id(), "Failed to load groups after group unload ({}). There might be no groups loaded now!", (int) error);
-    }
-}
 
 int AbstractGroupManager::insert_group_from_sql(int length, std::string *values, std::string *names) {
     GroupId group_id{0};
@@ -169,7 +184,7 @@ int AbstractGroupManager::insert_group_from_sql(int length, std::string *values,
             } else if(names[index] == "type") {
                 group_type = (GroupType) std::stoull(values[index]);
             } else if(names[index] == "displayName") {
-                group_name = names[index];
+                group_name = values[index];
             }
         } catch(std::exception& ex) {
             logWarning(this->server_id(), "Failed to parse group from database. Failed to parse column {} (value: {})", names[index], values[index]);
@@ -190,20 +205,24 @@ int AbstractGroupManager::insert_group_from_sql(int length, std::string *values,
     return 0;
 }
 
-void AbstractGroupManager::save_permissions() {
-    std::unique_lock group_lock{this->groups_};
+void AbstractGroupManager::save_permissions(size_t &total_groups, size_t &saved_groups) {
+    std::unique_lock group_lock{this->group_mutex_};
     auto groups = this->groups_;
     group_lock.unlock();
+
+    total_groups = groups.size();
+    saved_groups = 0;
 
     for(auto& group : groups) {
         auto permissions = group->permissions();
         if(permissions->require_db_updates()) {
-            serverInstance->databaseHelper()->saveGroupPermissions(0, group->group_id(), (uint8_t) this->database_target_, permissions);
+            serverInstance->databaseHelper()->saveGroupPermissions(this->server_id(), group->group_id(), (uint8_t) this->database_target_, permissions);
+            saved_groups++;
         }
     }
 }
 
-std::shared_ptr<Group> AbstractGroupManager::find_group_(GroupCalculateMode mode, GroupId group_id) {
+std::shared_ptr<Group> AbstractGroupManager::find_group_(std::shared_ptr<AbstractGroupManager>& owning_manager, GroupCalculateMode mode, GroupId group_id) {
     {
         std::lock_guard glock{this->group_mutex_};
         auto it = std::find_if(this->groups_.begin(), this->groups_.end(), [&](const std::shared_ptr<Group>& group) {
@@ -211,12 +230,16 @@ std::shared_ptr<Group> AbstractGroupManager::find_group_(GroupCalculateMode mode
         });
 
         if(it != this->groups_.end()) {
+            owning_manager = this->shared_from_this();
             return *it;
         }
     }
+
     if(mode == GroupCalculateMode::GLOBAL && this->parent_manager_) {
-        return this->parent_manager_->find_group_(mode, group_id);
+        owning_manager = this->parent_manager_;
+        return this->parent_manager_->find_group_(owning_manager, mode, group_id);
     }
+
     return nullptr;
 }
 
@@ -269,7 +292,8 @@ GroupCreateResult AbstractGroupManager::create_group_(GroupType type, const std:
 
     auto group_id = res.last_insert_rowid();
     auto permissions = serverInstance->databaseHelper()->loadGroupPermissions(this->server_id(), group_id, (uint8_t) this->database_target_);
-    auto group = std::make_shared<ServerGroup>(this->server_id(), group_id, type, name, permissions);
+    auto group = this->allocate_group(group_id, type, name, permissions);
+
     {
         std::lock_guard glock{this->group_mutex_};
         this->groups_.push_back(group);
@@ -291,6 +315,10 @@ GroupCopyResult AbstractGroupManager::copy_group_(GroupId source, GroupType targ
 
         case GroupCreateResult::NAME_ALREADY_IN_USED:
             return GroupCopyResult::NAME_ALREADY_IN_USE;
+
+        case GroupCreateResult::NAME_TOO_LONG:
+        case GroupCreateResult::NAME_TOO_SHORT:
+            return GroupCopyResult::NAME_INVALID;
     }
 
     assert(result);
@@ -300,35 +328,49 @@ GroupCopyResult AbstractGroupManager::copy_group_(GroupId source, GroupType targ
 GroupCopyResult AbstractGroupManager::copy_group_permissions_(GroupId source, GroupId target) {
     std::lock_guard manage_lock{this->group_manage_mutex_};
 
-    auto source_group = this->find_group_(groups::GroupCalculateMode::GLOBAL, source);
+    std::shared_ptr<AbstractGroupManager> owning_manager{};
+    auto source_group = this->find_group_(owning_manager, groups::GroupCalculateMode::GLOBAL, source);
     if(!source_group) {
         return GroupCopyResult::UNKNOWN_SOURCE_GROUP;
     }
 
-    auto target_group = this->find_group_(groups::GroupCalculateMode::GLOBAL, target);
+    auto target_group = this->find_group_(owning_manager, groups::GroupCalculateMode::GLOBAL, target);
     if(!target_group) {
         return GroupCopyResult::UNKNOWN_TARGET_GROUP;
     }
 
-    auto res = sql::command(this->sql_manager(), "DELETE FROM `permissions` WHERE `serverId` = :sid AND `type` = :type AND `id` = :id",
-                            variable{":sid", this->server_id()},
-                            variable{":type", ts::permission::SQL_PERM_GROUP},
-                            variable{":id", target}).execute();
-    if(!res) {
-        LOG_SQL_CMD(res);
-        return GroupCopyResult::DATABASE_ERROR;
+    if(target_group->permissions()->require_db_updates()) {
+        /* TODO: Somehow flush all pending changes */
     }
 
-    res = sql::command(this->sql_manager(), "INSERT INTO `permissions` (`serverId`, `type`, `id`, `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate`) SELECT :tsid AS `serverId`, `type`, :target AS `id`, 0 AS `channelId`, `permId`, `value`,`grant`,`flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :ssid AND `type` = :type AND `id` = :source",
-                       variable{":ssid", source_group->virtual_server_id()},
-                       variable{":tsid", target_group->virtual_server_id()},
-                       variable{":type", ts::permission::SQL_PERM_GROUP},
-                       variable{":source", source},
-                       variable{":target", target}).execute();
+    {
+        auto res = sql::command(this->sql_manager(), "DELETE FROM `permissions` WHERE `serverId` = :sid AND `type` = :type AND `id` = :id",
+                                variable{":sid", this->server_id()},
+                                variable{":type", ts::permission::SQL_PERM_GROUP},
+                                variable{":id", target}).execute();
+        if(!res) {
+            LOG_SQL_CMD(res);
+            return GroupCopyResult::DATABASE_ERROR;
+        }
+    }
+
+    {
+        constexpr static auto kSqlCommand = "INSERT INTO `permissions` (`serverId`, `type`, `id`, `channelId`, `permId`, `value`, `grant`, `flag_skip`, `flag_negate`) "
+                                            "SELECT :tsid AS `serverId`, `type`, :target AS `id`, 0 AS `channelId`, `permId`, `value`,`grant`,`flag_skip`, `flag_negate` FROM `permissions` WHERE `serverId` = :ssid AND `type` = :type AND `id` = :source";
+        auto res = sql::command(this->sql_manager(), kSqlCommand,
+                           variable{":ssid", source_group->virtual_server_id()},
+                           variable{":tsid", target_group->virtual_server_id()},
+                           variable{":type", ts::permission::SQL_PERM_GROUP},
+                           variable{":source", source},
+                           variable{":target", target}).execute();
+        if(!res) {
+
+            LOG_SQL_CMD(res);
+            return GroupCopyResult::DATABASE_ERROR;
+        }
+    }
 
     target_group->set_permissions(serverInstance->databaseHelper()->loadGroupPermissions(this->server_id(), target, (uint8_t) this->database_target_));
-    LOG_SQL_CMD(res);
-
     return GroupCopyResult::SUCCESS;
 }
 
@@ -338,7 +380,8 @@ GroupRenameResult AbstractGroupManager::rename_group_(GroupId group_id, const st
         return GroupRenameResult::NAME_INVALID;
     }
 
-    auto group = this->find_group_(groups::GroupCalculateMode::GLOBAL, group_id);
+    std::shared_ptr<AbstractGroupManager> owning_manager{};
+    auto group = this->find_group_(owning_manager, groups::GroupCalculateMode::GLOBAL, group_id);
     if(!group) {
         return GroupRenameResult::INVALID_GROUP_ID;
     }
@@ -360,7 +403,7 @@ GroupDeleteResult AbstractGroupManager::delete_group_(GroupId group_id) {
 
     {
         std::unique_lock glock{this->group_mutex_};
-        auto it = std::find_if(this->groups_.begin(), this->groups_.begin(), [&](const std::shared_ptr<Group>& group) {
+        auto it = std::find_if(this->groups_.begin(), this->groups_.end(), [&](const std::shared_ptr<Group>& group) {
             return group->group_id() == group_id;
         });
 
@@ -376,15 +419,11 @@ GroupDeleteResult AbstractGroupManager::delete_group_(GroupId group_id) {
         this->groups_.erase(it);
     }
 
-    sql::command(this->sql_manager(), "DELETE FROM WHERE `serverId` = :server AND `groupId` = :group_id AND `target` = :target",
+    sql::command(this->sql_manager(), "DELETE FROM `groups` WHERE `serverId` = :server AND `groupId` = :group_id AND `target` = :target",
                  variable{":server", this->server_id()},
                  variable{":target", (uint8_t) this->database_target_},
                  variable{":group_id", group_id}).executeLater().waitAndGetLater(LOG_SQL_CMD, {-1, "future failed"});
     return GroupDeleteResult::SUCCESS;
-}
-
-void AbstractGroupManager::reset_groups_(const std::shared_ptr<GroupManager> &source, std::map<GroupId, GroupId> &mapping) {
-
 }
 
 /* Server group manager */
@@ -401,7 +440,7 @@ std::shared_ptr<Group> ServerGroupManager::allocate_group(GroupId id, GroupType 
 
 /* Channel group manager */
 ChannelGroupManager::ChannelGroupManager(const std::shared_ptr<GroupManager> &handle, std::shared_ptr<ChannelGroupManager> parent)
-        : AbstractGroupManager{handle->sql_manager(), DatabaseGroupTarget::SERVER, handle->server_id(), parent}
+        : AbstractGroupManager{handle->sql_manager(), DatabaseGroupTarget::CHANNEL, handle->server_id(), parent}
 {
 
 }

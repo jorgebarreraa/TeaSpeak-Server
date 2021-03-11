@@ -13,6 +13,7 @@
 #include "../InstanceHandler.h"
 #include "../ShutdownHelper.h"
 #include "../server/QueryServer.h"
+#include "../groups/GroupManager.h"
 
 #ifdef HAVE_JEMALLOC
     #include <jemalloc/jemalloc.h>
@@ -293,7 +294,7 @@ namespace terminal::chandler {
             return false;
         }
 
-        auto group = server->group_manager()->findGroup(groupId);
+        auto group = server->group_manager()->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, groupId);
         if(!group) {
             handle.response.emplace_back("Could not resolve server group!");
             return false;

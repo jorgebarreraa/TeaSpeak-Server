@@ -31,24 +31,24 @@ namespace ts::server {
         class GroupManager;
 
         struct ChannelGroupAssignment {
-            ChannelGroupAssignment(ChannelId channel_id, GroupId group_id, bool t) : channel_id{channel_id}, group_id{group_id}, temporary_assignment{t} { }
-            ChannelGroupAssignment(const ChannelGroupAssignment& other) = default;
-            ChannelGroupAssignment(ChannelGroupAssignment&&) = default;
-            ChannelGroupAssignment&operator=(const ChannelGroupAssignment&) = default;
-
+            ClientDbId client_database_id;
             ChannelId channel_id;
             GroupId group_id;
-            bool temporary_assignment;
         };
 
         struct ServerGroupAssignment {
-            explicit ServerGroupAssignment(GroupId group_id) : group_id{group_id} { }
-            ServerGroupAssignment(const ServerGroupAssignment& other) = default;
-            ServerGroupAssignment(ServerGroupAssignment&&) = default;
-            ServerGroupAssignment&operator=(const ServerGroupAssignment&) = default;
+            ClientDbId client_database_id{0};
+            GroupId group_id{0};
 
-            GroupId group_id;
+            /* both fields will only be set on extended info */
+            std::optional<std::string> client_display_name{};
+            std::optional<std::string> client_unique_id{};
         };
+
+        typedef void TemporaryAssignmentsLock;
+
+        struct InternalChannelGroupAssignment;
+        struct InternalServerGroupAssignment;
 
         enum struct GroupAssignmentResult {
             SUCCESS,
@@ -82,43 +82,44 @@ namespace ts::server {
                 /**
                  * Calculate the target channel group for the client.
                  * The parameters `target channel` will contain the channel where the group has been inherited from.
-                 * Note: `target channel` will be altered if the resutl is empty.
+                 * Note: `target channel` will be altered if the result is empty.
                  * @return The target channel group id
                  */
                 [[nodiscard]] std::optional<GroupId> calculate_channel_group_of_client(GroupAssignmentCalculateMode /* mode */, ClientDbId /* client database id */, std::shared_ptr<BasicChannel>& /* target channel */);
 
-                [[nodiscard]] std::deque<ClientDbId> server_group_clients(GroupId /* group id */);
+                [[nodiscard]] std::deque<ServerGroupAssignment> server_group_clients(GroupId /* group id */, bool /* full info */);
                 [[nodiscard]] std::deque<std::tuple<GroupId, ChannelId, ClientDbId>> channel_group_list(GroupId /* group id */, ChannelId /* channel id */, ClientDbId /* client database id */);
 
                 [[nodiscard]] bool is_server_group_empty(GroupId /* group id */);
                 [[nodiscard]] bool is_channel_group_empty(GroupId /* group id */);
 
                 /* change methods */
-                GroupAssignmentResult add_server_group(ClientDbId /* client database id */, GroupId /* group id */);
+                GroupAssignmentResult add_server_group(ClientDbId /* client database id */, GroupId /* group id */, bool /* temporary assignment */);
                 GroupAssignmentResult remove_server_group(ClientDbId /* client database id */, GroupId /* group id */);
 
                 GroupAssignmentResult set_channel_group(ClientDbId /* client database id */, GroupId /* group id */, ChannelId /* channel id */, bool /* temporary assignment */);
 
-                void cleanup_assignments();
-                void cleanup_channel_assignments(ChannelId /* channel */);
-                void cleanup_channel_temporary_assignment(ClientDbId /* client database id */, ChannelId /* channel */);
+                [[nodiscard]] std::shared_ptr<TemporaryAssignmentsLock> create_tmp_assignment_lock(ClientDbId /* client database id */);
+                void cleanup_temporary_channel_assignment(ClientDbId /* client database id */, ChannelId /* channel */);
 
                 void handle_channel_deleted(ChannelId /* channel id */);
                 void handle_server_group_deleted(GroupId /* group id */);
                 void handle_channel_group_deleted(GroupId /* group id */);
             private:
+                GroupManager* manager_;
+
                 struct ClientCache {
                     ClientDbId client_database_id{0};
                     size_t use_count{0};
 
-                    std::deque<ChannelGroupAssignment> channel_group_assignments{};
-                    std::deque<ServerGroupAssignment> server_group_assignments{};
+                    std::deque<std::unique_ptr<InternalChannelGroupAssignment>> channel_group_assignments{};
+                    std::deque<std::unique_ptr<InternalServerGroupAssignment>> server_group_assignments{};
+
+                    std::weak_ptr<TemporaryAssignmentsLock> temp_assignment_lock{};
                 };
 
-                GroupManager* manager_;
-
-                std::mutex client_cache_lock;
-                std::deque<std::unique_ptr<ClientCache>> client_cache{};
+                std::shared_ptr<std::mutex> client_cache_lock{};
+                std::deque<std::shared_ptr<ClientCache>> client_cache{};
 
 
                 [[nodiscard]] sql::SqlManager* sql_manager();

@@ -7,6 +7,7 @@
 #include "src/client/ConnectedClient.h"
 #include "src/InstanceHandler.h"
 #include "../manager/ConversationManager.h"
+#include "../groups/GroupManager.h"
 
 using namespace std;
 using namespace ts;
@@ -575,11 +576,11 @@ void ServerChannelTree::on_channel_entry_deleted(const shared_ptr<BasicChannel> 
 
     auto server = this->server_ref.lock();
     if(server) {
-        server->group_manager()->handleChannelDeleted(channel->channelId());
+        server->group_manager()->assignments().handle_channel_deleted(channel->channelId());
         server->conversation_manager()->delete_conversation(channel->channelId());
         server->rtc_server().destroy_channel(server_channel->rtc_channel_id);
     } else {
-        serverInstance->group_manager()->handleChannelDeleted(channel->channelId());
+        serverInstance->group_manager()->assignments().handle_channel_deleted(channel->channelId());
     }
 
 

@@ -144,6 +144,7 @@ void PacketEncoder::send_command(const std::string_view &command, bool low, std:
 
             *packets_tail = packet;
             packets_tail = &packet->next;
+            assert(!packet->next);
 
             data_length -= bytes;
             if(data_length == 0) {
@@ -161,6 +162,7 @@ void PacketEncoder::send_command(const std::string_view &command, bool low, std:
 
         packets_head = packet;
         packets_tail = &packet->next;
+        assert(!packet->next);
     }
 
     {

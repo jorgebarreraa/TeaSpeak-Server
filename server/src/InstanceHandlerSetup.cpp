@@ -1,11 +1,10 @@
-#include <netdb.h>
 #include <deque>
 #include <tuple>
-#include <fstream>
 #include <log/LogUtils.h>
 #include "InstanceHandler.h"
 #include "src/client/InternalClient.h"
 #include "src/server/QueryServer.h"
+#include "./groups/GroupManager.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -23,9 +22,9 @@ struct GroupInfo {
      */
     int target;
     std::deque<string> properties;
-    string name;
+    std::string name;
     /* permission type, value, granted, skip, negate */
-    deque<tuple<permission::PermissionType, permission::PermissionValue, permission::PermissionValue, bool, bool>> permissions;
+    std::deque<std::tuple<permission::PermissionType, permission::PermissionValue, permission::PermissionValue, bool, bool>> permissions;
 };
 
 /* TODO may use a transaction here? */
@@ -123,14 +122,41 @@ bool InstanceHandler::setupDefaultGroups() {
     for(const auto& info : groups) {
         debugMessage(LOG_INSTANCE, "Creating default group {} with type {}", info->name, to_string(info->target));
         //Query groups
-        auto group = this->group_manager_->createGroup(
-                info->target != 2 ? GroupTarget::GROUPTARGET_SERVER : GroupTarget::GROUPTARGET_CHANNEL,
-                info->target == 0 ? GroupType::GROUP_TYPE_QUERY : GroupType::GROUP_TYPE_TEMPLATE,
-                info->name
-        );
+
+        std::shared_ptr<groups::Group> created_group{};
+        groups::GroupCreateResult create_result{};
+
+        if(info->target == 2) {
+            std::shared_ptr<groups::ChannelGroup> c_group{};
+            create_result = serverInstance->group_manager()->channel_groups()->create_group(groups::GroupType::GROUP_TYPE_TEMPLATE, info->name, c_group);
+            created_group = c_group;
+        } else {
+            std::shared_ptr<groups::ChannelGroup> s_group{};
+            create_result = serverInstance->group_manager()->channel_groups()->create_group(info->target == 0 ? groups::GroupType::GROUP_TYPE_QUERY : groups::GroupType::GROUP_TYPE_TEMPLATE, info->name, s_group);
+            created_group = s_group;
+        }
+
+        switch(create_result) {
+            case groups::GroupCreateResult::SUCCESS:
+                break;
+
+            case groups::GroupCreateResult::DATABASE_ERROR:
+                logCritical(LOG_INSTANCE, "Failed to insert template group {} (Database error)", info->name);
+                return false;
+
+            case groups::GroupCreateResult::NAME_TOO_LONG:
+            case groups::GroupCreateResult::NAME_ALREADY_IN_USED:
+            case groups::GroupCreateResult::NAME_TOO_SHORT:
+                logCritical(LOG_INSTANCE, "Failed to insert template group {} (Name issue)", info->name);
+                return false;
+
+            default:
+                logCritical(LOG_INSTANCE, "Failed to insert template group {} (Unkown error)", info->name);
+                return false;
+        }
 
         for(auto perm : info->permissions) {
-            group->permissions()->set_permission(get<0>(perm), {get<1>(perm), get<2>(perm)}, get<1>(perm) == permNotGranted ? permission::v2::do_nothing : permission::v2::set_value, get<2>(perm) == permNotGranted ? permission::v2::do_nothing : permission::v2::set_value, get<3>(perm), get<4>(perm));
+            created_group->permissions()->set_permission(get<0>(perm), {get<1>(perm), get<2>(perm)}, get<1>(perm) == permNotGranted ? permission::v2::do_nothing : permission::v2::set_value, get<2>(perm) == permNotGranted ? permission::v2::do_nothing : permission::v2::set_value, get<3>(perm), get<4>(perm));
         }
 
         for(const auto& property : info->properties) {
@@ -138,7 +164,7 @@ bool InstanceHandler::setupDefaultGroups() {
             if(prop.is_undefined()) {
                 logCritical(LOG_INSTANCE, "Invalid template property name: " + property);
             } else {
-                this->properties()[prop] = group->groupId();
+                this->properties()[prop] = created_group->group_id();
             }
         }
     }

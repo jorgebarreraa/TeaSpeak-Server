@@ -9,11 +9,9 @@
 #include "../../manager/ActionLogger.h"
 
 namespace ts::command::bulk_parser {
-    template <bool kParseValue>
     class PermissionBulkParser {
-            friend class PermissionBulkParser<false>;
         public:
-            explicit PermissionBulkParser(ts::ParameterBulk& bulk) {
+            explicit PermissionBulkParser(ts::ParameterBulk& bulk, bool parse_value) {
                 if(bulk.has("permid")) {
                     auto type = bulk["permid"].as<permission::PermissionType>();
                     if ((type & PERM_ID_GRANT) != 0) {
@@ -35,7 +33,7 @@ namespace ts::command::bulk_parser {
                     return;
                 }
 
-                if(kParseValue) {
+                if(parse_value) {
                     if(!bulk.has("permvalue")) {
                         this->error_.reset(ts::command_result{error::parameter_missing, "permvalue"});
                         return;
@@ -180,7 +178,6 @@ namespace ts::command::bulk_parser {
 #endif
     };
 
-    template <bool kParseValue>
     class PermissionBulksParser {
         public:
             PermissionBulksParser(const PermissionBulksParser&) = delete;
@@ -220,7 +217,7 @@ namespace ts::command::bulk_parser {
             };
 
             struct FilteredPermissionListIterable {
-                typedef typename std::vector<PermissionBulkParser<kParseValue>>::const_iterator const_iterator;
+                typedef typename std::vector<PermissionBulkParser>::const_iterator const_iterator;
                 public:
                     FilteredPermissionListIterable(const_iterator begin, const_iterator end) noexcept : begin_{begin}, end_{end} {}
 
@@ -236,10 +233,11 @@ namespace ts::command::bulk_parser {
                     const_iterator end_;
             };
 
-            explicit PermissionBulksParser(ts::Command& command) {
+            explicit PermissionBulksParser(ts::Command& command, bool parse_value) : parse_value{parse_value} {
                 this->permissions_.reserve(command.bulkCount());
-                for(size_t index{0}; index < command.bulkCount(); index++)
-                    this->permissions_.emplace_back(command[index]);
+                for(size_t index{0}; index < command.bulkCount(); index++) {
+                    this->permissions_.emplace_back(command[index], parse_value);
+                }
             }
 
             [[nodiscard]] inline bool validate(const std::shared_ptr<server::ConnectedClient>& issuer, ChannelId channel_id) {
@@ -247,19 +245,24 @@ namespace ts::command::bulk_parser {
                 if(!ignore_granted_values) {
                     auto max_value = issuer->calculate_permission(permission::i_permission_modify_power, channel_id, false);
                     if(!max_value.has_value) {
-                        for(PermissionBulkParser<kParseValue>& permission : this->permissions_) {
-                            if(permission.has_error()) continue;
+                        for(PermissionBulkParser& permission : this->permissions_) {
+                            if(permission.has_error()) {
+                                continue;
+                            }
 
                             permission.emplace_custom_error(ts::command_result{permission::i_permission_modify_power});
                         }
+
                         return false;
                     }
 
                     for(size_t index{0}; index < this->permissions_.size(); index++) {
-                        PermissionBulkParser<kParseValue>& permission = this->permissions_[index];
-                        if(permission.has_error()) continue;
+                        PermissionBulkParser& permission = this->permissions_[index];
+                        if(permission.has_error()) {
+                            continue;
+                        }
 
-                        if(kParseValue && permission_require_granted_value(permission.permission_type()) && !permission::v2::permission_granted(permission.value(), max_value)) {
+                        if(this->parse_value && permission_require_granted_value(permission.permission_type()) && !permission::v2::permission_granted(permission.value(), max_value)) {
                             permission.emplace_custom_error(ts::command_result{permission::i_permission_modify_power});
                             continue;
                         }
@@ -281,13 +284,15 @@ namespace ts::command::bulk_parser {
                 assert(!std::exchange(this->result_created_, true));
                 ts::command_result_bulk result{};
 
-                for(auto& permission : this->permissions_)
+                for(auto& permission : this->permissions_) {
                     result.insert_result(std::forward<ts::command_result>(permission.release_error()));
+                }
 
                 return ts::command_result{std::move(result)};
             }
         private:
-            std::vector<PermissionBulkParser<kParseValue>> permissions_{};
+            bool parse_value;
+            std::vector<PermissionBulkParser> permissions_{};
 #ifndef NDEBUG
             bool result_created_{false};
 #endif

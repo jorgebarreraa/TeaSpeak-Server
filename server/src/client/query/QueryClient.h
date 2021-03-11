@@ -134,11 +134,21 @@ namespace ts::server {
             bool notifyClientChatComposing(const std::shared_ptr<ConnectedClient> &ptr) override;
             bool notifyClientChatClosed(const std::shared_ptr<ConnectedClient> &ptr) override;
             bool notifyTextMessage(ChatMessageMode mode, const std::shared_ptr<ConnectedClient> &sender, uint64_t targetId, ChannelId channel_id, const std::chrono::system_clock::time_point&, const std::string &textMessage) override;
-            bool notifyServerGroupClientAdd(const std::shared_ptr<ConnectedClient> &invoker, const std::shared_ptr<ConnectedClient> &client, const std::shared_ptr<Group> &group) override;
-            bool notifyServerGroupClientRemove(std::shared_ptr<ConnectedClient> invoker, std::shared_ptr<ConnectedClient> client, std::shared_ptr<Group> group) override;
 
-            bool notifyClientChannelGroupChanged(const std::shared_ptr<ConnectedClient> &invoker, const std::shared_ptr<ConnectedClient> &client, const std::shared_ptr<BasicChannel> &ptr, const std::shared_ptr<BasicChannel> &shared_ptr,
-                                                 const std::shared_ptr<Group> &group, bool lock_channel_tree) override;
+            bool notifyServerGroupClientAdd(std::optional<ts::command_builder> &anOptional,
+                                            const std::shared_ptr<ConnectedClient> &ptr,
+                                            const std::shared_ptr<ConnectedClient> &sharedPtr,
+                                            const GroupId &id) override;
+
+            bool notifyServerGroupClientRemove(std::optional<ts::command_builder> &anOptional,
+                                               const std::shared_ptr<ConnectedClient> &ptr,
+                                               const std::shared_ptr<ConnectedClient> &sharedPtr,
+                                               const GroupId &id) override;
+
+            bool notifyClientChannelGroupChanged(std::optional<ts::command_builder> &anOptional,
+                                                 const std::shared_ptr<ConnectedClient> &ptr,
+                                                 const std::shared_ptr<ConnectedClient> &sharedPtr, const ChannelId &id,
+                                                 const ChannelId &channelId, const GroupId &groupId) override;
 
             bool notifyChannelMoved(const std::shared_ptr<BasicChannel> &channel, ChannelId order, const std::shared_ptr<ConnectedClient> &invoker) override;
             bool notifyChannelCreate(const std::shared_ptr<BasicChannel> &channel, ChannelId orderId,

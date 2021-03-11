@@ -6,7 +6,7 @@
 #include "VirtualServerManager.h"
 #include "src/server/VoiceServer.h"
 #include "InstanceHandler.h"
-#include "InstanceHandler.h"
+#include "./groups/GroupManager.h"
 
 //TODO: When using the new command builder make sure you're using a std::deque as the underlying bulk type!
 
@@ -979,10 +979,13 @@ bool VirtualServerManager::createServerSnapshot(Command &cmd, shared_ptr<Virtual
             //List groups
             {
                 cmd[index]["server_groups"] = "";
-                for(const auto& group : server->group_manager()->availableServerGroups(false)) {
-                    cmd[index]["id"] = group->groupId();
-                    cmd[index]["name"] = group->name();
-                    if(!writePermissions(group->permissions(), cmd, index, version, permission::teamspeak::SERVER, error)) break;
+                auto server_groups = server->group_manager()->server_groups();
+                for(const auto& group : server_groups->available_groups(groups::GroupCalculateMode::LOCAL)) {
+                    cmd[index]["id"] = group->group_id();
+                    cmd[index]["name"] = group->display_name();
+                    if(!writePermissions(group->permissions(), cmd, index, version, permission::teamspeak::SERVER, error)) {
+                        break;
+                    }
                     cmd[index++]["end_group"] = "";
                 }
                 cmd[index++]["end_groups"] = "";
@@ -1001,10 +1004,13 @@ bool VirtualServerManager::createServerSnapshot(Command &cmd, shared_ptr<Virtual
             //List groups
             {
                 cmd[index]["channel_groups"] = "";
-                for(const auto& group : server->group_manager()->availableChannelGroups(false)) {
-                    cmd[index]["id"] = group->groupId();
-                    cmd[index]["name"] = group->name();
-                    if(!writePermissions(group->permissions(), cmd, index, version, permission::teamspeak::SERVER, error)) break;
+                auto server_groups = server->group_manager()->channel_groups();
+                for(const auto& group : server_groups->available_groups(groups::GroupCalculateMode::LOCAL)) {
+                    cmd[index]["id"] = group->group_id();
+                    cmd[index]["name"] = group->display_name();
+                    if(!writePermissions(group->permissions(), cmd, index, version, permission::teamspeak::SERVER, error)) {
+                        break;
+                    }
                     cmd[index++]["end_group"] = "";
                 }
                 cmd[index++]["end_groups"] = "";

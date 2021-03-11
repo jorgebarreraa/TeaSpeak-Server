@@ -976,8 +976,8 @@ bool VirtualServer::resetPermissions(std::string& new_permission_token) {
     std::map<GroupId, GroupId> server_group_mapping{};
     std::map<GroupId, GroupId> channel_group_mapping{};
     {
-        this->group_manager()->server_groups()->reset_groups(serverInstance->group_manager(), server_group_mapping);
-        this->group_manager()->channel_groups()->reset_groups(serverInstance->group_manager(), channel_group_mapping);
+        this->group_manager()->server_groups()->reset_groups(server_group_mapping);
+        this->group_manager()->channel_groups()->reset_groups(channel_group_mapping);
         this->group_manager()->assignments().reset_all();
     }
 
@@ -1041,6 +1041,8 @@ bool VirtualServer::resetPermissions(std::string& new_permission_token) {
 }
 
 void VirtualServer::ensureValidDefaultGroups() {
+    /* TODO: FIXME: Impl! */
+#if 0
     auto default_server_group = this->group_manager()->defaultGroup(GROUPTARGET_SERVER, true);
     if(!default_server_group) {
         logError(this->serverId, "Missing server's default server group! (Id: {})", this->properties()[property::VIRTUALSERVER_DEFAULT_SERVER_GROUP].value());
@@ -1077,6 +1079,7 @@ void VirtualServer::ensureValidDefaultGroups() {
         logError(this->serverId, "Using {} ({}) instead!", admin_channel_group->groupId(), admin_channel_group->name());
         this->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_ADMIN_GROUP] = admin_channel_group->groupId();
     }
+#endif
 }
 
 void VirtualServer::send_text_message(const std::shared_ptr<BasicChannel> &channel, const std::shared_ptr<ConnectedClient> &sender, const std::string &message) {

@@ -921,7 +921,7 @@ bool InstanceHandler::validate_default_groups() {
             auto& assignments = this->group_manager_->assignments();
             auto client_assignments = assignments.server_groups_of_client(GroupAssignmentCalculateMode::GLOBAL, this->globalServerAdmin->getClientDatabaseId());
             if(client_assignments.empty()) {
-                assignments.add_server_group(this->globalServerAdmin->getClientDatabaseId(), group_instance->group_id());
+                assignments.add_server_group(this->globalServerAdmin->getClientDatabaseId(), group_instance->group_id(), false);
             }
         }
     }

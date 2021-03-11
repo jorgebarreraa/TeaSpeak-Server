@@ -6,6 +6,7 @@
 #include <pipes/errors.h>
 #include <misc/std_unique_ptr.h>
 #include <log/LogUtils.h>
+#include "../../groups/GroupAssignmentManager.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -631,9 +632,6 @@ void QueryClient::disconnect_from_virtual_server(const std::string& reason) {
             this->currentChannel = nullptr;
         }
 
-        old_server->group_manager()->disableCache(this->getClientDatabaseId());
         this->loadDataForCurrentServer();
     }
-
-    serverInstance->group_manager()->enableCache(this->getClientDatabaseId());
 }

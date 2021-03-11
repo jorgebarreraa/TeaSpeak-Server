@@ -134,418 +134,19 @@ command_result ConnectedClient::handleCommandChannelUnsubscribeAll(Command &cmd)
 }
 
 command_result ConnectedClient::handleCommandChannelGroupAdd(Command &cmd) {
-    CMD_RESET_IDLE;
-    CMD_CHK_AND_INC_FLOOD_POINTS(5);
-    ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_channelgroup_create, 1);
-
-    auto group_manager = this->server ? this->server->group_manager() : serverInstance->group_manager();
-
-    log::GroupType log_group_type;
-    auto group_type = cmd["type"].as<groups::GroupType>();
-    switch (group_type) {
-        case groups::GroupType::GROUP_TYPE_QUERY:
-            ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
-            log_group_type = log::GroupType::QUERY;
-            break;
-
-        case groups::GroupType::GROUP_TYPE_TEMPLATE:
-            ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
-            log_group_type = log::GroupType::TEMPLATE;
-            break;
-
-        case groups::GroupType::GROUP_TYPE_NORMAL:
-            if (!this->server) {
-                return command_result{error::parameter_invalid, "you cant create normal groups on the template server!"};
-            }
-            log_group_type = log::GroupType::NORMAL;
-            break;
-
-        case groups::GroupType::GROUP_TYPE_UNKNOWN:
-        default:
-            return command_result{error::parameter_invalid, "type"};
-    }
-
-    std::shared_ptr<groups::ChannelGroup> group{};
-    auto result = group_manager->channel_groups()->create_group(group_type, cmd["name"].string(), group);
-    switch(result) {
-        case groups::GroupCreateResult::SUCCESS:
-            break;
-
-        case groups::GroupCreateResult::NAME_TOO_SHORT:
-        case groups::GroupCreateResult::NAME_TOO_LONG:
-            return command_result{error::parameter_invalid, "name"};
-
-        case groups::GroupCreateResult::NAME_ALREADY_IN_USED:
-            return command_result{error::group_name_inuse};
-
-        case groups::GroupCreateResult::DATABASE_ERROR:
-        default:
-            return command_result{error::vs_critical};
-    }
-    assert(group);
-    serverInstance->action_logger()->group_logger.log_group_create(this->getServerId(), this->ref(), log::GroupTarget::CHANNEL, log_group_type, group->group_id(), group->display_name(), 0, "");
-
-    {
-        ts::command_builder notify{this->notify_response_command("notifychannelgroupadded")};
-        notify.put_unchecked(0, "cgid", group->group_id());
-        this->sendCommand(notify);
-    }
-
-    if (group) {
-        group->permissions()->set_permission(permission::b_group_is_permanent, {1, 0}, permission::v2::set_value, permission::v2::do_nothing);
-        if (this->server) {
-            this->server->enqueue_notify_channel_group_list();
-        }
-    } else {
-        return command_result{error::group_invalid_id};
-    }
-    return command_result{error::ok};
+    return this->handleCommandGroupAdd(cmd, GroupTarget::GROUPTARGET_CHANNEL);
 }
 
-//name=Channel\sAdmin scgid=5 tcgid=4 type=1
 command_result ConnectedClient::handleCommandChannelGroupCopy(Command &cmd) {
-    CMD_RESET_IDLE;
-    CMD_CHK_AND_INC_FLOOD_POINTS(5);
-
-    auto ref_server = this->server;
-
-    auto group_manager = this->server ? this->server->group_manager() : serverInstance->group_manager();
-
-    auto source_group_id = cmd["scgid"].as<GroupId>();
-    auto source_group = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, source_group_id);
-
-    if (!source_group) {
-        return command_result{error::group_invalid_id, "invalid source group id"};
-    }
-
-    const auto group_type_modifiable = [&](groups::GroupType type) {
-        switch (type) {
-            case groups::GroupType::GROUP_TYPE_TEMPLATE:
-                if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_serverinstance_modify_templates, 0))) {
-                    return permission::b_serverinstance_modify_templates;
-                }
-
-                break;
-            case groups::GroupType::GROUP_TYPE_QUERY:
-                if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_serverinstance_modify_querygroup, 0))) {
-                    return permission::b_serverinstance_modify_querygroup;
-                }
-
-                break;
-
-            case groups::GroupType::GROUP_TYPE_NORMAL:
-                if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_channelgroup_create, 0))) {
-                    return permission::b_virtualserver_channelgroup_create;
-                }
-                break;
-
-            case groups::GroupType::GROUP_TYPE_UNKNOWN:
-            default:
-                break;
-        }
-        return permission::undefined;
-    };
-
-    {
-        auto result = group_type_modifiable(source_group->group_type());
-        if (result != permission::undefined) {
-            return command_result{result};
-        }
-    }
-
-    auto global_update = false;
-    if (cmd[0].has("tcgid") && cmd["tcgid"].as<GroupId>() != 0) {
-        //Copy an existing group
-        auto target_group_id = cmd["tcgid"].as<GroupId>();
-        auto target_group = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, target_group_id);
-        if (!target_group) {
-            return command_result{error::group_invalid_id, "invalid target group"};
-        }
-
-        if(!target_group->permission_granted(permission::i_channel_group_needed_modify_power, this->calculate_permission(permission::i_channel_group_modify_power, 0), true)) {
-            return ts::command_result{permission::i_channel_group_needed_modify_power};
-        }
-
-        {
-            auto result = group_type_modifiable(target_group->group_type());
-            if (result != permission::undefined) {
-                return command_result{result};
-            }
-        }
-
-        auto result = group_manager->channel_groups()->copy_group_permissions(source_group_id, target_group_id);
-        switch(result) {
-            case groups::GroupCopyResult::SUCCESS:
-                break;
-
-            case groups::GroupCopyResult::UNKNOWN_SOURCE_GROUP:
-                return command_result{error::vs_critical, "internal unknown source group"};
-
-            case groups::GroupCopyResult::UNKNOWN_TARGET_GROUP:
-                return command_result{error::vs_critical, "internal unknown target group"};
-
-            case groups::GroupCopyResult::DATABASE_ERROR:
-                return command_result{error::vs_critical, "database error"};
-
-            case groups::GroupCopyResult::NAME_ALREADY_IN_USE:
-                return command_result{error::group_name_inuse};
-
-            default:
-                return command_result{error::vs_critical};
-        }
-
-        log::GroupType log_group_type;
-        switch (target_group->group_type()) {
-            case groups::GroupType::GROUP_TYPE_QUERY:
-                log_group_type = log::GroupType::QUERY;
-                break;
-
-            case groups::GroupType::GROUP_TYPE_TEMPLATE:
-                log_group_type = log::GroupType::TEMPLATE;
-                break;
-
-            case groups::GroupType::GROUP_TYPE_NORMAL:
-            case groups::GroupType::GROUP_TYPE_UNKNOWN:
-            default:
-                log_group_type = log::GroupType::NORMAL;
-                break;
-        }
-
-        serverInstance->action_logger()->group_logger.log_group_permission_copy(target_group->group_type() != groups::GroupType::GROUP_TYPE_NORMAL ? 0 : this->getServerId(),
-                                                                                this->ref(), log::GroupTarget::CHANNEL, log_group_type, target_group->group_id(), target_group->display_name(), source_group->group_id(), source_group->display_name());
-
-
-        global_update = !this->server || !group_manager->channel_groups()->find_group(groups::GroupCalculateMode::LOCAL, target_group_id);
-    } else {
-        //Copy a new group
-        auto target_type = cmd["type"].as<groups::GroupType>();
-
-        log::GroupType log_group_type;
-        switch (target_type) {
-            case groups::GroupType::GROUP_TYPE_QUERY:
-                log_group_type = log::GroupType::QUERY;
-                break;
-
-            case groups::GroupType::GROUP_TYPE_TEMPLATE:
-                log_group_type = log::GroupType::TEMPLATE;
-                break;
-
-            case groups::GroupType::GROUP_TYPE_NORMAL:
-                log_group_type = log::GroupType::NORMAL;
-                break;
-
-            case groups::GroupType::GROUP_TYPE_UNKNOWN:
-            default:
-                return command_result{error::parameter_invalid, "type"};
-        }
-
-        {
-            auto result = group_type_modifiable(target_type);
-            if (result != permission::undefined) {
-                return command_result{result};
-            }
-        }
-
-        if (!ref_server && target_type == groups::GroupType::GROUP_TYPE_NORMAL) {
-            return command_result{error::parameter_invalid, "You cant create normal groups on the template server!"};
-        }
-
-        std::shared_ptr<groups::ChannelGroup> created_group{};
-        auto result = group_manager->channel_groups()->copy_group(source_group_id, target_type, cmd["name"].string(), created_group);
-        switch(result) {
-            case groups::GroupCopyResult::SUCCESS:
-                break;
-
-            case groups::GroupCopyResult::UNKNOWN_SOURCE_GROUP:
-                return command_result{error::vs_critical, "internal unknown source group"};
-
-            case groups::GroupCopyResult::UNKNOWN_TARGET_GROUP:
-                return command_result{error::vs_critical, "internal unknown target group"};
-
-            case groups::GroupCopyResult::DATABASE_ERROR:
-                return command_result{error::vs_critical, "database error"};
-
-            case groups::GroupCopyResult::NAME_ALREADY_IN_USE:
-                return command_result{error::group_name_inuse};
-
-            default:
-                return command_result{error::vs_critical};
-        }
-
-        assert(created_group);
-        serverInstance->action_logger()->group_logger.log_group_create(target_type != groups::GroupType::GROUP_TYPE_NORMAL ? 0 : this->getServerId(),
-                                                                       this->ref(), log::GroupTarget::CHANNEL, log_group_type, created_group->group_id(), cmd["name"], source_group->group_id(), source_group->display_name());
-
-        {
-            ts::command_builder notify{this->notify_response_command("notifychannelgroupcopied")};
-            notify.put_unchecked(0, "cgid", created_group->group_id());
-            this->sendCommand(notify);
-        }
-
-        global_update = !this->server;
-    }
-
-    for (const auto &server : (global_update ? serverInstance->getVoiceServerManager()->serverInstances() : deque<shared_ptr<VirtualServer>>{this->server})) {
-        if (server) {
-            server->enqueue_notify_channel_group_list();
-        }
-    }
-    return command_result{error::ok};
+    return this->handleCommandGroupCopy(cmd, GroupTarget::GROUPTARGET_CHANNEL);
 }
 
 command_result ConnectedClient::handleCommandChannelGroupRename(Command &cmd) {
-    CMD_RESET_IDLE;
-    CMD_CHK_AND_INC_FLOOD_POINTS(5);
-
-    auto group_manager = this->server ? this->server->group_manager() : serverInstance->group_manager();
-    auto channel_group = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, cmd["cgid"].as<GroupId>());
-    if (!channel_group) {
-        return command_result{error::group_invalid_id};
-    }
-
-    ACTION_REQUIRES_GROUP_PERMISSION(channel_group, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
-
-    auto type = channel_group->group_type();
-    log::GroupType log_group_type;
-    if (type == groups::GroupType::GROUP_TYPE_QUERY) {
-        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
-        log_group_type = log::GroupType::QUERY;
-    } else if (type == groups::GroupType::GROUP_TYPE_TEMPLATE) {
-        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
-        log_group_type = log::GroupType::TEMPLATE;
-    } else {
-        log_group_type = log::GroupType::NORMAL;
-    }
-
-    auto old_name = channel_group->display_name();
-    auto result = group_manager->channel_groups()->rename_group(channel_group->group_id(), cmd["name"].string());
-    switch(result) {
-        case groups::GroupRenameResult::SUCCESS:
-            break;
-
-        case groups::GroupRenameResult::INVALID_GROUP_ID:
-            return ts::command_result{error::vs_critical, "internal invalid group id"};
-
-        case groups::GroupRenameResult::NAME_INVALID:
-            return ts::command_result{error::parameter_invalid, "name"};
-
-        case groups::GroupRenameResult::NAME_ALREADY_USED:
-            return ts::command_result{error::group_name_inuse};
-
-        case groups::GroupRenameResult::DATABASE_ERROR:
-        default:
-            return ts::command_result{error::vs_critical};
-    }
-
-    serverInstance->action_logger()->group_logger.log_group_rename(this->getServerId(), this->ref(), log::GroupTarget::CHANNEL, log_group_type, channel_group->group_id(), channel_group->display_name(), old_name);
-    if (this->server) {
-        this->server->enqueue_notify_channel_group_list();
-    }
-
-    return command_result{error::ok};
+    return this->handleCommandGroupRename(cmd, GroupTarget::GROUPTARGET_CHANNEL);
 }
 
 command_result ConnectedClient::handleCommandChannelGroupDel(Command &cmd) {
-    CMD_RESET_IDLE;
-    CMD_CHK_AND_INC_FLOOD_POINTS(5);
-
-    auto ref_server = this->server;
-    auto group_manager = ref_server ? ref_server->group_manager() : serverInstance->group_manager();
-    auto channel_group = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, cmd["cgid"].as<GroupId>());
-    if (!channel_group) {
-        return command_result{error::group_invalid_id};
-    }
-
-    if(!channel_group->permission_granted(permission::i_channel_group_needed_modify_power, this->calculate_permission(permission::i_channel_group_modify_power, 0), true)) {
-        return command_result{permission::i_channel_group_needed_modify_power};
-    }
-
-    if (this->server) {
-        if (this->server->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP] == channel_group->group_id()) {
-            return command_result{error::parameter_invalid, "Could not delete default channel group!"};
-        }
-        if (this->server->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_ADMIN_GROUP] == channel_group->group_id()) {
-            return command_result{error::parameter_invalid, "Could not delete default channel admin group!"};
-        }
-    }
-
-    if (serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELDEFAULT_GROUP] == channel_group->group_id()) {
-        return command_result{error::parameter_invalid, "Could not delete instance default channel group!"};
-    }
-
-    if (serverInstance->properties()[property::SERVERINSTANCE_TEMPLATE_CHANNELADMIN_GROUP] == channel_group->group_id()) {
-        return command_result{error::parameter_invalid, "Could not delete instance default channel admin group!"};
-    }
-
-    log::GroupType log_group_type;
-    switch (channel_group->group_type()) {
-        case groups::GroupType::GROUP_TYPE_QUERY:
-            ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
-            log_group_type = log::GroupType::QUERY;
-            break;
-
-        case groups::GroupType::GROUP_TYPE_TEMPLATE:
-            ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
-            log_group_type = log::GroupType::TEMPLATE;
-            break;
-
-        case groups::GroupType::GROUP_TYPE_NORMAL:
-            ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_channelgroup_delete, 1);
-            log_group_type = log::GroupType::NORMAL;
-            break;
-
-        case groups::GroupType::GROUP_TYPE_UNKNOWN:
-        default:
-            return ts::command_result{error::vs_critical};
-    }
-
-    if (!cmd["force"].as<bool>()) {
-        if(!group_manager->assignments().is_channel_group_empty(channel_group->group_id())) {
-            return command_result{error::group_not_empty};
-        }
-    }
-
-    auto result = group_manager->channel_groups()->delete_group(channel_group->group_id());
-    switch(result) {
-        case groups::GroupDeleteResult::SUCCESS:
-            break;
-
-        case groups::GroupDeleteResult::INVALID_GROUP_ID:
-        case groups::GroupDeleteResult::DATABASE_ERROR:
-        default:
-            return ts::command_result{error::vs_critical};
-    }
-
-    serverInstance->action_logger()->group_logger.log_group_delete(this->getServerId(), this->ref(), log::GroupTarget::SERVER, log_group_type, channel_group->group_id(), channel_group->display_name());
-    if(ref_server) {
-        auto channel_group_id = channel_group->group_id();
-
-        std::deque<std::shared_ptr<ConnectedClient>> affected_clients{};
-        this->server->forEachClient([&](std::shared_ptr<ConnectedClient> client) {
-            /* TODO: It might be faster to query all clients of the group and search within that list only */
-            auto assigned_group = group_manager->assignments().exact_channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, client->getClientDatabaseId(), client->getChannelId());
-            if(assigned_group.has_value() && assigned_group->group_id == channel_group_id) {
-                affected_clients.push_back(client);
-            }
-        });
-
-        ref_server->enqueue_notify_channel_group_list();
-        ref_server->group_manager()->assignments().handle_channel_group_deleted(channel_group_id);
-
-        for(const auto& client : affected_clients) {
-            /*
-             * Now we can enqueue all the updates since handle_channel_group_deleted has already been called.
-             * If not done in that order, the group might already got updated before we actiually deleted it from the group manager.
-             */
-            client->task_update_displayed_groups.enqueue();
-            client->task_update_needed_permissions.enqueue();
-            client->task_update_channel_client_properties.enqueue();
-        }
-
-        ref_server->tokenManager->handle_channel_group_deleted(channel_group_id);
-    }
-
-    return command_result{error::ok};
+    return this->handleCommandGroupDel(cmd, GroupTarget::GROUPTARGET_CHANNEL);
 }
 
 command_result ConnectedClient::handleCommandChannelGroupList(Command &) {
@@ -614,95 +215,39 @@ command_result ConnectedClient::handleCommandChannelGroupPermList(Command &cmd) 
 command_result ConnectedClient::handleCommandChannelGroupAddPerm(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
+    auto group_id = cmd["cgid"].as<GroupId>();
+
+    std::shared_ptr<groups::ChannelGroupManager> owning_manager{};
     auto group_manager = this->server ? this->server->group_manager() : serverInstance->group_manager();
-    auto channelGroup = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, cmd["cgid"].as<GroupId>());
-    if (!channelGroup) {
-        return command_result{error::group_invalid_id};
-    }
-    ACTION_REQUIRES_GROUP_PERMISSION(channelGroup, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
+    auto group = group_manager->channel_groups()->find_group_ext(owning_manager, groups::GroupCalculateMode::GLOBAL, group_id);
 
-    ts::command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
-    if (!pparser.validate(this->ref(), 0)) {
-        return pparser.build_command_result();
+    if(!group) {
+        return ts::command_result{error::group_invalid_id};
     }
 
-    bool updateList{false};
-    for (const auto &ppermission : pparser.iterate_valid_permissions()) {
-        ppermission.apply_to(channelGroup->permissions(), permission::v2::PermissionUpdateType::set_value);
-        ppermission.log_update(serverInstance->action_logger()->permission_logger,
-                               this->getServerId(),
-                               this->ref(),
-                               log::PermissionTarget::CHANNEL_GROUP,
-                               permission::v2::PermissionUpdateType::set_value,
-                               0, "",
-                               channelGroup->group_id(), channelGroup->display_name());
+    ACTION_REQUIRES_GROUP_PERMISSION(group, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
 
-        updateList |= ppermission.is_group_property();
-    }
-
-    if (this->server) {
-        if (updateList) {
-            this->server->enqueue_notify_channel_group_list();
-        }
-
-        this->server->forEachClient([channelGroup](shared_ptr<ConnectedClient> cl) {
-            unique_lock client_channel_lock(cl->channel_lock); /* while we're updating groups we dont want to change anything! */
-            if (cl->channelGroupAssigned(channelGroup, cl->getChannel())) {
-                cl->task_update_needed_permissions.enqueue();
-                cl->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
-            }
-            client_channel_lock.unlock();
-
-            cl->task_update_channel_client_properties.enqueue();
-        });
-    }
-
-    return pparser.build_command_result();
+    auto target_server = group_manager->channel_groups() == owning_manager ? this->server : nullptr;
+    return this->executeGroupPermissionEdit(cmd, { group }, target_server, permission::v2::PermissionUpdateType::set_value);
 }
 
 command_result ConnectedClient::handleCommandChannelGroupDelPerm(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
+    auto group_id = cmd["cgid"].as<GroupId>();
+
+    std::shared_ptr<groups::ChannelGroupManager> owning_manager{};
     auto group_manager = this->server ? this->server->group_manager() : serverInstance->group_manager();
-    auto channelGroup = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, cmd["cgid"].as<GroupId>());
-    if (!channelGroup) {
-        return command_result{error::group_invalid_id};
-    }
-    ACTION_REQUIRES_GROUP_PERMISSION(channelGroup, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
+    auto group = group_manager->channel_groups()->find_group_ext(owning_manager, groups::GroupCalculateMode::GLOBAL, group_id);
 
-    ts::command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
-    if (!pparser.validate(this->ref(), 0))
-        return pparser.build_command_result();
-
-    bool updateList{false};
-    for (const auto &ppermission : pparser.iterate_valid_permissions()) {
-        ppermission.apply_to(channelGroup->permissions(), permission::v2::PermissionUpdateType::delete_value);
-        ppermission.log_update(serverInstance->action_logger()->permission_logger,
-                               this->getServerId(),
-                               this->ref(),
-                               log::PermissionTarget::CHANNEL_GROUP,
-                               permission::v2::PermissionUpdateType::delete_value,
-                               0, "",
-                               channelGroup->group_id(), channelGroup->display_name());
-        updateList |= ppermission.is_group_property();
+    if(!group) {
+        return ts::command_result{error::group_invalid_id};
     }
 
-    if (this->server) {
-        if (updateList)
-            this->server->enqueue_notify_channel_group_list();
-        this->server->forEachClient([channelGroup](shared_ptr<ConnectedClient> cl) {
-            unique_lock client_channel_lock(cl->channel_lock); /* while we're updating groups we dont want to change anything! */
-            if (cl->channelGroupAssigned(channelGroup, cl->getChannel())) {
-                cl->task_update_needed_permissions.enqueue();
-                cl->join_state_id++; /* join permission may changed, all channels need to be recalculate dif needed */
-            }
-            client_channel_lock.unlock();
+    ACTION_REQUIRES_GROUP_PERMISSION(group, permission::i_channel_group_needed_modify_power, permission::i_channel_group_modify_power, true);
 
-            cl->task_update_channel_client_properties.enqueue();
-        });
-    }
-
-    return pparser.build_command_result();
+    auto target_server = group_manager->channel_groups() == owning_manager ? this->server : nullptr;
+    return this->executeGroupPermissionEdit(cmd, { group }, target_server, permission::v2::PermissionUpdateType::delete_value);
 }
 
 //TODO: Test if parent or previous is deleted!
@@ -2236,7 +1781,7 @@ command_result ConnectedClient::handleCommandChannelAddPerm(Command &cmd) {
 
     ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_channel_needed_permission_modify_power, permission::i_channel_permission_modify_power, true);
 
-    ts::command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser pparser{cmd, true};
     if (!pparser.validate(this->ref(), channel->channelId())) {
         return pparser.build_command_result();
     }
@@ -2315,7 +1860,7 @@ command_result ConnectedClient::handleCommandChannelDelPerm(Command &cmd) {
 
     ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_channel_needed_permission_modify_power, permission::i_channel_permission_modify_power, true);
 
-    ts::command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser pparser{cmd, false};
     if (!pparser.validate(this->ref(), channel->channelId()))
         return pparser.build_command_result();
 
@@ -2428,7 +1973,7 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
         ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, required_permissions, channel_id);
     }
 
-    ts::command::bulk_parser::PermissionBulksParser<false> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser pparser{cmd, false};
     if (!pparser.validate(this->ref(), channel->channelId()))
         return pparser.build_command_result();
 
@@ -2495,7 +2040,7 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
     auto required_permissions = this->server->calculate_permission(permission::i_client_needed_permission_modify_power, cmd["cldbid"], ClientType::CLIENT_TEAMSPEAK, channel_id);
     ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, required_permissions, channel_id);
 
-    ts::command::bulk_parser::PermissionBulksParser<true> pparser{cmd};
+    ts::command::bulk_parser::PermissionBulksParser pparser{cmd, true};
     if (!pparser.validate(this->ref(), channel->channelId()))
         return pparser.build_command_result();
 

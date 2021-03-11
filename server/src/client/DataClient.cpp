@@ -8,6 +8,8 @@
 #include "../groups/GroupManager.h"
 #include "../groups/GroupAssignmentManager.h"
 
+#include "../PermissionCalculator.h"
+
 using namespace std;
 using namespace ts;
 using namespace ts::server;
@@ -138,6 +140,12 @@ bool DataClient::loadDataForCurrentServer() {
         this->properties()[property::CLIENT_UNREAD_MESSAGES] = ref_server->letters->unread_letter_count(this->getUid());
     }
 
+    if(this->server) {
+        this->temporary_assignments_lock = server->group_manager()->assignments().create_tmp_assignment_lock(this->getClientDatabaseId());
+    } else {
+        this->temporary_assignments_lock = serverInstance->group_manager()->assignments().create_tmp_assignment_lock(this->getClientDatabaseId());
+    }
+
     return true;
 }
 
@@ -145,40 +153,16 @@ std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlag
         const std::deque<permission::PermissionType> &permissions,
         ChannelId channel,
         bool granted,
-        std::shared_ptr<CalculateCache> cache) {
-    if(permissions.empty()) {
-        return {};
-    }
+        std::shared_ptr<CalculateCache>) {
 
-    if(!cache) {
-        cache = std::make_shared<CalculateCache>();
-    }
-
-    if(!cache->client_permissions) {
-        /* so we don't have to load that shit later */
-        cache->client_permissions = this->clientPermissions;
-    }
-
-    if(channel == -1) {
-        auto current_channel = this->currentChannel;
-        channel = current_channel ? current_channel->channelId() : 0;
-    }
-
-    auto ref_server = this->server;
-    if(ref_server) {
-        return ref_server->calculate_permissions(permissions, this->getClientDatabaseId(), this->getType(), channel, granted, cache);
-    } else {
-        return serverInstance->permission_helper().calculate_permissions(permissions, this->getClientDatabaseId(), this->getType(), channel, granted, cache);
-    }
+    ts::server::ClientPermissionCalculator calculator{this, channel};
+    return calculator.calculate_permissions(permissions, granted);
 }
 
 permission::v2::PermissionFlaggedValue DataClient::calculate_permission(
-        permission::PermissionType permission, ChannelId channel, bool granted, std::shared_ptr<CalculateCache> cache) {
-    auto result = this->calculate_permissions({permission}, channel, granted, cache);
-    if(result.empty()) {
-        return {0, false};
-    }
-    return result.back().second;
+        permission::PermissionType permission, ChannelId channel, bool granted, std::shared_ptr<CalculateCache>) {
+    ts::server::ClientPermissionCalculator calculator{this, channel};
+    return calculator.calculate_permission(permission, granted);
 }
 
 std::vector<std::shared_ptr<groups::ServerGroup>> DataClient::assignedServerGroups() {
@@ -208,17 +192,16 @@ std::vector<std::shared_ptr<groups::ServerGroup>> DataClient::assignedServerGrou
     return result;
 }
 
-std::shared_ptr<groups::ChannelGroup> DataClient::assignedChannelGroup(const std::shared_ptr<BasicChannel> &channel) {
+std::shared_ptr<groups::ChannelGroup> DataClient::assignedChannelGroup(std::shared_ptr<BasicChannel> &channel) {
     auto ref_server = this->server;
     assert(channel);
     if(!channel || !ref_server) {
         return nullptr;
     }
 
-    std::shared_ptr<BasicChannel> inherited_channel{channel};
-
+    std::shared_ptr<BasicChannel> original_channel{channel};
     auto group_manager = ref_server ? ref_server->group_manager() : serverInstance->group_manager();
-    auto assigned_group_id = group_manager->assignments().calculate_channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->getClientDatabaseId(), inherited_channel);
+    auto assigned_group_id = group_manager->assignments().calculate_channel_group_of_client(groups::GroupAssignmentCalculateMode::GLOBAL, this->getClientDatabaseId(), channel);
 
     std::shared_ptr<groups::ChannelGroup> result{};
     if(assigned_group_id.has_value()) {
@@ -227,6 +210,7 @@ std::shared_ptr<groups::ChannelGroup> DataClient::assignedChannelGroup(const std
 
     if(!result) {
         result = ref_server->default_channel_group();
+        channel = original_channel;
     }
 
     assert(result);
@@ -252,7 +236,8 @@ bool DataClient::channelGroupAssigned(const shared_ptr<groups::ChannelGroup> &gr
         return false;
     }
 
-    return this->assignedChannelGroup(channel) == group;
+    std::shared_ptr<BasicChannel> interited_channel{channel};
+    return this->assignedChannelGroup(interited_channel) == group;
 }
 
 std::string DataClient::getAvatarId() {

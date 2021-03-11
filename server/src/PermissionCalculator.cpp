@@ -19,10 +19,18 @@ ClientPermissionCalculator::ClientPermissionCalculator(DataClient *client, Chann
 
     auto server = client->getServer();
     if(server && channel_id > 0) {
-        std::shared_lock channel_lock{server->get_channel_tree_lock()};
-        auto channel = server->getChannelTree()->findChannel(channel_id);
-        channel_lock.unlock();
+        std::shared_ptr<BasicChannel> channel{};
+        try {
+            std::shared_lock channel_lock{server->get_channel_tree_lock()};
+            channel = server->getChannelTree()->findChannel(channel_id);
+        } catch (std::system_error& e) {
+            if(e.code() != std::errc::resource_deadlock_would_occur) {
+                throw;
+            }
 
+            /* tree already write locked, no need to lock it again */
+            channel = server->getChannelTree()->findChannel(channel_id);
+        }
         if(channel) {
             this->channel_permissions = channel->permissions();
         }
@@ -56,10 +64,18 @@ ClientPermissionCalculator::ClientPermissionCalculator(
         this->group_manager_ = server->group_manager();
         this->default_channel_group = [server]{ return server->default_channel_group(); };
 
-        std::shared_lock channel_lock{server->get_channel_tree_lock()};
-        auto channel = server->getChannelTree()->findChannel(channel_id);
-        channel_lock.unlock();
+        std::shared_ptr<BasicChannel> channel{};
+        try {
+            std::shared_lock channel_lock{server->get_channel_tree_lock()};
+            channel = server->getChannelTree()->findChannel(channel_id);
+        } catch (std::system_error& e) {
+            if(e.code() != std::errc::resource_deadlock_would_occur) {
+                throw;
+            }
 
+            /* tree already write locked, no need to lock it again */
+            channel = server->getChannelTree()->findChannel(channel_id);
+        }
         if(channel) {
             this->channel_permissions = channel->permissions();
         }

@@ -120,10 +120,11 @@ namespace ts {
                 std::deque<std::shared_ptr<BasicChannel>> unsubscribeChannel(const std::deque<std::shared_ptr<BasicChannel>>& target, bool lock_channel);
 
                 bool isClientVisible(const std::shared_ptr<ConnectedClient>&, bool /* lock channel lock */);
-                inline std::deque<std::weak_ptr<ConnectedClient>> getVisibleClients(bool lock_channel){
+                inline std::deque<std::weak_ptr<ConnectedClient>> getVisibleClients(bool lock_channel) {
                     std::shared_lock lock(this->channel_lock, std::defer_lock);
-                    if(lock_channel)
+                    if(lock_channel) {
                         lock.lock();
+                    }
                     return this->visibleClients;
                 }
 
@@ -162,20 +163,44 @@ namespace ts {
                 inline void sendChannelMessage(const std::shared_ptr<ConnectedClient>& sender, const std::string& textMessage){
                     this->notifyTextMessage(ChatMessageMode::TEXTMODE_CHANNEL, sender, this->currentChannel ? this->currentChannel->channelId() : 0, 0, std::chrono::system_clock::now(), textMessage);
                 }
-                //Group Client Groups
-                virtual bool notifyServerGroupClientAdd(const std::shared_ptr<ConnectedClient> &invoker, const std::shared_ptr<ConnectedClient> &client, const std::shared_ptr<Group> &group);
-                virtual bool notifyServerGroupClientRemove(std::shared_ptr<ConnectedClient> invoker, std::shared_ptr<ConnectedClient> client, std::shared_ptr<Group> group);
-                /* invalid client id causes error: invalid clientID */
-                /* invalid channel id causes error: invalid channelID */
-                /* an invalid channel or not a client's channel causes: invalid channelID */
+
+                /**
+                 * Notify the client that a client has received a new server group.
+                 * If the target client isn't visible no notify will be send.
+                 *
+                 * Note:
+                 * 1. This method will lock the channel tree in shared mode!
+                 * 2. For TS3 clients if the client isn't in view the client will disconnect.
+                 */
+                virtual bool notifyServerGroupClientAdd(std::optional<ts::command_builder>& /* generated notify */, const std::shared_ptr<ConnectedClient> &/* invoker */, const std::shared_ptr<ConnectedClient> &/* target client */, const GroupId& /* group id */);
+
+                /**
+                 * Notify the client that a client has removed a server group.
+                 * If the target client isn't visible no notify will be send.
+                 *
+                 * Note:
+                 * 1. This method will lock the channel tree in shared mode!
+                 * 2. For TS3 clients if the client isn't in view the client will disconnect.
+                 */
+                virtual bool notifyServerGroupClientRemove(std::optional<ts::command_builder>& /* generated notify */, const std::shared_ptr<ConnectedClient> &/* invoker */, const std::shared_ptr<ConnectedClient> &/* target client */, const GroupId& /* group id */);
+
+                /**
+                 * Notify that a client has received a new channel group.
+                 * If the target client isn't visible no notify will be send.
+                 *
+                 * Note:
+                 * 1. This method will lock the channel tree in shared mode!
+                 * 2. For TS3 clients if the client isn't in view the client will disconnect.
+                 */
                 virtual bool notifyClientChannelGroupChanged(
-                        const std::shared_ptr<ConnectedClient>& invoker,
-                        const std::shared_ptr<ConnectedClient>& client,
-                        const std::shared_ptr<BasicChannel>& /*channel*/,
-                        const std::shared_ptr<BasicChannel>& /*inherited channel*/,
-                        const std::shared_ptr<Group>& group,
-                        bool lock_channel_tree /* server channel tree AND client tree must be at least read locked! */
+                        std::optional<ts::command_builder>& /* generated notify */,
+                        const std::shared_ptr<ConnectedClient>& /* invoker */,
+                        const std::shared_ptr<ConnectedClient>& /* target client */,
+                        const ChannelId& /* channel */,
+                        const ChannelId& /* inherited channel */,
+                        const GroupId& /* group id */
                 );
+
                 //Group channel
                 virtual bool notifyChannelMoved(const std::shared_ptr<BasicChannel> &channel, ChannelId order, const std::shared_ptr<ConnectedClient> &invoker);
                 virtual bool notifyChannelDescriptionChanged(std::shared_ptr<BasicChannel> channel);
@@ -306,6 +331,8 @@ namespace ts {
                 bool update_client_needed_permissions();
 
                 /**
+                 * Note: `server_groups_changed` and `channel_group_changed` could be equal.
+                 *        If so it will be true if any changes have been made.
                  * Attention: This method should never be called directly!
                  *            Use `task_update_displayed_groups` instead to schedule an update.
                  */
@@ -696,6 +723,13 @@ namespace ts {
                         return std::string(notify);
                     return "";
                 }
+
+                command_result handleCommandGroupAdd(Command&, GroupTarget);
+                command_result handleCommandGroupCopy(Command&, GroupTarget);
+                command_result handleCommandGroupRename(Command&, GroupTarget);
+                command_result handleCommandGroupDel(Command&, GroupTarget);
+
+                command_result executeGroupPermissionEdit(Command&, const std::vector<std::shared_ptr<groups::Group>>& /* groups */, const std::shared_ptr<VirtualServer>& /* target server */, permission::v2::PermissionUpdateType /* mode */);
         };
 
         template <typename T>

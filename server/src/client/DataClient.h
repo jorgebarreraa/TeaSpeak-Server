@@ -22,6 +22,7 @@ namespace ts {
         namespace groups {
             class ServerGroup;
             class ChannelGroup;
+            typedef void TemporaryAssignmentsLock;
         }
 
         class DataClient {
@@ -68,7 +69,7 @@ namespace ts {
                 );
 
                 virtual std::vector<std::shared_ptr<groups::ServerGroup>> assignedServerGroups();
-                virtual std::shared_ptr<groups::ChannelGroup> assignedChannelGroup(const std::shared_ptr<BasicChannel> &);
+                virtual std::shared_ptr<groups::ChannelGroup> assignedChannelGroup(std::shared_ptr<BasicChannel> &);
                 virtual bool serverGroupAssigned(const std::shared_ptr<groups::ServerGroup> &);
                 virtual bool channelGroupAssigned(const std::shared_ptr<groups::ChannelGroup> &, const std::shared_ptr<BasicChannel> &);
 
@@ -106,6 +107,7 @@ namespace ts {
                 std::shared_ptr<PropertyManager> _properties;
 
                 std::shared_ptr<BasicChannel> currentChannel = nullptr;
+                std::shared_ptr<groups::TemporaryAssignmentsLock> temporary_assignments_lock{};
         };
     }
 }
