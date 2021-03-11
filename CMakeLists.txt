@@ -8,7 +8,7 @@ set(TEASPEAK_SERVER ON)
 
 #end now
 #set(MEMORY_DEBUG_FLAGS " -fsanitize=leak -fsanitize=address -fstack-protector-all ")
-set(MEMORY_DEBUG_FLAGS "-fsanitize=address -fstack-protector-all")
+#set(MEMORY_DEBUG_FLAGS "-fsanitize=address -fstack-protector-all")
 #set(MEMORY_DEBUG_FLAGS "-fstack-protector-all")
 #set(MEMORY_DEBUG_FLAGS " -fsanitize=address -static-libasan")
 
