@@ -79,7 +79,7 @@ namespace ts::server {
             virtual command_result handleCommandBroadcastVideoConfigure(Command &);
 
             void triggerVoiceEnd();
-            inline void updateSpeak(bool onlyUpdate, const std::chrono::system_clock::time_point &time);
+            void updateSpeak(bool onlyUpdate, const std::chrono::system_clock::time_point &time);
             std::chrono::milliseconds speak_accuracy{1000};
 
             std::mutex speak_mutex;

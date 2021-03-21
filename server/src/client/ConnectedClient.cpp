@@ -384,7 +384,8 @@ std::deque<std::shared_ptr<BasicChannel>> ConnectedClient::unsubscribeChannel(co
 }
 
 bool ConnectedClient::isClientVisible(const std::shared_ptr<ts::server::ConnectedClient>& client, bool lock) {
-    for(const auto& entry : this->getVisibleClients(lock))
+    auto client_list = this->getVisibleClients(lock);
+    for(const auto& entry : client_list)
         if(entry.lock() == client)
             return true;
     return false;

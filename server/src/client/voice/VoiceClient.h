@@ -115,6 +115,7 @@ namespace ts {
                 command_result handleCommandClientDisconnect(Command&);
 
                 //Locked by finalDisconnect, disconnect and close connection
+                std::mutex flush_thread_mutex{};
                 std::shared_ptr<std::thread> flushing_thread;
 
                 std::unique_ptr<ServerCommandQueue> server_command_queue_{};

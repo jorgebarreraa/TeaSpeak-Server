@@ -24,11 +24,11 @@ CryptSetupHandler::CryptSetupHandler(VoiceClientConnection *connection) : connec
 CryptSetupHandler::CommandHandleResult CryptSetupHandler::handle_command(const std::string_view &payload) {
     std::variant<ts::command_result, CommandHandleResult>(CryptSetupHandler::*command_handler)(const ts::command_parser&) = nullptr;
 
-    if(payload.starts_with("clientinitiv")) {
+    if(payload.starts_with("clientinitiv ")) {
         command_handler = &CryptSetupHandler::handleCommandClientInitIv;
-    } else if(payload.starts_with("clientek")) {
+    } else if(payload.starts_with("clientek ")) {
         command_handler = &CryptSetupHandler::handleCommandClientEk;
-    } else if(payload.starts_with("clientinit")) {
+    } else if(payload.starts_with("clientinit ")) {
         command_handler = &CryptSetupHandler::handleCommandClientInit;
     }
 
@@ -262,7 +262,6 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientEk(const 
 
         auto pflags = protocol::PacketFlag::NewProtocol;
         this->connection->send_packet(protocol::PacketType::ACK, (protocol::PacketFlags) pflags, buffer, 2);
-        //Send the encrypted acknowledge (most the times the second packet; If not we're going into the resend loop)
         //We cant use the send_packet_acknowledge function since it sends the acknowledge unencrypted
     }
 

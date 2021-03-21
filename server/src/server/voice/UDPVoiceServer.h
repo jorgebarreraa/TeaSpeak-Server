@@ -59,7 +59,7 @@ namespace ts::server::server::udp {
     };
 
     struct ServerEventLoops {
-        event_base* event_base{nullptr};
+        struct event_base* event_base{nullptr};
         std::thread dispatch_thread{};
     };
 

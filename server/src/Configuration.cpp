@@ -1534,45 +1534,45 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
         }
 
         {
-            CREATE_BINDING("webrtc.port_min", 0);
+            CREATE_BINDING("webrtc.port_min", FLAG_RELOADABLE);
             BIND_INTEGRAL(config::web::webrtc_port_min, 50000, 0, 65535);
             ADD_DESCRIPTION("Define the port range within the web client and TeaClient operates in");
             ADD_DESCRIPTION("A port of zero stands for no limit");
             ADD_NOTE("These ports must opened to use the voice bridge (Protocol: UDP)");
         }
         {
-            CREATE_BINDING("webrtc.port_max", 0);
+            CREATE_BINDING("webrtc.port_max", FLAG_RELOADABLE);
             BIND_INTEGRAL(config::web::webrtc_port_max, 56000, 0, 65535);
             ADD_DESCRIPTION("Define the port range within the web client and TeaClient operates in");
             ADD_DESCRIPTION("A port of zero stands for no limit");
             ADD_NOTE("These ports must opened to use the voice bridge (Protocol: UDP)");
         }
         {
-            CREATE_BINDING("webrtc.stun.enabled", 0);
+            CREATE_BINDING("webrtc.stun.enabled", FLAG_RELOADABLE);
             BIND_INTEGRAL(config::web::stun_enabled, true, false, true);
             ADD_DESCRIPTION("Whatever to use a STUN server");
             ADD_NOTE_RELOADABLE();
         }
         {
-            CREATE_BINDING("webrtc.stun.host", 0);
+            CREATE_BINDING("webrtc.stun.host", FLAG_RELOADABLE);
             BIND_STRING(config::web::stun_host, "stun.l.google.com");
             ADD_DESCRIPTION("The address of the stun server to use.");
             ADD_NOTE_RELOADABLE();
         }
         {
-            CREATE_BINDING("webrtc.stun.port", 0);
+            CREATE_BINDING("webrtc.stun.port", FLAG_RELOADABLE);
             BIND_INTEGRAL(config::web::stun_port, 19302, 1, 0xFFFF);
             ADD_DESCRIPTION("Port of the stun server");
             ADD_NOTE_RELOADABLE();
         }
         {
-            CREATE_BINDING("webrtc.udp", 0);
+            CREATE_BINDING("webrtc.udp", FLAG_RELOADABLE);
             BIND_INTEGRAL(config::web::udp_enabled, true, false, true);
             ADD_DESCRIPTION("Enable UDP for theweb client");
             ADD_NOTE_RELOADABLE();
         }
         {
-            CREATE_BINDING("webrtc.tcp", 0);
+            CREATE_BINDING("webrtc.tcp", FLAG_RELOADABLE);
             BIND_INTEGRAL(config::web::tcp_enabled, true, false, true);
             ADD_DESCRIPTION("Enable TCP for theweb client");
             ADD_NOTE_RELOADABLE();

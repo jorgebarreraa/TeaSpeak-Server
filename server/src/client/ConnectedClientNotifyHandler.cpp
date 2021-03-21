@@ -442,6 +442,8 @@ bool ConnectedClient::notifyClientMoved(const shared_ptr<ConnectedClient> &clien
     assert(client->getClientId() > 0);
     assert(client->currentChannel);
     assert(target_channel);
+    sassert(mutex_shared_locked(this->channel_lock));
+    sassert(mutex_shared_locked(client->channel_lock));
     assert(this->isClientVisible(client, false) || &*client == this);
 
     Command mv("notifyclientmoved");
@@ -465,6 +467,7 @@ bool ConnectedClient::notifyClientUpdated(const std::shared_ptr<ConnectedClient>
         channel_lock.lock();
     }
 
+    sassert(mutex_shared_locked(this->channel_lock));
     if(!this->isClientVisible(client, false) && client != this)
         return false;
 
@@ -627,6 +630,7 @@ bool ConnectedClient::notifyClientEnterView(const std::shared_ptr<ConnectedClien
     sassert(client && client->getClientId() > 0);
     sassert(to);
     sassert(!lock_channel_tree); /* we don't support locking */
+    sassert(mutex_locked(this->channel_lock));
     sassert(!this->isClientVisible(client, false) || &*client == this);
 
     switch (reasonId) {

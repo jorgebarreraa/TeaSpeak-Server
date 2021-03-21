@@ -494,7 +494,7 @@ command_result ConnectedClient::handleCommandServerGroupAddClient(Command &cmd) 
         );
     }
 
-    return command_result{error::ok};
+    return ts::command_result{std::move(result)};
 }
 
 command_result ConnectedClient::handleCommandServerGroupDelClient(Command &cmd) {
@@ -618,7 +618,7 @@ command_result ConnectedClient::handleCommandServerGroupDelClient(Command &cmd) 
         );
     }
 
-    return command_result{error::ok};
+    return ts::command_result{std::move(result)};
 }
 
 command_result ConnectedClient::handleCommandServerGroupPermList(Command &cmd) {

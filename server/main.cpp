@@ -486,7 +486,7 @@ int main(int argc, char** argv) {
         logCriticalFmt(true, LOG_GENERAL, "Could not initialize SQL!");
         if(errorMessage.find("database is locked") != string::npos) {
             logCriticalFmt(true, LOG_GENERAL, "----------------------------[ ATTENTION ]----------------------------");
-            logCriticalFmt(true, LOG_GENERAL, "{:^69}", "You're database is already in use!");
+            logCriticalFmt(true, LOG_GENERAL, "{:^69}", "Your database is already in use!");
             logCriticalFmt(true, LOG_GENERAL, "{:^69}", "Stop the other instance first!");
             logCriticalFmt(true, LOG_GENERAL, "----------------------------[ ATTENTION ]----------------------------");
         } else {

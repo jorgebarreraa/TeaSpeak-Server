@@ -664,6 +664,7 @@ bool ConnectedClient::handle_text_command(
             TLEN(4);
 
             try {
+                /*
                 auto type = stol(arguments[1]);
                 auto generation = stol(arguments[2]);
                 auto pid = stol(arguments[3]);
@@ -671,7 +672,6 @@ bool ConnectedClient::handle_text_command(
                 auto vc = dynamic_pointer_cast<VoiceClient>(this->ref());
                 if(!vc) return false;
 
-                /*
                 auto& genestis = vc->getConnection()->get_incoming_generation_estimators();
                 if(type >= genestis.size()) {
                     send_message(this->ref(), "Invalid type");

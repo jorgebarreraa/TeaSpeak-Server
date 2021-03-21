@@ -51,9 +51,12 @@ VoiceClient::~VoiceClient() {
     delete this->connection;
     this->connection = nullptr;
 
-    if(this->flushing_thread) {
-        logCritical(this->getServerId(), "Deleting a VoiceClient which should still be hold within the flush thread!");
-        this->flushing_thread->detach();
+    {
+        std::lock_guard fthread_lock{this->flush_thread_mutex};
+        if(this->flushing_thread) {
+            logCritical(this->getServerId(), "Deleting a VoiceClient which should still be hold within the flush thread!");
+            this->flushing_thread->detach();
+        }
     }
 
     memtrack::freed<VoiceClient>(this);
@@ -194,13 +197,15 @@ bool VoiceClient::close_connection(const system_clock::time_point &timeout) {
     }
 
     debugMessage(this->getServerId(), "{} Closing voice client connection. (Flush: {})", CLIENT_STR_LOG_PREFIX, flush);
+
+    std::lock_guard fthread_lock{this->flush_thread_mutex};
     //TODO: Move this out into a thread pool?
     if(this->flushing_thread && this->flushing_thread->joinable()) {
         logCritical(LOG_GENERAL, "VoiceClient::close_connection reached flushing thread with an active old handle. Ignoring request.");
         return true;
     }
 
-    this->flushing_thread = std::make_shared<std::thread>([this, self_lock, timeout, flush]{
+    auto flush_thread = std::make_shared<std::thread>([this, self_lock, timeout, flush]{
         {
             /* Await that all commands have been processed. It does not make sense to unregister the client while command handling. */
             std::lock_guard cmd_lock{this->command_lock};
@@ -235,7 +240,8 @@ bool VoiceClient::close_connection(const system_clock::time_point &timeout) {
             this->finalDisconnect();
     });
 
-    threads::name(*this->flushing_thread, "Flush thread VC");
+    this->flushing_thread = flush_thread;
+    threads::name(*flush_thread, "Flush thread VC");
     return true;
 }
 
@@ -255,10 +261,11 @@ void VoiceClient::finalDisconnect() {
     //Unload manager cache
     this->processLeave();
     {
+        std::lock_guard fthread_lock{this->flush_thread_mutex};
         if(this->flushing_thread) {
             this->flushing_thread->detach(); //The thread itself should be already done or executing this method
         }
-        this->flushing_thread.reset();
+        this->flushing_thread = nullptr;
     }
     if(this->voice_server) {
         this->voice_server->unregisterConnection(ownLock);

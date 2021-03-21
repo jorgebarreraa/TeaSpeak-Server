@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <src/music/PlayablePlaylist.h>
 #include <misc/task_executor.h>
+#include <misc/sassert.h>
 #include "music/Song.h"
 #include "../channel/ClientChannelView.h"
 #include "DataClient.h"
@@ -125,6 +126,7 @@ namespace ts {
                     if(lock_channel) {
                         lock.lock();
                     }
+                    assert(mutex_shared_locked(this->channel_lock));
                     return this->visibleClients;
                 }
 
