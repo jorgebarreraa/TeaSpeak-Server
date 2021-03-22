@@ -948,4 +948,7 @@ bool InstanceHandler::validate_default_groups() {
     return true;
 }
 
-InstancePermissionHelper::InstancePermissionHelper(InstanceHandler *instance) : instance{instance} {}
+std::shared_ptr<groups::ServerGroup> InstanceHandler::guest_query_group() {
+    auto group_id = this->properties()[property::SERVERINSTANCE_GUEST_SERVERQUERY_GROUP].as_or(0);
+    return this->group_manager_->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, group_id);
+}

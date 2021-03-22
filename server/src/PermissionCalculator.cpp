@@ -82,6 +82,7 @@ ClientPermissionCalculator::ClientPermissionCalculator(
     } else {
         this->virtual_server_id = 0;
         this->group_manager_ = serverInstance->group_manager();
+        this->default_server_group = []{ return serverInstance->guest_query_group(); };
     }
 }
 
@@ -98,6 +99,7 @@ void ClientPermissionCalculator::initialize_client(DataClient* client) {
         this->default_channel_group = [server]{ return server->default_channel_group(); };
     } else {
         this->group_manager_ = serverInstance->group_manager();
+        this->default_server_group = []{ return serverInstance->guest_query_group(); };
     }
 }
 

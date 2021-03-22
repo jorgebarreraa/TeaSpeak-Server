@@ -39,32 +39,6 @@ namespace ts {
         class ServerCommandExecutor;
         class InstanceHandler;
 
-        struct InstancePermissionHelper {
-            public:
-                explicit InstancePermissionHelper(InstanceHandler*);
-
-                permission::v2::PermissionFlaggedValue calculate_permission(
-                        permission::PermissionType,
-                        ClientDbId,
-                        ClientType type,
-                        ChannelId channel,
-                        bool granted = false,
-                        std::shared_ptr<CalculateCache> cache = nullptr
-                ) const;
-
-                std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
-                        const std::deque<permission::PermissionType>&,
-                        ClientDbId,
-                        ClientType type,
-                        ChannelId channel,
-                        bool granted = false,
-                        std::shared_ptr<CalculateCache> cache = nullptr
-                ) const;
-
-            private:
-                InstanceHandler* instance;
-        };
-
         class InstanceHandler {
             public:
                 explicit InstanceHandler(SqlDataManager*);
@@ -78,6 +52,12 @@ namespace ts {
 
                 std::shared_ptr<ts::server::InternalClient> getInitialServerAdmin(){ return globalServerAdmin; }
                 const auto& group_manager(){ return this->group_manager_; }
+
+                /**
+                 * Get the default instance server query group.
+                 * @return the default group or `nullptr` if the group doesn't exists any more.
+                 */
+                [[nodiscard]] std::shared_ptr<groups::ServerGroup> guest_query_group();
 
                 std::shared_ptr<ts::ServerChannelTree> getChannelTree() { return this->default_tree; }
                 std::shared_mutex& getChannelTreeLock() { return this->default_tree_lock; }
