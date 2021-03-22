@@ -97,7 +97,6 @@ namespace ts {
                 [[nodiscard]] inline std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
 
                 [[nodiscard]] inline const auto& server_command_executor() { return this->server_command_executor_; }
-                [[nodiscard]] inline const auto& permission_helper() { return this->permission_helper_; }
 
                 [[nodiscard]] inline std::shared_ptr<license::LicenseService> license_service() { return this->license_service_; }
             private:
@@ -136,8 +135,6 @@ namespace ts {
                 std::shared_ptr<ts::PropertyManager> default_server_properties = nullptr;
                 std::shared_mutex default_tree_lock;
                 std::shared_ptr<ts::ServerChannelTree> default_tree = nullptr;
-
-                InstancePermissionHelper permission_helper_;
 
                 std::shared_ptr<groups::GroupManager> group_manager_{nullptr};
 
