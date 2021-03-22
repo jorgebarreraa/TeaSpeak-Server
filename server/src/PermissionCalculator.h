@@ -65,6 +65,7 @@ namespace ts::server {
             std::shared_ptr<groups::GroupManager> group_manager_{};
             std::shared_ptr<permission::v2::PermissionManager> channel_permissions{};
             std::function<std::shared_ptr<groups::ChannelGroup>()> default_channel_group{[]{ return nullptr; }};
+            std::function<std::shared_ptr<groups::ServerGroup>()> default_server_group{[]{ return nullptr; }};
 
             /* fields which will be set when calculating permissions */
             std::shared_ptr<permission::v2::PermissionManager> client_permissions{};

@@ -91,28 +91,28 @@ command_result ConnectedClient::handleCommandServerEdit(Command &cmd) {
         SERVEREDIT_CHK_PROP_CACHED("virtualserver_default_server_group", permission::b_virtualserver_modify_default_servergroup, GroupId)
             if(target_server) {
                 auto target_group = group_manager->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, cmd["virtualserver_default_server_group"].as<GroupId>());
-                if (target_group) {
+                if (!target_group) {
                     return command_result{error::group_invalid_id};
                 }
             }
         } SERVEREDIT_CHK_PROP_CACHED("virtualserver_default_channel_group", permission::b_virtualserver_modify_default_channelgroup, GroupId)
             if(target_server) {
                 auto target_group = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, cmd["virtualserver_default_channel_group"].as<GroupId>());
-                if (target_group) {
+                if (!target_group) {
                     return command_result{error::group_invalid_id};
                 }
             }
         } SERVEREDIT_CHK_PROP_CACHED("virtualserver_default_channel_admin_group", permission::b_virtualserver_modify_default_channeladmingroup, GroupId)
             if(target_server) {
                 auto target_group = group_manager->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, cmd["virtualserver_default_channel_admin_group"].as<GroupId>());
-                if (target_group) {
+                if (!target_group) {
                     return command_result{error::group_invalid_id};
                 }
             }
         } SERVEREDIT_CHK_PROP_CACHED("virtualserver_default_music_group", permission::b_virtualserver_modify_default_musicgroup, GroupId)
             if(target_server) {
                 auto target_group = group_manager->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, cmd["virtualserver_default_server_group"].as<GroupId>());
-                if (target_group) {
+                if (!target_group) {
                     return command_result{error::group_invalid_id};
                 }
             }
@@ -366,10 +366,14 @@ command_result ConnectedClient::handleCommandServerGroupClientList(Command &cmd)
     }
 
     if(index == 0) {
-        return ts::command_result{error::database_empty_result};
+        if(this->getType() != ClientType::CLIENT_TEAMSPEAK) {
+            /* TS3 clients don't want a error here. They're fine with just not receiving a notify */
+            return ts::command_result{error::database_empty_result};
+        }
+    } else {
+        this->sendCommand(notify);
     }
 
-    this->sendCommand(notify);
     return command_result{error::ok};
 }
 

@@ -1028,14 +1028,14 @@ bool VirtualServer::resetPermissions(std::string& new_permission_token) {
 
     this->ensureValidDefaultGroups();
 
+    this->task_notify_channel_group_list.enqueue();
+    this->task_notify_server_group_list.enqueue();
+
     for(const auto& client : this->getClients()) {
         client->task_update_displayed_groups.enqueue();
         client->task_update_needed_permissions.enqueue();
         client->task_update_channel_client_properties.enqueue();
     }
-
-    this->task_notify_channel_group_list.enqueue();
-    this->task_notify_server_group_list.enqueue();
 
     return true;
 }
@@ -1169,11 +1169,33 @@ void VirtualServer::update_channel_from_permissions(const std::shared_ptr<BasicC
     }
 }
 
+std::shared_ptr<groups::ServerGroup> VirtualServer::default_server_group() {
+    auto group_id = this->properties()[property::VIRTUALSERVER_DEFAULT_SERVER_GROUP].as_or<GroupId>(0);
+    auto group = this->group_manager()->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, group_id);
+    if(!group) {
+        auto groups = this->group_manager()->server_groups()->available_groups(groups::GroupCalculateMode::GLOBAL);
+        if(groups.empty()) {
+            logCritical(this->serverId, "Having no available server groups.");
+            return nullptr;
+        }
+
+        /* TODO: Log warning? */
+        group = groups.back();
+    }
+
+    return group;
+}
+
 std::shared_ptr<groups::ChannelGroup> VirtualServer::default_channel_group() {
     auto group_id = this->properties()[property::VIRTUALSERVER_DEFAULT_CHANNEL_GROUP].as_or<GroupId>(0);
     auto group = this->group_manager()->channel_groups()->find_group(groups::GroupCalculateMode::GLOBAL, group_id);
     if(!group) {
         auto groups = this->group_manager()->channel_groups()->available_groups(groups::GroupCalculateMode::GLOBAL);
+        if(groups.empty()) {
+            logCritical(this->serverId, "Having no available channel groups.");
+            return nullptr;
+        }
+
         /* TODO: Log warning? */
         group = groups.back();
     }

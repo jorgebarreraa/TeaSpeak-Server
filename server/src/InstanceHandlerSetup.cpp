@@ -118,7 +118,7 @@ bool InstanceHandler::setupDefaultGroups() {
         groups.push_back(group);
     }
 
-    debugMessage(LOG_INSTANCE, "Read " + to_string(groups.size()) + " default groups");
+    debugMessage(LOG_INSTANCE, "Read {} default groups", groups.size());
     for(const auto& info : groups) {
         debugMessage(LOG_INSTANCE, "Creating default group {} with type {}", info->name, to_string(info->target));
         //Query groups
@@ -131,8 +131,8 @@ bool InstanceHandler::setupDefaultGroups() {
             create_result = serverInstance->group_manager()->channel_groups()->create_group(groups::GroupType::GROUP_TYPE_TEMPLATE, info->name, c_group);
             created_group = c_group;
         } else {
-            std::shared_ptr<groups::ChannelGroup> s_group{};
-            create_result = serverInstance->group_manager()->channel_groups()->create_group(info->target == 0 ? groups::GroupType::GROUP_TYPE_QUERY : groups::GroupType::GROUP_TYPE_TEMPLATE, info->name, s_group);
+            std::shared_ptr<groups::ServerGroup> s_group{};
+            create_result = serverInstance->group_manager()->server_groups()->create_group(info->target == 0 ? groups::GroupType::GROUP_TYPE_QUERY : groups::GroupType::GROUP_TYPE_TEMPLATE, info->name, s_group);
             created_group = s_group;
         }
 

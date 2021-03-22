@@ -72,6 +72,7 @@ namespace ts {
         }
 
         namespace groups {
+            class ServerGroup;
             class ChannelGroup;
             class GroupManager;
         }
@@ -182,6 +183,7 @@ namespace ts {
                 }
 
                 [[nodiscard]] inline auto group_manager() { return this->groups_manager_; }
+                [[nodiscard]] std::shared_ptr<groups::ServerGroup> default_server_group();
                 [[nodiscard]] std::shared_ptr<groups::ChannelGroup> default_channel_group();
 
                 bool notifyServerEdited(std::shared_ptr<ConnectedClient>, std::deque<std::string> keys);

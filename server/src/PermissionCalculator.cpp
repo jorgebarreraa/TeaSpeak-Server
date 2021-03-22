@@ -62,8 +62,8 @@ ClientPermissionCalculator::ClientPermissionCalculator(
     if(server) {
         this->virtual_server_id = server->getServerId();
         this->group_manager_ = server->group_manager();
+        this->default_server_group = [server]{ return server->default_server_group(); };
         this->default_channel_group = [server]{ return server->default_channel_group(); };
-
         std::shared_ptr<BasicChannel> channel{};
         try {
             std::shared_lock channel_lock{server->get_channel_tree_lock()};
@@ -94,6 +94,7 @@ void ClientPermissionCalculator::initialize_client(DataClient* client) {
     auto server = client->getServer();
     if(server) {
         this->group_manager_ = server->group_manager();
+        this->default_server_group = [server]{ return server->default_server_group(); };
         this->default_channel_group = [server]{ return server->default_channel_group(); };
     } else {
         this->group_manager_ = serverInstance->group_manager();
@@ -338,6 +339,12 @@ const std::vector<std::shared_ptr<groups::ServerGroup>>& ClientPermissionCalcula
         auto group = this->group_manager_->server_groups()->find_group(groups::GroupCalculateMode::GLOBAL, group_id);
         if(group) {
             this->assigned_server_groups_->push_back(group);
+        }
+    }
+    if(this->assigned_server_groups_->empty() && this->default_server_group) {
+        auto default_group = this->default_server_group();
+        if(default_group) {
+            this->assigned_server_groups_->push_back(default_group);
         }
     }
 

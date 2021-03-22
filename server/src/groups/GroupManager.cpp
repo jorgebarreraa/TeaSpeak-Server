@@ -122,12 +122,12 @@ void AbstractGroupManager::reset_groups(std::map<GroupId, GroupId> &mapping) {
 
     /* Delete all old groups */
     {
-        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` IN (SELECT `groupId` FROM `groups` WHERE `serverId` = :serverId AND AND `target` = :target)",
+        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `permissions` WHERE `serverId` = :serverId AND `type` = :type AND `id` IN (SELECT `groupId` FROM `groups` WHERE `serverId` = :serverId AND `target` = :target)",
                                  variable{":serverId", this->server_id()},
                                  variable{":type", ts::permission::SQL_PERM_GROUP},
                                  variable{":target", (uint8_t) this->database_target_}).execute());
 
-        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `assignedGroups` WHERE `serverId` = :serverId AND `groupId` IN (SELECT `groupId` FROM `groups` WHERE `serverId` = :serverId AND AND `target` = :target)",
+        LOG_SQL_CMD(sql::command(this->sql_manager(), "DELETE FROM `assignedGroups` WHERE `serverId` = :serverId AND `groupId` IN (SELECT `groupId` FROM `groups` WHERE `serverId` = :AND AND `target` = :target)",
                                  variable{":serverId", this->server_id()},
                                  variable{":target", (uint8_t) this->database_target_}).execute());
 
@@ -137,7 +137,8 @@ void AbstractGroupManager::reset_groups(std::map<GroupId, GroupId> &mapping) {
         ).execute());
     }
 
-    if(auto error = this->load_data(true); error != GroupLoadResult::SUCCESS) {
+    /* we expect to not have any groups */
+    if(auto error = this->load_data(true); error != GroupLoadResult::NO_GROUPS) {
         logCritical(this->server_id(), "Failed to load groups after group unload ({}). There might be no groups loaded now!", (int) error);
     }
 
