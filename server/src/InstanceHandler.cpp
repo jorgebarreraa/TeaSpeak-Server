@@ -34,7 +34,7 @@ using namespace ts;
 using namespace ts::server;
 
 extern bool mainThreadActive;
-InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql), permission_helper_{this} {
+InstanceHandler::InstanceHandler(SqlDataManager *sql) : sql(sql) {
     serverInstance = this;
 
     this->general_task_executor_ = std::make_shared<task_executor>(ts::config::threads::ticking, "instance tick ");
