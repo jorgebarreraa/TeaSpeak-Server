@@ -114,7 +114,7 @@ void ClientPermissionCalculator::initialize_default_groups(const std::shared_ptr
     }
 
     if(server) {
-        this->default_server_group = [server]{ return server->default_server_group(); };
+        this->default_channel_group = [server]{ return server->default_channel_group(); };
     }
 }
 
