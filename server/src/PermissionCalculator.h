@@ -77,6 +77,7 @@ namespace ts::server {
             std::optional<std::vector<std::shared_ptr<groups::ServerGroup>>> assigned_server_groups_{};
 
             void initialize_client(DataClient* /* client */);
+            void initialize_default_groups(const std::shared_ptr<VirtualServer>& /* server */);
 
             [[nodiscard]] const std::vector<std::shared_ptr<groups::ServerGroup>>& assigned_server_groups();
             [[nodiscard]] const std::shared_ptr<groups::ChannelGroup>& assigned_channel_group();
