@@ -11,10 +11,6 @@
 #include <misc/task_executor.h>
 
 namespace ts {
-    namespace weblist {
-        class WebListManager;
-    }
-
     namespace permission {
         class PermissionNameMapper;
     }
@@ -91,7 +87,6 @@ namespace ts {
                 [[nodiscard]] inline std::shared_ptr<TeamSpeakLicense> getTeamSpeakLicense() { return this->teamspeak_license; }
                 [[nodiscard]] inline PropertyWrapper getDefaultServerProperties() { return PropertyWrapper{this->default_server_properties}; }
                 [[nodiscard]] inline std::shared_ptr<webio::LoopManager> getWebIoLoop() { return this->web_event_loop; }
-                [[nodiscard]] inline std::shared_ptr<weblist::WebListManager> getWebList() { return this->web_list; }
 
                 [[nodiscard]] inline std::shared_ptr<permission::PermissionNameMapper> getPermissionMapper() { return this->permission_mapper; }
                 [[nodiscard]] inline std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
@@ -130,7 +125,6 @@ namespace ts {
 
                 std::shared_ptr<ts::event::EventExecutor> conversation_io = nullptr;
                 std::shared_ptr<webio::LoopManager> web_event_loop = nullptr;
-                std::shared_ptr<weblist::WebListManager> web_list = nullptr;
 
                 std::shared_ptr<ts::PropertyManager> default_server_properties = nullptr;
                 std::shared_mutex default_tree_lock;

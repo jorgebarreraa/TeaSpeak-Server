@@ -104,20 +104,22 @@ void WebControlServer::on_client_receive(int _server_file_descriptor, short ev, 
 
     int file_descriptor = accept(_server_file_descriptor, (struct sockaddr *) &remote_address, &address_length);
     if (file_descriptor < 0) {
-        if(errno == EAGAIN)
+        if(errno == EAGAIN) {
             return;
+        }
 
         if(errno == EMFILE || errno == ENFILE) {
-            if(errno == EMFILE)
+            if(errno == EMFILE) {
                 logError(this->handle->getServerId(), "[Web] Server ran out file descriptors. Please increase the process file descriptor limit.");
-            else
+            } else {
                 logError(this->handle->getServerId(), "[Web] Server ran out file descriptors. Please increase the process and system-wide file descriptor limit.");
+            }
 
             bool tmp_close_success = false;
             {
                 lock_guard reserve_fd_lock(server_reserve_fd_lock);
                 if(this->server_reserve_fd > 0) {
-                    debugMessage(this->handle->getServerId(), "[Web] Trying to accept client with the reserved file descriptor to close the incomming connection.");
+                    debugMessage(this->handle->getServerId(), "[Web] Trying to accept client with the reserved file descriptor to close the incoming connection.");
                     auto _ = [&]{
                         if(close(this->server_reserve_fd) < 0) {
                             debugMessage(this->handle->getServerId(), "[Web] Failed to close reserved file descriptor");
@@ -170,7 +172,7 @@ void WebControlServer::on_client_receive(int _server_file_descriptor, short ev, 
     }
 
 
-    shared_ptr<WebClient> client = std::make_shared<WebClient>(this, file_descriptor);
+    auto client = std::make_shared<WebClient>(this, file_descriptor);
     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
     client->initialize_weak_reference(client);
     client->initialize();
@@ -219,12 +221,12 @@ void WebControlServer::stop() {
 void WebControlServer::unregisterConnection(const std::shared_ptr<WebClient>& connection) {
     //TODO may checks?
     {
-        threads::MutexLock l(this->clientLock);
-        for(const auto& cl : this->clients) {
-            if(cl == connection) {
-                clients.erase(std::find(this->clients.begin(), this->clients.end(), cl));
-                break;
-            }
+        std::lock_guard lock{this->clientLock};
+        auto index = std::find(this->clients.begin(), this->clients.end(), connection);
+        if(index == this->clients.end()) {
+            return;
         }
+
+        this->clients.erase(index);
     }
 }

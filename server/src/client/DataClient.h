@@ -43,14 +43,12 @@ namespace ts {
                  * This method can be called from everywhere without any locking needed.
                  * @param channel
                  * @param granted
-                 * @param cache
                  * @return
                  */
                 permission::v2::PermissionFlaggedValue calculate_permission(
                         permission::PermissionType,
                         ChannelId channel,
-                        bool granted = false,
-                        std::shared_ptr<CalculateCache> cache = nullptr
+                        bool granted = false
                 );
 
                 /**
@@ -58,14 +56,12 @@ namespace ts {
                  * This method can be called from everywhere without any locking needed.
                  * @param channel
                  * @param granted
-                 * @param cache
                  * @return
                  */
                 std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
                         const std::deque<permission::PermissionType>&,
                         ChannelId channel,
-                        bool granted = false,
-                        std::shared_ptr<CalculateCache> cache = nullptr
+                        bool granted = false
                 );
 
                 virtual std::vector<std::shared_ptr<groups::ServerGroup>> assignedServerGroups();

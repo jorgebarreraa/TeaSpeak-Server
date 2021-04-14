@@ -179,8 +179,9 @@ bool process_next_command() {
         append_write_buffer("ok\n");
     }
 
-    for(const auto& line : handle.response)
+    for(const auto& line : handle.response) {
         append_write_buffer(line + "\n");
+    }
 
     append_write_buffer("\r\n");
     append_write_buffer("\r\n");

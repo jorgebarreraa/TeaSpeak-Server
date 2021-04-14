@@ -44,8 +44,8 @@ namespace ts {
                 bool _running = false;
                 std::deque<std::shared_ptr<Binding>> bindings;
 
-                std::mutex server_reserve_fd_lock;
-                int server_reserve_fd = -1; /* -1 = unset | 0 = in use | > 0 ready to use */
+                std::mutex server_reserve_fd_lock{};
+                int server_reserve_fd{-1}; /* -1 = unset | 0 = in use | > 0 ready to use */
 
                 //IO stuff
                 std::chrono::system_clock::time_point accept_event_deleted;

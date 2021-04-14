@@ -15,8 +15,9 @@ using namespace ts::connection;
 using namespace ts::server::server::udp;
 
 inline void generate_random(uint8_t *destination, size_t length) {
-    while(length-- > 0)
+    while(length-- > 0) {
         *(destination++) = (uint8_t) rand();
+    }
 }
 
 CryptSetupHandler::CryptSetupHandler(VoiceClientConnection *connection) : connection{connection} { }
@@ -97,8 +98,9 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
 
         {
             std::unique_lock server_channel_lock(client->server->get_channel_tree_lock()); /* we cant get moved if this is locked! */
-            if(client->currentChannel)
+            if(client->currentChannel) {
                 client->server->client_move(client->ref(), nullptr, nullptr, config::messages::timeout::connection_reinitialized, ViewReasonId::VREASON_TIMEOUT, false, server_channel_lock);
+            }
         }
 
         client->finalDisconnect();
@@ -132,8 +134,9 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
 
     /* normal TeamSpeak handling */
     this->seed_client = base64::decode(cmd.value("alpha"));
-    if(this->seed_client.length() != 10)
+    if(this->seed_client.length() != 10) {
         return ts::command_result{error::parameter_invalid, "alpha"};
+    }
 
     std::string clientOmega = base64::decode(cmd.value("omega")); //The identity public key
     std::string ip = cmd.value("ip");

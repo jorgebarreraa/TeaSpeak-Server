@@ -380,8 +380,9 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
     }
 
     if(info) {
-        for(const auto& [key, value] : info->properties)
+        for(const auto& [key, value] : info->properties) {
             bulk.put(key, value);
+        }
     } else {
         //Fill in what we can, else we trust the client
         if(target->getType() == ClientType::CLIENT_TEASPEAK || target->getType() == ClientType::CLIENT_TEAMSPEAK || target->getType() == ClientType::CLIENT_WEB) {
@@ -403,13 +404,15 @@ bool ConnectedClient::notifyConnectionInfo(const shared_ptr<ConnectedClient> &ta
             bulk.put(property::CONNECTION_PACKETS_SENT_SPEECH, stats.connection_packets_sent[stats::ConnectionStatistics::category::VOICE]);
         }
     }
+
     if(auto vc = dynamic_pointer_cast<VoiceClient>(target); vc) {
         bulk.put(property::CONNECTION_PING, floor<milliseconds>(vc->current_ping()).count());
         bulk.put(property::CONNECTION_PING_DEVIATION, vc->current_ping_deviation());
     }
 #ifdef COMPILE_WEB_CLIENT
-    else if(dynamic_pointer_cast<WebClient>(target))
+    else if(dynamic_pointer_cast<WebClient>(target)) {
         bulk.put(property::CONNECTION_PING, floor<milliseconds>(dynamic_pointer_cast<WebClient>(target)->client_ping()).count());
+    }
 #endif
 
     if(auto vc = dynamic_pointer_cast<VoiceClient>(target); vc){
@@ -823,7 +826,7 @@ bool ConnectedClient::notifyChannelSubscribed(const deque<shared_ptr<BasicChanne
     Command notify("notifychannelsubscribed");
     int index = 0;
     for (const auto&  ch : channels) {
-        notify[index]["es"] =  this->server->getClientsByChannel(ch).empty() ? ch->emptySince() : 0;
+        notify[index]["es"] = this->server->getClientsByChannel(ch).empty() ? ch->empty_seconds() : 0;
         notify[index++]["cid"] = ch->channelId();
     }
     this->sendCommand(notify);
@@ -834,7 +837,7 @@ bool ConnectedClient::notifyChannelUnsubscribed(const deque<shared_ptr<BasicChan
     Command notify("notifychannelunsubscribed");
     int index = 0;
     for (const auto&  ch : channels) {
-        notify[index]["es"] =  this->server->getClientsByChannel(ch).empty() ? ch->emptySince() : 0;
+        notify[index]["es"] = this->server->getClientsByChannel(ch).empty() ? ch->empty_seconds() : 0;
         notify[index++]["cid"] = ch->channelId();
     }
     this->sendCommand(notify);

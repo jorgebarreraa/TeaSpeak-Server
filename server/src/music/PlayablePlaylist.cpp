@@ -1,8 +1,6 @@
 #include "PlayablePlaylist.h"
 #include "src/VirtualServer.h"
 #include "src/client/music/MusicClient.h"
-#include "src/client/ConnectedClient.h"
-#include "MusicPlaylist.h"
 #include <log/LogUtils.h>
 
 using namespace ts;

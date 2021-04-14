@@ -669,7 +669,7 @@ void QueryServer::tick_executor() {
         auto pending_closes = std::move(this->tick_pending_connection_close);
 
         if(!this->tick_active) {
-            if(this->tick_pending_connection_close.empty() && this->tick_pending_connection_close.empty()) {
+            if(pending_disconnects.empty() && pending_closes.empty()) {
                 /* We're done with our work */
                 break;
             }

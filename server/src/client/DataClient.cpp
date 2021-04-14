@@ -152,15 +152,14 @@ bool DataClient::loadDataForCurrentServer() {
 std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> DataClient::calculate_permissions(
         const std::deque<permission::PermissionType> &permissions,
         ChannelId channel,
-        bool granted,
-        std::shared_ptr<CalculateCache>) {
+        bool granted) {
 
     ts::server::ClientPermissionCalculator calculator{this, channel};
     return calculator.calculate_permissions(permissions, granted);
 }
 
 permission::v2::PermissionFlaggedValue DataClient::calculate_permission(
-        permission::PermissionType permission, ChannelId channel, bool granted, std::shared_ptr<CalculateCache>) {
+        permission::PermissionType permission, ChannelId channel, bool granted) {
     ts::server::ClientPermissionCalculator calculator{this, channel};
     return calculator.calculate_permission(permission, granted);
 }

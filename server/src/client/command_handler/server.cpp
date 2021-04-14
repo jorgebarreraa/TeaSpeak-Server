@@ -71,7 +71,6 @@ command_result ConnectedClient::handleCommandServerEdit(Command &cmd) {
     ServerId serverId = target_server ? target_server->serverId : 0;
     auto group_manager = target_server ? target_server->group_manager() : serverInstance->group_manager();
 
-    auto cache = make_shared<CalculateCache>();
     map<string, string> toApplay;
     for (auto &key : cmd[0].keys()) {
         if (key == "sid") continue;

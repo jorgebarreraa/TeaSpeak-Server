@@ -5,7 +5,7 @@
 namespace ts {
     namespace server {
         extern void shutdownInstance(const std::string& reason = ts::config::messages::applicationStopped);
-
+        extern bool isShuttingDown();
 
         struct ShutdownData {
             std::string reason;

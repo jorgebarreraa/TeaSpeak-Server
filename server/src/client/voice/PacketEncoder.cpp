@@ -43,15 +43,11 @@ void PacketEncoder::reset() {
     }
 
     while(whead) {
-        auto next = whead->next;
-        whead->unref();
-        whead = next;
+        std::exchange(whead, whead->next)->unref();
     }
 
     while(rhead) {
-        auto next = rhead->next;
-        rhead->unref();
-        rhead = next;
+        std::exchange(rhead, rhead->next)->unref();
     }
 }
 
@@ -96,8 +92,7 @@ void PacketEncoder::send_packet_acknowledge(uint16_t pid, bool low) {
 
 #define MAX_COMMAND_PACKET_PAYLOAD_LENGTH (487)
 void PacketEncoder::send_command(const std::string_view &command, bool low, std::unique_ptr<std::function<void(bool)>> ack_listener) {
-    bool own_data_buffer{false};
-    void* own_data_buffer_ptr; /* immutable! */
+    std::optional<void*> temp_data_buffer{};
 
     const char* data_buffer{command.data()};
     size_t data_length{command.length()};
@@ -121,10 +116,9 @@ void PacketEncoder::send_command(const std::string_view &command, bool low, std:
 
         /* we don't need to make the command longer than it is */
         if(compressed_size < command.length()) {
-            own_data_buffer = true;
-            data_buffer = (char*) compressed_buffer;
-            own_data_buffer_ptr = compressed_buffer;
             data_length = compressed_size;
+            data_buffer = (char*) compressed_buffer;
+            temp_data_buffer = std::make_optional(compressed_buffer);
             head_pflags |= protocol::PacketFlag::Compressed;
         } else {
             ::free(compressed_buffer);
@@ -151,6 +145,7 @@ void PacketEncoder::send_command(const std::string_view &command, bool low, std:
                 packet->type_and_flags_ |= protocol::PacketFlag::Fragmented;
                 break;
             }
+
             data_buffer += bytes;
         }
         packets_head->type_and_flags_ |= protocol::PacketFlag::Fragmented;
@@ -220,39 +215,29 @@ void PacketEncoder::send_command(const std::string_view &command, bool low, std:
     }
     this->callback_request_write(this->callback_data);
 
-    if(own_data_buffer) {
-        ::free(own_data_buffer_ptr);
+    if(temp_data_buffer.has_value()) {
+        ::free(*temp_data_buffer);
     }
 }
 
 void PacketEncoder::encrypt_pending_packets() {
-    protocol::OutgoingServerPacket* packets_head;
+    protocol::OutgoingServerPacket *packets_head, **packets_tail;
     {
         std::lock_guard wlock{this->write_queue_mutex};
-        packets_head = this->encrypt_queue_head;
-        this->encrypt_queue_head = nullptr;
-        this->encrypt_queue_tail = &this->encrypt_queue_head;
+        packets_head = std::exchange(this->encrypt_queue_head, nullptr);
+        packets_tail = std::exchange(this->encrypt_queue_tail, &this->encrypt_queue_head);
     }
 
-    if(!packets_head) {
-        return;
-    }
-
-    auto packet = packets_head;
-    auto packet_tail = packet;
-    while(packet) {
-        this->encrypt_outgoing_packet(packet);
-        packet = packet->next;
-
-        if(packet) {
-            packet_tail = packet;
-        }
+    auto current_packet{packets_head};
+    while(current_packet) {
+        this->encrypt_outgoing_packet(current_packet);
+        current_packet = current_packet->next;
     }
 
     {
         std::lock_guard wlock{this->write_queue_mutex};
         *this->send_queue_tail = packets_head;
-        this->send_queue_tail = &packet_tail->next;
+        this->send_queue_tail = packets_tail;
     }
 }
 
@@ -282,16 +267,19 @@ bool PacketEncoder::encrypt_outgoing_packet(ts::protocol::OutgoingServerPacket *
                 crypt_key, crypt_nonce,
                 error
         );
+
         if(!crypt_result) {
             this->callback_crypt_error(this->callback_data, CryptError::KEY_GENERATION_FAILED, error);
             return false;
         }
     }
+
     return true;
 }
 
 PacketEncoder::BufferPopResult PacketEncoder::pop_write_buffer(protocol::OutgoingServerPacket *&result) {
     bool need_encrypt{false}, more_packets;
+
     {
         std::lock_guard wlock{this->write_queue_mutex};
         if(this->send_queue_head) {
@@ -314,10 +302,12 @@ PacketEncoder::BufferPopResult PacketEncoder::pop_write_buffer(protocol::Outgoin
                 this->encrypt_queue_head = nullptr;
                 this->encrypt_queue_tail = &this->encrypt_queue_head;
             }
+
             need_encrypt = true;
         } else {
             return BufferPopResult::DRAINED;
         }
+
         result->next = nullptr;
         more_packets = this->send_queue_head != nullptr || this->encrypt_queue_head != nullptr;
     }

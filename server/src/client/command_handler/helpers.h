@@ -4,7 +4,7 @@
 /* use this for any action which will do something with the server */
 #define ACTION_REQUIRES_GLOBAL_PERMISSION_CACHED(required_permission_type, required_value, cache) \
 do { \
-    if(!permission::v2::permission_granted(required_value, this->calculate_permission(required_permission_type, 0, false, cache))) \
+    if(!permission::v2::permission_granted(required_value, this->calculate_permission(required_permission_type, 0, false))) \
         return command_result{required_permission_type}; \
 } while(0)
 
@@ -56,76 +56,10 @@ auto channel_id = command.as<ChannelId>(); \
 auto l_channel = channel_id ? channel_tree->findLinkedChannel(command.as<ChannelId>()) : nullptr; \
 if (!l_channel && (channel_id != 0 || force)) return command_result{error::channel_invalid_id, "Cant resolve channel"}; \
 
-
-
-//TODO: Map permsid!
-#define PARSE_PERMISSION(cmd)                                                                                       \
-permission::PermissionType permType = permission::PermissionType::unknown;                                          \
-bool grant = false;                                                                                                 \
-if (cmd[index].has("permid")) {                                                                                     \
-    permType = cmd[index]["permid"].as<permission::PermissionType>();                                               \
-    if ((permType & PERM_ID_GRANT) != 0) {                                                                          \
-        grant = true;                                                                                               \
-        permType &= ~PERM_ID_GRANT;                                                                                 \
-    }                                                                                                               \
-} else if (cmd[index].has("permsid")) {                                                                             \
-    auto resv = permission::resolvePermissionData(cmd[index]["permsid"].as<string>());                              \
-    permType = resv->type;                                                                                           \
-    if (resv->grantName() == cmd[index]["permsid"].as<string>()) grant = true;                                       \
-}                                                                                                                   \
-if (permission::resolvePermissionData(permType)->type == permission::PermissionType::unknown) {                      \
-    if (conOnError) continue;                                                                                       \
-    return ts::command_result{error::parameter_invalid}; \
-}
-
-
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wswitch-enum"
 inline bool permission_require_granted_value(ts::permission::PermissionType type) {
     using namespace ts;
-    /*
-    switch (type) {
-        case permission::i_permission_modify_power:
-
-        case permission::i_channel_group_member_add_power:
-        case permission::i_channel_group_member_remove_power:
-        case permission::i_channel_group_modify_power:
-
-        case permission::i_channel_group_needed_member_add_power:
-        case permission::i_channel_group_needed_member_remove_power:
-        case permission::i_channel_group_needed_modify_power:
-
-
-        case permission::i_server_group_member_add_power:
-        case permission::i_server_group_member_remove_power:
-        case permission::i_server_group_modify_power:
-
-        case permission::i_server_group_needed_member_add_power:
-        case permission::i_server_group_needed_member_remove_power:
-        case permission::i_server_group_needed_modify_power:
-
-        case permission::i_displayed_group_member_add_power:
-        case permission::i_displayed_group_member_remove_power:
-        case permission::i_displayed_group_modify_power:
-
-        case permission::i_displayed_group_needed_member_add_power:
-        case permission::i_displayed_group_needed_member_remove_power:
-        case permission::i_displayed_group_needed_modify_power:
-
-        case permission::i_channel_permission_modify_power:
-        case permission::i_channel_needed_permission_modify_power:
-        case permission::i_client_permission_modify_power:
-        case permission::i_client_needed_permission_modify_power:
-
-        case permission::i_client_needed_kick_from_server_power:
-        case permission::i_client_needed_kick_from_channel_power:
-        case permission::i_client_kick_from_channel_power:
-        case permission::i_client_kick_from_server_power:
-            return true;
-        default:
-            return false;
-    }
-     */
 
     switch (type) {
         case permission::i_icon_id:

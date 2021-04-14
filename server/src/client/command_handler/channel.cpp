@@ -2167,7 +2167,7 @@ command_result ConnectedClient::handleCommandChannelInfo(Command &cmd) {
     for (const auto &prop : channel->properties()->list_properties(property::FLAG_CHANNEL_VIEW | property::FLAG_CHANNEL_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
         res[prop.type().name] = prop.value();
 
-    res["seconds_empty"] = channel->emptySince();
+    res["seconds_empty"] = channel->empty_seconds();
     res["pid"] = res["cpid"].string();
     this->sendCommand(res);
 

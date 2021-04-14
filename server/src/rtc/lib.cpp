@@ -18,29 +18,29 @@ struct LibCallbackData {
     std::weak_ptr<SpeakingClient> weak_ref;
 };
 
-#define log(...) \
-switch(level) { \
-    case 0: \
-        logTrace(__VA_ARGS__); \
-        break; \
-    case 1: \
-        debugMessage(__VA_ARGS__); \
-        break; \
-    case 2: \
-        logMessage(__VA_ARGS__); \
-        break; \
-    case 3: \
-        logWarning(__VA_ARGS__); \
-        break; \
-    case 4: \
-        logError(__VA_ARGS__); \
-        break; \
-    case 5: \
-        logCritical(__VA_ARGS__); \
-        break; \
-    default: \
-        debugMessage(__VA_ARGS__); \
-        break; \
+#define log(...)                    \
+switch(level) {                     \
+    case 0:                         \
+        logTrace(__VA_ARGS__);      \
+        break;                      \
+    case 1:                         \
+        debugMessage(__VA_ARGS__);  \
+        break;                      \
+    case 2:                         \
+        logMessage(__VA_ARGS__);    \
+        break;                      \
+    case 3:                         \
+        logWarning(__VA_ARGS__);    \
+        break;                      \
+    case 4:                         \
+        logError(__VA_ARGS__);      \
+        break;                      \
+    case 5:                         \
+        logCritical(__VA_ARGS__);   \
+        break;                      \
+    default:                        \
+        debugMessage(__VA_ARGS__);  \
+        break;                      \
 }
 
 void librtc_callback_log(uint8_t level, const void* callback_data_ptr, const char* message_ptr, uint32_t length) {

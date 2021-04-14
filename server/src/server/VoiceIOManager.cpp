@@ -5,7 +5,6 @@
 #include "VoiceIOManager.h"
 #include "VoiceServer.h"
 #include "src/client/voice/VoiceClient.h"
-#include "protocol/buffers.h"
 
 using namespace std;
 using namespace std::chrono;

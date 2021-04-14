@@ -610,7 +610,7 @@ command_result QueryClient::handleCommandChannelList(Command& cmd) {
                                  channel->properties()[property::CHANNEL_TOPIC].as_unchecked<string>());
         }
         if(cmd.hasParm("times") || cmd.hasParm("secondsempty")){
-            result.put_unchecked(index, "seconds_empty", channel_clients == 0 ? channel->emptySince() : 0);
+            result.put_unchecked(index, "seconds_empty", channel_clients == 0 ? channel->empty_seconds() : 0);
         }
         index++;
     }

@@ -448,7 +448,7 @@ inline vector<string> split_hosts(const std::string& message, char delimiter) {
 
 bool VirtualServer::start(std::string& error) {
     {
-        threads::Mutex lock(this->stateLock);
+        std::unique_lock state_lock{this->state_mutex};
         if(this->state != ServerState::OFFLINE){
             error = "Server isn't offline";
             return false;
@@ -591,7 +591,7 @@ bool VirtualServer::start(std::string& error) {
     this->music_manager_->connectBots();
 
     {
-        threads::MutexLock lock(this->stateLock);
+        std::unique_lock state_lock{this->state_mutex};
         this->state = ServerState::ONLINE;
     }
     return true;
@@ -610,8 +610,10 @@ bool VirtualServer::running() {
 
 void VirtualServer::preStop(const std::string& reason) {
     {
-        threads::MutexLock lock(this->stateLock);
-        if(!this->running() && this->state != ServerState::SUSPENDING) return;
+        std::unique_lock state_lock{this->state_mutex};
+        if(!this->running() && this->state != ServerState::SUSPENDING) {
+            return;
+        }
         this->state = ServerState::SUSPENDING;
     }
 
@@ -634,7 +636,7 @@ void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
     auto self_lock = this->self.lock();
     assert(self_lock);
     {
-        threads::MutexLock lock(this->stateLock);
+        std::unique_lock state_lock{this->state_mutex};
         if(!this->running() && this->state != ServerState::SUSPENDING) return;
         this->state = ServerState::SUSPENDING;
     }
@@ -681,7 +683,7 @@ void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
     properties()[property::VIRTUALSERVER_UPTIME] = 0;
 
     {
-        threads::MutexLock lock(this->stateLock);
+        std::unique_lock state_lock{this->state_mutex};
         this->state = ServerState::OFFLINE;
     }
     this->serverRoot->server = nullptr;
@@ -961,8 +963,7 @@ vector<pair<ts::permission::PermissionType, ts::permission::v2::PermissionFlagge
         ClientDbId client_dbid,
         ClientType client_type,
         ChannelId channel_id,
-        bool calculate_granted,
-        std::shared_ptr<CalculateCache> cache) {
+        bool calculate_granted) {
     ClientPermissionCalculator calculator{this->ref(), client_dbid, client_type, channel_id};
     return calculator.calculate_permissions(permissions, calculate_granted);
 }
@@ -972,9 +973,8 @@ permission::v2::PermissionFlaggedValue VirtualServer::calculate_permission(
         ClientDbId cldbid,
         ClientType type,
         ChannelId channel,
-        bool granted,
-        std::shared_ptr<CalculateCache> cache) {
-    auto result = this->calculate_permissions({permission}, cldbid, type, channel, granted, cache);
+        bool granted) {
+    auto result = this->calculate_permissions({permission}, cldbid, type, channel, granted);
     if(result.empty()) return {0, false};
 
     return result.front().second;

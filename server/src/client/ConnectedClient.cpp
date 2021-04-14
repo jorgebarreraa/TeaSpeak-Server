@@ -72,7 +72,7 @@ bool ConnectedClient::loadDataForCurrentServer() {
         return false;
     }
 
-    this->properties()[property::CONNECTION_CLIENT_IP] = this->getLoggingPeerIp();
+    serverInstance->databaseHelper()->updateClientIpAddress(this->getServerId(), this->getClientDatabaseId(), this->getLoggingPeerIp());
     return true;
 }
 
@@ -1162,7 +1162,6 @@ permission::PermissionType ConnectedClient::calculate_and_get_join_state(const s
     }
 
     auto channel_id = channel->channelId();
-    auto permission_cache = make_shared<CalculateCache>();
     switch(channel->channelType()) {
         case ChannelType::permanent:
             if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_permanent, channel_id))) {

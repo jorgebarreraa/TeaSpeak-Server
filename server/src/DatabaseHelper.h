@@ -18,6 +18,7 @@ namespace ts::server {
         ClientDbId client_database_id;
         std::string client_unique_id;
         std::string client_nickname;
+        std::string client_ip;
 
         std::chrono::time_point<std::chrono::system_clock> client_created;
         std::chrono::time_point<std::chrono::system_clock> client_last_connected;
@@ -108,6 +109,7 @@ namespace ts::server {
             std::shared_ptr<PropertyManager> loadPlaylistProperties(const std::shared_ptr<VirtualServer>&, PlaylistId); //Read and write
             std::shared_ptr<PropertyManager> loadChannelProperties(const std::shared_ptr<VirtualServer>&, ChannelId); //Read and write
             std::shared_ptr<PropertyManager> loadClientProperties(const std::shared_ptr<VirtualServer>&, ClientDbId, ClientType);
+            void updateClientIpAddress(const ServerId& /* server id */, ClientDbId /* target database id */, const std::string& /* ip address */);
 
             void deleteGroupArtifacts(ServerId, GroupId);
             bool deleteChannelPermissions(const std::shared_ptr<VirtualServer>&, ChannelId);

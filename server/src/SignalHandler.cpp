@@ -41,6 +41,10 @@ void print_current_exception() {
 extern bool mainThreadDone;
 #ifdef BREAKPAD_EXCEPTION_HANDLER
 static bool dumpCallback(const google_breakpad::MinidumpDescriptor& descriptor, void* context, bool succeeded) {
+    if(ts::server::isShuttingDown()) {
+        return true;
+    }
+
     logCritical(LOG_GENERAL, "The server crashed!");
     try {
         if(!fs::exists(fs::u8path(ts::config::crash_path)))

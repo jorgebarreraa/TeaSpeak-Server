@@ -45,7 +45,6 @@ set(SERVER_SOURCE_FILES
         src/client/ConnectedClient.cpp
         src/server/PrecomputedPuzzles.cpp
         src/client/voice/VoiceClient.cpp
-        src/client/voice/VoiceClientHandschake.cpp
         src/client/voice/VoiceClientCommandHandler.cpp
         src/client/voice/VoiceClientConnectionPacketHandler.cpp
         src/TS3ServerClientManager.cpp
@@ -67,7 +66,6 @@ set(SERVER_SOURCE_FILES
         src/VirtualServerManager.cpp
         src/channel/ServerChannel.cpp
         src/channel/ClientChannelView.cpp
-        src/Group.cpp
         src/manager/BanManager.cpp
         src/client/InternalClient.cpp
 
@@ -81,7 +79,7 @@ set(SERVER_SOURCE_FILES
 
         src/ConnectionStatistics.cpp
 
-        src/manager/TokeManager.cpp
+        src/manager/TokenManager.cpp
 
         src/terminal/CommandHandler.cpp
 

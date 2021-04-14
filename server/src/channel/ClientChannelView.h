@@ -56,8 +56,7 @@ namespace ts {
             std::deque<std::shared_ptr<ViewEntry>> insert_channels(
                     std::shared_ptr<TreeView::LinkedTreeEntry> /* head */,
                     bool test_permissions,
-                    bool first_only,
-                    std::shared_ptr<server::CalculateCache> cache = nullptr
+                    bool first_only
             );
 
             /* shows the specific channel and their parents */
@@ -69,22 +68,19 @@ namespace ts {
             /* remove invalid channel */
             std::deque<std::shared_ptr<ViewEntry>> test_channel(
                     std::shared_ptr<TreeView::LinkedTreeEntry> /* old channel */,
-                    std::shared_ptr<TreeView::LinkedTreeEntry> /* new channel */,
-                    std::shared_ptr<server::CalculateCache> cache = nullptr
+                    std::shared_ptr<TreeView::LinkedTreeEntry> /* new channel */
             );
 
             /* [{ add := true | delete := false, channel}] */
             std::deque<std::pair<bool, std::shared_ptr<ViewEntry>>> update_channel(
                     std::shared_ptr<TreeView::LinkedTreeEntry> /* channel */,
-                    std::shared_ptr<TreeView::LinkedTreeEntry> /* own channel */,
-                    std::shared_ptr<server::CalculateCache> cache = nullptr
+                    std::shared_ptr<TreeView::LinkedTreeEntry> /* own channel */
             );
 
             /* [{ add := true | delete := false, channel}] */
             std::deque<std::pair<bool, std::shared_ptr<ViewEntry>>> update_channel_path(
                     std::shared_ptr<TreeView::LinkedTreeEntry> /* channel */,
                     std::shared_ptr<TreeView::LinkedTreeEntry> /* own channel */,
-                    std::shared_ptr<server::CalculateCache> cache = nullptr,
                     ssize_t length = -1
             );
 

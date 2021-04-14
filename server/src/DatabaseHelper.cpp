@@ -52,7 +52,7 @@ void DatabaseHelper::tick() {
     }
 }
 
-constexpr static std::string_view kSqlBase{"SELECT `client_unique_id`, `client_database_id`, `client_nickname`, `client_created`, `client_last_connected`, `client_total_connections` FROM `clients_server`"};
+constexpr static std::string_view kSqlBase{"SELECT `client_unique_id`, `client_database_id`, `client_nickname`, `client_created`, `client_last_connected`, `client_ip`, `client_total_connections` FROM `clients_server`"};
 inline std::deque<std::shared_ptr<ClientDatabaseInfo>> query_database_client_info(sql::SqlManager* sql_manager, ServerId server_id, const std::string& query, const std::vector<variable>& variables) {
     std::deque<std::shared_ptr<ClientDatabaseInfo>> result{};
 
@@ -78,6 +78,9 @@ inline std::deque<std::shared_ptr<ClientDatabaseInfo>> query_database_client_inf
 
             assert(names[index] == "client_last_connected");
             entry->client_last_connected = std::chrono::system_clock::time_point{} + std::chrono::seconds{std::stoull(values[index++])};
+
+            assert(names[index] == "client_ip");
+            entry->client_ip = values[index++];
 
             assert(names[index] == "client_total_connections");
             entry->client_total_connections = std::stoull(values[index++]);
@@ -558,11 +561,11 @@ void DatabaseHelper::saveChannelPermissions(const std::shared_ptr<ts::server::Vi
 }
 
 std::shared_ptr<PropertyManager> DatabaseHelper::default_properties_client(std::shared_ptr<PropertyManager> properties, ClientType type){
-    if(!properties)
-        properties = make_shared<PropertyManager>();
+    if(!properties) {
+        properties = std::make_shared<PropertyManager>();
+    }
 
     properties->register_property_type<property::ClientProperties>();
-    properties->register_property_type<property::ConnectionProperties>();
 
     if(type == ClientType::CLIENT_MUSIC || type == ClientType::CLIENT_QUERY){
         (*properties)[property::CLIENT_INPUT_HARDWARE] = true;
@@ -707,12 +710,14 @@ std::shared_ptr<PropertyManager> DatabaseHelper::loadServerProperties(const std:
             return;
         }
         auto weak_server = weak.lock();
-        if(!weak_server && serverId != 0) return;
+        if(!weak_server && serverId != 0) {
+            return;
+        }
 
         string sql;
-        if(prop.hasDbReference())
+        if(prop.hasDbReference()) {
             sql = "UPDATE `properties` SET `value` = :value WHERE `serverId` = :sid AND `type` = :type AND `id` = :id AND `key` = :key";
-        else {
+        } else {
             prop.setDbReference(true);
             sql = "INSERT INTO `properties` (`serverId`, `type`, `id`, `key`, `value`) VALUES (:sid, :type, :id, :key, :value)";
         }
@@ -783,9 +788,9 @@ std::shared_ptr<PropertyManager> DatabaseHelper::loadPlaylistProperties(const st
         if(!weak_server && serverId != 0) return;
 
         string sql;
-        if(prop.hasDbReference())
+        if(prop.hasDbReference()) {
             sql = "UPDATE `properties` SET `value` = :value WHERE `serverId` = :sid AND `type` = :type AND `id` = :id AND `key` = :key";
-        else {
+        } else {
             prop.setDbReference(true);
             sql = "INSERT INTO `properties` (`serverId`, `type`, `id`, `key`, `value`) VALUES (:sid, :type, :id, :key, :value)";
         }
@@ -903,7 +908,7 @@ std::shared_ptr<PropertyManager> DatabaseHelper::loadClientProperties(const std:
         }
         if(entry) {
             for(const auto& prop : entry->properties) {
-                if(prop->id == cldbid && (prop->type == property::PROP_TYPE_CLIENT || prop->type == property::PROP_TYPE_CONNECTION)) {
+                if(prop->id == cldbid && (prop->type == property::PROP_TYPE_CLIENT)) {
                     auto p = (*props)[prop->info];
                     p = prop->value;
                     p.setModified(true);
@@ -915,7 +920,7 @@ std::shared_ptr<PropertyManager> DatabaseHelper::loadClientProperties(const std:
     }
 
     if(!loaded) {
-        auto command = sql::command(this->sql, "SELECT `key`, `value`, `type` FROM properties WHERE `serverId` = :serverId AND (`type` = :type1 OR `type` = :type2) AND `id` = :id", variable{":serverId", server ? server->getServerId() : 0}, variable{":type1", property::PropertyType::PROP_TYPE_CONNECTION}, variable{":type2", property::PropertyType::PROP_TYPE_CLIENT}, variable{":id", cldbid});
+        auto command = sql::command(this->sql, "SELECT `key`, `value`, `type` FROM properties WHERE `serverId` = :serverId AND `type` = :type AND `id` = :id", variable{":serverId", server ? server->getServerId() : 0}, variable{":type", property::PropertyType::PROP_TYPE_CLIENT}, variable{":id", cldbid});
 
         deque<unique_ptr<FastPropertyEntry>> property_list;
         LOG_SQL_CMD(load_properties(server ? server->getServerId() : 0, property_list, command));
@@ -1008,15 +1013,6 @@ std::shared_ptr<PropertyManager> DatabaseHelper::loadClientProperties(const std:
                 default:
                     return;
             }
-        } else if(prop.type().type_property == property::PROP_TYPE_CONNECTION) {
-            switch (prop.type().property_index) {
-                case property::CONNECTION_CLIENT_IP:
-                    column = "client_ip";
-                    break;
-
-                default:
-                    return;
-            }
         }
 
         debugMessage(server ? server->getServerId() : 0, "[Property] Changing client property '{}' for {} (New value: {}, Column: {})",
@@ -1033,6 +1029,14 @@ std::shared_ptr<PropertyManager> DatabaseHelper::loadClientProperties(const std:
     });
 
     return props;
+}
+
+void DatabaseHelper::updateClientIpAddress(const ServerId &server_id, ClientDbId client_database_id, const std::string &ip_address) {
+    sql::command(this->sql, "UPDATE `clients_server` SET `client_ip` = :value WHERE `server_id` = :serverId AND `client_database_id` = :cldbid",
+                 variable{":serverId", server_id},
+                 variable{":cldbid", client_database_id},
+                 variable{":value", ip_address}
+    ).executeLater().waitAndGetLater(LOG_SQL_CMD, {1, "future failed"});
 }
 
 void DatabaseHelper::loadStartupCache() {

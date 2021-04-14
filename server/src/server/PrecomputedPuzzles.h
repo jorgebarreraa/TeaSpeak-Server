@@ -2,6 +2,7 @@
 
 #include <tommath.h>
 #include <memory>
+#include <mutex>
 #include <vector>
 #include <misc/spin_mutex.h>
 #include <random>
@@ -19,6 +20,9 @@ namespace ts::server::udp {
         uint8_t data_result[64]{0};
 
         size_t fail_count{0};
+
+        Puzzle();
+        ~Puzzle();
     };
 
     class PuzzleManager {
@@ -35,7 +39,7 @@ namespace ts::server::udp {
             void generate_puzzle(std::mt19937&);
 
             size_t cache_index{0};
-            spin_mutex cache_lock{};
+            std::mutex cache_mutex{};
             std::vector<std::shared_ptr<Puzzle>> cached_puzzles{};
     };
 }

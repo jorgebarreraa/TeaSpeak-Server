@@ -513,7 +513,10 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
             logError(this->getServerId(), R"([{}] Tried to change a client property to an invalid value for {}. (Key: "{}", Value: "{}"))", CLIENT_STR_LOG_PREFIX, CLIENT_STR_LOG_PREFIX_(client), key, cmd[key].string());
             continue;
         }
-        if(client->properties()[&info].as_unchecked<string>() == cmd[key].as<string>()) continue;
+
+        if(client->properties()[&info].as_unchecked<string>() == cmd[key].as<string>()) {
+            continue;
+        }
 
         if (info == property::CLIENT_DESCRIPTION) {
             if (self) {
@@ -836,7 +839,7 @@ command_result ConnectedClient::handleCommandClientList(Command &cmd) {
         if (cmd.hasParm("country"))
             result[index]["client_country"] = client->properties()[property::CLIENT_COUNTRY].as_unchecked<string>();
         if (cmd.hasParm("ip"))
-            result[index]["connection_client_ip"] = allow_ip ? client->properties()[property::CONNECTION_CLIENT_IP].as_unchecked<string>() : "hidden";
+            result[index]["connection_client_ip"] = allow_ip ? client->getPeerIp() : "hidden";
         if (cmd.hasParm("icon"))
             result[index]["client_icon_id"] = client->properties()[property::CLIENT_ICON_ID].as_unchecked<string>();
 
@@ -1098,7 +1101,7 @@ command_result ConnectedClient::handleCommandClientDbInfo(Command &cmd) {
 
         auto props = serverInstance->databaseHelper()->loadClientProperties(this->server, info->client_database_id, ClientType::CLIENT_TEAMSPEAK);
         if(allow_ip) {
-            bulk.put_unchecked("client_lastip", (*props)[property::CONNECTION_CLIENT_IP].as_unchecked<string>());
+            bulk.put_unchecked("client_lastip", info->client_ip);
         } else {
             bulk.put_unchecked("client_lastip", "hidden");
         }
@@ -1244,21 +1247,55 @@ command_result ConnectedClient::handleCommandClientInfo(Command &cmd) {
             continue;
         }
 
-        for (const auto &key : client->properties()->list_properties(property::FLAG_CLIENT_VIEW | property::FLAG_CLIENT_VARIABLE | property::FLAG_CLIENT_INFO, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
+        for (const auto &key : client->properties()->list_properties(property::FLAG_CLIENT_VIEW | property::FLAG_CLIENT_VARIABLE | property::FLAG_CLIENT_INFO, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
             res[result_index][std::string{key.type().name}] = key.value();
-        if(view_remote)
-            res[result_index]["connection_client_ip"] = client->properties()[property::CONNECTION_CLIENT_IP].value();
-        else
-            res[result_index]["connection_client_ip"] = "hidden";
-        res[result_index]["client_idle_time"] = duration_cast<milliseconds>(system_clock::now() - client->idleTimestamp).count();
-        res[result_index]["connection_connected_time"] = duration_cast<milliseconds>(system_clock::now() - client->connectTimestamp).count();
-        {
-            auto channel = client->currentChannel;
-            if(channel)
-                res[result_index]["cid"] = channel->channelId();
-            else
-                res[result_index]["cid"] = 0;
         }
+
+        res[result_index]["cid"] = client->getChannelId();
+
+        if(view_remote) {
+            res[result_index][property::CONNECTION_CLIENT_IP] = client->getPeerIp();
+        } else {
+            res[result_index][property::CONNECTION_CLIENT_IP] = "hidden";
+        }
+        res[result_index][property::CONNECTION_CONNECTED_TIME] = duration_cast<milliseconds>(system_clock::now() - client->connectTimestamp).count();
+
+        auto total_stats = this->getConnectionStatistics()->total_stats();
+        res["connection_packets_sent_total"] = std::accumulate(total_stats.connection_packets_sent.begin(), total_stats.connection_packets_sent.end(), (size_t) 0U);
+        res["connection_bytes_sent_total"] = std::accumulate(total_stats.connection_bytes_sent.begin(), total_stats.connection_bytes_sent.end(), (size_t) 0U);
+        res["connection_packets_received_total"] = std::accumulate(total_stats.connection_packets_received.begin(), total_stats.connection_packets_received.end(), (size_t) 0U);
+        res["connection_bytes_received_total"] = std::accumulate(total_stats.connection_bytes_received.begin(), total_stats.connection_bytes_received.end(), (size_t) 0U);
+
+        auto report_second = this->getConnectionStatistics()->second_stats();
+        auto report_minute = this->getConnectionStatistics()->minute_stats();
+        res["connection_bandwidth_sent_last_second_total"] = std::accumulate(report_second.connection_bytes_sent.begin(), report_second.connection_bytes_sent.end(), (size_t) 0U);
+        res["connection_bandwidth_sent_last_minute_total"] = std::accumulate(report_minute.connection_bytes_sent.begin(), report_minute.connection_bytes_sent.end(), (size_t) 0U);
+        res["connection_bandwidth_received_last_second_total"] = std::accumulate(report_second.connection_bytes_received.begin(), report_second.connection_bytes_received.end(), (size_t) 0U);
+        res["connection_bandwidth_received_last_minute_total"] = std::accumulate(report_minute.connection_bytes_received.begin(), report_minute.connection_bytes_received.end(), (size_t) 0U);
+
+        res["connection_filetransfer_bandwidth_sent"] = report_second.file_bytes_sent;
+        res["connection_filetransfer_bandwidth_received"] = report_second.file_bytes_received;
+        res["connection_filetransfer_bytes_sent_total"] = total_stats.file_bytes_sent;
+        res["connection_filetransfer_bytes_received_total"] = total_stats.file_bytes_received;
+
+        float server2client_packetloss{0};
+        float client2server_packetloss{0}; /* TODO: Parse from the client connect parameters? */
+        if(auto vc = dynamic_pointer_cast<VoiceClient>(this->ref()); vc) {
+            server2client_packetloss = vc->current_packet_loss();
+        }
+
+        if(auto data{this->connection_info.data}; data) {
+            try {
+                client2server_packetloss = std::stof(data->properties["connection_server2client_packetloss_total"]);
+            } catch(std::exception&) {}
+        }
+
+        res["connection_packetloss_total"] = (server2client_packetloss + client2server_packetloss) / 2;
+        res["connection_server2client_packetloss_total"] = server2client_packetloss;
+        res["connection_client2server_packetloss_total"] = client2server_packetloss;
+
+        /* TODO: Is this really right? It might be property::CONNECTION_IDLE_TIME. It might also be that CONNECTION_IDLE_TIME should be client_idle_time */
+        res[result_index]["client_idle_time"] = duration_cast<milliseconds>(system_clock::now() - client->idleTimestamp).count();
 
         result_index++;
     }

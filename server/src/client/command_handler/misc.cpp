@@ -3056,7 +3056,7 @@ command_result ConnectedClient::handleCommandDummy_IpChange(ts::Command &cmd) {
         }
     }
 
-    this->properties()[property::CONNECTION_CLIENT_IP] = this->getLoggingPeerIp();
+    serverInstance->databaseHelper()->updateClientIpAddress(this->getServerId(), this->getClientDatabaseId(), this->getLoggingPeerIp());
     return command_result{error::ok};
 }
 

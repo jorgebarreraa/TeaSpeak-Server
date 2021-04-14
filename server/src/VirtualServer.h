@@ -15,7 +15,7 @@
 #include "manager/BanManager.h"
 #include "Definitions.h"
 #include "ConnectionStatistics.h"
-#include "manager/TokeManager.h"
+#include "manager/TokenManager.h"
 #include "manager/ComplainManager.h"
 #include "DatabaseHelper.h"
 #include "manager/LetterManager.h"
@@ -226,8 +226,7 @@ namespace ts {
                         ClientDbId,
                         ClientType type,
                         ChannelId channel,
-                        bool granted = false,
-                        std::shared_ptr<CalculateCache> cache = nullptr
+                        bool granted = false
                 );
 
                 std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
@@ -235,8 +234,7 @@ namespace ts {
                         ClientDbId,
                         ClientType type,
                         ChannelId channel,
-                        bool granted = false,
-                        std::shared_ptr<CalculateCache> cache = nullptr
+                        bool granted = false
                 );
 
                 bool verifyServerPassword(std::string, bool hashed = false);
@@ -301,8 +299,8 @@ namespace ts {
                 std::weak_ptr<VirtualServer> self;
 
                 //Locks by tick, start and stop
-                threads::Mutex stateLock;
-                ServerState::value state = ServerState::OFFLINE;
+                std::shared_mutex state_mutex{};
+                ServerState::value state{ServerState::OFFLINE};
 
                 task_id tick_task_id{};
                 std::chrono::system_clock::time_point lastTick;
@@ -348,9 +346,8 @@ namespace ts {
                 std::shared_ptr<ConnectedClient> serverRoot = nullptr;
                 std::shared_ptr<ConnectedClient> serverAdmin = nullptr;
 
-                threads::Mutex join_attempts_lock;
+                std::mutex join_attempts_lock;
                 std::map<std::string, uint16_t > join_attempts;
-                threads::Mutex join_lock;
                 std::chrono::system_clock::time_point join_last_decrease;
 
                 std::chrono::milliseconds spoken_time{0};

@@ -66,15 +66,13 @@ void QueryClient::initialize_weak_reference(const std::shared_ptr<ConnectedClien
             std::make_unique<QueryClientCommandHandler>(dynamic_pointer_cast<QueryClient>(self))
     );
 
-    this->event_read = event_new(this->handle->event_io_loop, this->client_file_descriptor, EV_READ | EV_PERSIST, [](int a, short b, void* c){
-        ((QueryClient *) c)->handle_event_read(a, b, c); }, this);
-    this->event_write = event_new(this->handle->event_io_loop, this->client_file_descriptor, EV_WRITE, [](int a, short b, void* c){
-        ((QueryClient *) c)->handle_event_write(a, b, c); }, this);
+    this->event_read = event_new(this->handle->event_io_loop, this->client_file_descriptor, EV_READ | EV_PERSIST, QueryClient::handle_event_read, this);
+    this->event_write = event_new(this->handle->event_io_loop, this->client_file_descriptor, EV_WRITE, QueryClient::handle_event_write, this);
 }
 
 QueryClient::~QueryClient() {
     if(this->line_buffer) {
-        free(this->line_buffer);
+        ::free(this->line_buffer);
         this->line_buffer = nullptr;
     }
 
@@ -259,12 +257,14 @@ void QueryClient::enqueue_write_buffer(const std::string_view &message) {
     buffer->unref();
 }
 
-void QueryClient::handle_event_write(int fd, short, void *) {
+void QueryClient::handle_event_write(int fd, short, void *ptr_client) {
+    auto client = (QueryClient*) ptr_client;
+
     NetworkBuffer* write_buffer{nullptr};
     {
-        std::lock_guard buffer_lock{this->network_mutex};
-        if(this->write_buffer_head) {
-            write_buffer = this->write_buffer_head->ref();
+        std::lock_guard buffer_lock{client->network_mutex};
+        if(client->write_buffer_head) {
+            write_buffer = client->write_buffer_head->ref();
         }
     }
 
@@ -274,17 +274,17 @@ void QueryClient::handle_event_write(int fd, short, void *) {
             write_buffer->unref();
 
             if (errno == EINTR || errno == EAGAIN) {
-                std::lock_guard event_lock{this->network_mutex};
-                if(this->event_write) {
-                    event_add(this->event_write, nullptr);
+                std::lock_guard event_lock{client->network_mutex};
+                if(client->event_write) {
+                    event_add(client->event_write, nullptr);
                 }
             } else {
-                logError(LOG_QUERY, "{} Failed to send message ({}/{}). Closing connection.", CLIENT_STR_LOG_PREFIX, errno, strerror(errno));
-                this->close_connection(std::chrono::system_clock::time_point{});
+                logError(LOG_QUERY, "{} Failed to send message ({}/{}). Closing connection.", client->getLoggingPrefix(), errno, strerror(errno));
+                client->close_connection(std::chrono::system_clock::time_point{});
 
                 {
-                    std::unique_lock event_lock{this->network_mutex};
-                    auto event_write_ = std::exchange(this->event_write, nullptr);
+                    std::unique_lock event_lock{client->network_mutex};
+                    auto event_write_ = std::exchange(client->event_write, nullptr);
                     event_lock.unlock();
 
                     if(event_write_) {
@@ -315,23 +315,23 @@ void QueryClient::handle_event_write(int fd, short, void *) {
 
             /* Buffer finished, sending next one */
             {
-                std::lock_guard buffer_lock{this->network_mutex};
-                if(this->write_buffer_head == write_buffer) {
+                std::lock_guard buffer_lock{client->network_mutex};
+                if(client->write_buffer_head == write_buffer) {
                     /* Buffer successfully send. Sending the next one. */
-                    cleanup_buffer = this->write_buffer_head;
+                    cleanup_buffer = client->write_buffer_head;
 
-                    this->write_buffer_head = this->write_buffer_head->next_buffer;
-                    if(this->write_buffer_head) {
+                    client->write_buffer_head = client->write_buffer_head->next_buffer;
+                    if(client->write_buffer_head) {
                         /* we've a next buffer */
-                        write_buffer = this->write_buffer_head->ref();
+                        write_buffer = client->write_buffer_head->ref();
                     } else {
-                        assert(this->write_buffer_tail == &write_buffer->next_buffer);
+                        assert(client->write_buffer_tail == &write_buffer->next_buffer);
                         write_buffer = nullptr;
-                        this->write_buffer_tail = &this->write_buffer_head;
+                        client->write_buffer_tail = &client->write_buffer_head;
                     }
-                } else if(this->write_buffer_head) {
+                } else if(client->write_buffer_head) {
                     /* Our buffer got dropped (who knows why). Just send the next one. */
-                    write_buffer = this->write_buffer_head->ref();
+                    write_buffer = client->write_buffer_head->ref();
                 } else {
                     /*
                      * Nothing more to write.
@@ -349,14 +349,16 @@ void QueryClient::handle_event_write(int fd, short, void *) {
     /* This state should only be reached when no more messages are pending to write */
     assert(!write_buffer);
 
-    if(this->state == ConnectionState::DISCONNECTING) {
-        this->handle->enqueue_query_connection_close(dynamic_pointer_cast<QueryClient>(this->ref()));
+    if(client->state == ConnectionState::DISCONNECTING) {
+        client->handle->enqueue_query_connection_close(dynamic_pointer_cast<QueryClient>(client->ref()));
     }
 }
 
-void QueryClient::handle_event_read(int fd, short, void *) {
+void QueryClient::handle_event_read(int fd, short, void *ptr_client) {
     static const size_t kReadBufferLength = 1024 * 8;
     uint8_t buffer[kReadBufferLength];
+
+    auto client = (QueryClient*) ptr_client;
 
     auto length = read(fd, buffer, kReadBufferLength);
     if(length <= 0){
@@ -366,15 +368,15 @@ void QueryClient::handle_event_read(int fd, short, void *) {
         }
 
         if(length == 0 && errno == 0) {
-            logMessage(LOG_QUERY, "{} Connection closed. Client disconnected.", CLIENT_STR_LOG_PREFIX);
+            logMessage(LOG_QUERY, "{} Connection closed. Client disconnected.", client->getLoggingPrefix());
         } else {
-            logMessage(LOG_QUERY, "{} Failed to received message ({}/{}). Closing connection.", CLIENT_STR_LOG_PREFIX, errno, strerror(errno));
+            logMessage(LOG_QUERY, "{} Failed to received message ({}/{}). Closing connection.", client->getLoggingPrefix(), errno, strerror(errno));
         }
 
-        this->close_connection(std::chrono::system_clock::time_point{});
+        client->close_connection(std::chrono::system_clock::time_point{});
         {
-            std::unique_lock network_lock{this->network_mutex};
-            auto event_read_ = std::exchange(this->event_read, nullptr);
+            std::unique_lock network_lock{client->network_mutex};
+            auto event_read_ = std::exchange(client->event_read, nullptr);
             network_lock.unlock();
 
             if(event_read_) {
@@ -387,7 +389,7 @@ void QueryClient::handle_event_read(int fd, short, void *) {
         return;
     }
 
-    this->handle_message_read(std::string_view{(const char *) buffer, (size_t) length});
+    client->handle_message_read(std::string_view{(const char *) buffer, (size_t) length});
 }
 
 inline bool is_ssl_handshake_header(const std::string_view& buffer) {

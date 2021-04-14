@@ -23,12 +23,6 @@ namespace ts {
         class VirtualServer;
         class QueryClient;
 
-        struct QueryLoginCredentials {
-            std::string username;
-            std::string password;
-            ClientUid uniqueId;
-        };
-
         class QueryAccount {
             public:
                 std::string username;

@@ -74,12 +74,12 @@ namespace ts::server {
             void tick_query();
 
             /* Methods will be called within the io loop (single thread) */
-            void handle_event_read(int, short, void*);
+            static void handle_event_read(int, short, void*);
             void handle_message_read(const std::string_view& /* message */);
             void handle_decoded_message(const std::string_view& /* message */);
 
             /* Methods will be called within the io loop (single thread) */
-            void handle_event_write(int, short, void*);
+            static void handle_event_write(int, short, void*);
             void send_message(const std::string_view&);
             void enqueue_write_buffer(const std::string_view& /* message */);
         private:
