@@ -243,7 +243,7 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
     auto joined_channel = this->currentChannel;
     if(this->server) {
         {
-            unique_lock tree_lock(this->server->channel_tree_lock);
+            unique_lock tree_lock(this->server->channel_tree_mutex);
             if(joined_channel) {
                 this->server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
             }
@@ -272,18 +272,18 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
         target_server->registerClient(this->ref());
 
         {
-            shared_lock server_tree_lock(target_server->channel_tree_lock);
+            shared_lock server_tree_lock(target_server->channel_tree_mutex);
             if(joined_channel) /* needs only notify if we were already on that server within a channel */
                 target_server->notifyClientPropertyUpdates(this->ref(), deque<property::ClientProperties>{property::CLIENT_NICKNAME, property::CLIENT_UNIQUE_IDENTIFIER});
 
-            unique_lock client_tree_lock(this->channel_lock);
-            this->channels->reset();
-            this->channels->insert_channels(target_server->channelTree->tree_head(), true, false);
+            unique_lock client_tree_lock(this->channel_tree_mutex);
+            this->channel_tree->reset();
+            this->channel_tree->insert_channels(target_server->channelTree->tree_head(), true, false);
             this->subscribeChannel(this->server->channelTree->channels(), false, false);
         }
 
         if(joined_channel) {
-            unique_lock tree_lock(this->server->channel_tree_lock);
+            unique_lock tree_lock(this->server->channel_tree_mutex);
             if(joined_channel)
                 this->server->client_move(this->ref(), joined_channel, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
         } else if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1))) {
@@ -311,7 +311,7 @@ command_result QueryClient::handleCommandLogout(Command &) {
     auto joined = this->currentChannel;
     if(this->server){
         {
-            unique_lock tree_lock(this->server->channel_tree_lock);
+            unique_lock tree_lock(this->server->channel_tree_mutex);
             if(joined)
                 this->server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
             this->server->unregisterClient(this->ref(), "logout", tree_lock);
@@ -326,16 +326,16 @@ command_result QueryClient::handleCommandLogout(Command &) {
         this->server->registerClient(this->ref());
 
         {
-            shared_lock server_channel_r_lock(this->server->channel_tree_lock);
-            unique_lock client_channel_lock(this->channel_lock);
+            shared_lock server_channel_r_lock(this->server->channel_tree_mutex);
+            unique_lock client_channel_lock(this->channel_tree_mutex);
 
-            this->channels->reset();
-            this->channels->insert_channels(this->server->channelTree->tree_head(), true, false);
+            this->channel_tree->reset();
+            this->channel_tree->insert_channels(this->server->channelTree->tree_head(), true, false);
             this->subscribeChannel(this->server->channelTree->channels(), false, false);
         }
 
         if(joined) {
-            unique_lock server_channel_w_lock(this->server->channel_tree_lock, defer_lock);
+            unique_lock server_channel_w_lock(this->server->channel_tree_mutex, defer_lock);
             this->server->client_move(this->ref(), joined, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, server_channel_w_lock);
         } else if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1))) {
             this->server->assignDefaultChannel(this->ref(), true);
@@ -399,11 +399,11 @@ command_result QueryClient::handleCommandServerSelect(Command &cmd) {
         this->server->registerClient(this->ref());
 
         {
-            shared_lock server_channel_lock(target->channel_tree_lock);
-            unique_lock client_channel_lock(this->channel_lock);
+            shared_lock server_channel_lock(target->channel_tree_mutex);
+            unique_lock client_channel_lock(this->channel_tree_mutex);
 
             this->subscribeToAll = true;
-            this->channels->insert_channels(this->server->channelTree->tree_head(), true, false);
+            this->channel_tree->insert_channels(this->server->channelTree->tree_head(), true, false);
             this->subscribeChannel(this->server->channelTree->channels(), false, false);
         }
 
@@ -441,7 +441,7 @@ command_result QueryClient::handleCommandLeft(Command&) {
     CMD_RESET_IDLE;
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_select_godmode, 1);
 
-    unique_lock server_channel_lock(this->server->channel_tree_lock);
+    unique_lock server_channel_lock(this->server->channel_tree_mutex);
     this->server->client_move(this->ref(), nullptr, nullptr, "leaving", ViewReasonId::VREASON_SERVER_LEFT, true, server_channel_lock);
     return command_result{error::ok};
 }
@@ -536,8 +536,8 @@ command_result QueryClient::handleCommandChannelList(Command& cmd) {
     ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_channel_list, 1);
 
     int index = 0;
-    shared_lock channel_lock(this->server ? this->server->channel_tree_lock : serverInstance->getChannelTreeLock());
-    auto entries = this->server ? this->channels->channels() : serverInstance->getChannelTree()->channels();
+    shared_lock channel_lock(this->server ? this->server->channel_tree_mutex : serverInstance->getChannelTreeLock());
+    auto entries = this->server ? this->channel_tree->channels() : serverInstance->getChannelTree()->channels();
     channel_lock.unlock();
 
     command_builder result{"", 1024, entries.size()};

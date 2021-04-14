@@ -155,6 +155,8 @@ namespace ts {
                 std::vector<std::shared_ptr<ConnectedClient>> getClients();
                 std::deque<std::shared_ptr<ConnectedClient>> getClientsByChannel(std::shared_ptr<BasicChannel>);
                 std::deque<std::shared_ptr<ConnectedClient>> getClientsByChannelRoot(const std::shared_ptr<BasicChannel> &, bool lock_channel_tree);
+                [[nodiscard]] size_t countChannelRootClients(const std::shared_ptr<BasicChannel> &, size_t /* limit */, bool /* lock the channel tree */);
+                [[nodiscard]] bool isChannelRootEmpty(const std::shared_ptr<BasicChannel> &, bool lock_channel_tree);
 
                 template <typename ClType>
                 std::vector<std::shared_ptr<ClType>> getClientsByChannel(const std::shared_ptr<BasicChannel>& ch) {
@@ -278,7 +280,7 @@ namespace ts {
                 inline int voice_encryption_mode() { return this->_voice_encryption_mode; }
                 inline std::shared_ptr<conversation::ConversationManager> conversation_manager() { return this->conversation_manager_; }
 
-                inline auto& get_channel_tree_lock() { return this->channel_tree_lock; }
+                inline auto& get_channel_tree_lock() { return this->channel_tree_mutex; }
 
                 void update_channel_from_permissions(const std::shared_ptr<BasicChannel>& /* channel */, const std::shared_ptr<ConnectedClient>& /* issuer */);
 
@@ -333,7 +335,7 @@ namespace ts {
                 int _voice_encryption_mode = 2; /* */
 
                 ServerChannelTree* channelTree = nullptr;
-                std::shared_mutex channel_tree_lock; /* lock if access channel tree! */
+                std::shared_mutex channel_tree_mutex; /* lock if access channel tree! */
 
                 std::shared_ptr<groups::GroupManager> groups_manager_{};
 

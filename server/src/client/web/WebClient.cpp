@@ -224,7 +224,7 @@ bool WebClient::close_connection(const std::chrono::system_clock::time_point& ti
 
     if(this->server){
         {
-            unique_lock server_channel_lock(this->server->channel_tree_lock);
+            unique_lock server_channel_lock(this->server->channel_tree_mutex);
             this->server->unregisterClient(this->ref(), "disconnected", server_channel_lock);
         }
         //this->server = nullptr;
@@ -539,9 +539,9 @@ bool WebClient::disconnect(const std::string &reason) {
         serverInstance->action_logger()->client_channel_logger.log_client_leave(this->getServerId(), this->ref(), old_channel->channelId(), old_channel->name());
     }
     {
-        unique_lock server_channel_lock(this->server->channel_tree_lock);
+        unique_lock server_channel_lock(this->server->channel_tree_mutex);
         {
-            unique_lock own_lock(this->channel_lock);
+            unique_lock own_lock(this->channel_tree_mutex);
             this->notifyClientLeftViewKicked(this->ref(), nullptr, reason, this->server->serverRoot, false);
         }
         this->server->client_move(this->ref(), nullptr, this->server->serverRoot, reason, ViewReasonId::VREASON_SERVER_KICK, false, server_channel_lock);

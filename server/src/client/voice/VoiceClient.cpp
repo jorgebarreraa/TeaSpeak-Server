@@ -139,7 +139,7 @@ bool VoiceClient::disconnect(ts::ViewReasonId reason_id, const std::string &reas
         }
 
         if(notify_viewer && this->server) {
-            unique_lock channel_lock(this->server->channel_tree_lock);
+            unique_lock channel_lock(this->server->channel_tree_mutex);
             this->server->client_move(this->ref(), nullptr, invoker, reason, reason_id, false, channel_lock);
         } else {
             threads::MutexLock lock(this->command_lock);

@@ -173,7 +173,7 @@ void VirtualServer::executeServerTick() {
         {
             BEGIN_TIMINGS();
 
-            unique_lock channel_lock(this->channel_tree_lock);
+            unique_lock channel_lock(this->channel_tree_mutex);
             auto channels = this->channelTree->channels();
             channel_lock.unlock();
 

@@ -1,7 +1,7 @@
 #include <memory>
 
 #include "../../InstanceHandler.h"
-#include "../../build.h"
+#include "../../PermissionCalculator.h"
 #include "../../manager/ActionLogger.h"
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
@@ -19,37 +19,53 @@
 #include <cstdint>
 
 #include "./bulk_parsers.h"
-#include "helpers.h"
 
 #include <Properties.h>
 #include <bbcode/bbcodes.h>
 #include <log/LogUtils.h>
 #include <misc/base64.h>
 #include <misc/digest.h>
-#include <misc/sassert.h>
 
 using namespace std::chrono;
 using namespace std;
 using namespace ts;
 using namespace ts::server;
 
-/*
-TODO: Log missing permissions?
-{findError("parameter_invalid"), "could not resolve permission " + (cmd[index].has("permid") ? cmd[index]["permid"].as<string>() : cmd[index]["permsid"].as<string>())};
-*/
 command_result ConnectedClient::handleCommandChannelGetDescription(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(0);
     RESOLVE_CHANNEL_R(cmd["cid"], true);
     auto channel = dynamic_pointer_cast<BasicChannel>(l_channel->entry);
     assert(channel);
 
-    if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_ignore_description_view_power, channel->channelId()))) {
-        auto view_power = this->calculate_permission(permission::i_channel_description_view_power, channel->channelId());
-        if (!channel->permission_granted(permission::i_channel_needed_description_view_power, view_power, false))
-            return command_result{permission::i_channel_description_view_power};
+    std::shared_lock channel_lock{this->channel_tree_mutex};
+    if(!this->channel_tree->channel_visible(channel)) {
+        return ts::command_result{error::channel_invalid_id};
     }
 
-    this->sendChannelDescription(channel, true);
+    ClientPermissionCalculator permission_calculator{this, channel};
+    if(!permission_calculator.permission_granted(permission::b_channel_ignore_description_view_power, 1)) {
+        auto required_view_power = channel->permissions()->permission_value_flagged(permission::i_channel_needed_description_view_power);
+        required_view_power.clear_flag_on_zero();
+
+        if(!permission_calculator.permission_granted(permission::i_channel_description_view_power, required_view_power)) {
+            return command_result{permission::i_channel_description_view_power};
+        }
+    }
+
+    auto channel_description = channel->properties()[property::CHANNEL_DESCRIPTION].value();
+    auto channel_description_limit = this->getType() == CLIENT_TEAMSPEAK ? 8192 : 131130;
+
+    if(channel_description.length() > channel_description_limit) {
+        channel_description = channel_description.substr(0, channel_description_limit - 3);
+        channel_description.append("...");
+    }
+
+    ts::command_builder notify{this->notify_response_command("notifychanneledited")};
+    notify.put_unchecked(0, "cid", channel->channelId());
+    notify.put_unchecked(0, "reasonid", "9");
+    notify.put_unchecked(0, "channel_description", channel_description);
+    this->sendCommand(notify);
+
     return command_result{error::ok};
 }
 
@@ -57,31 +73,46 @@ command_result ConnectedClient::handleCommandChannelSubscribe(Command &cmd) {
     CMD_REF_SERVER(ref_server);
     CMD_RESET_IDLE;
 
-    bool flood_points = false;
-    deque<shared_ptr<BasicChannel>> channels;
+    bool flood_points{false};
+    std::deque<std::shared_ptr<BasicChannel>> target_channels{};
+    //target_channels.reserve(cmd.bulkCount());
+
+    ts::command_result_bulk result{};
+    result.emplace_result_n(cmd.bulkCount(), error::ok);
 
     {
-        shared_lock server_channel_lock(this->server->channel_tree_lock);
-        unique_lock client_channel_lock(this->channel_lock);
+        std::shared_lock server_channel_lock{this->server->channel_tree_mutex};
+        std::lock_guard client_channel_lock{this->channel_tree_mutex};
 
-        for (int index = 0; index < cmd.bulkCount(); index++) {
-            auto local_channel = this->channel_view()->find_channel(cmd[index]["cid"].as<ChannelId>());
-            if (!local_channel)
-                return command_result{error::channel_invalid_id, "Cant resolve channel"};
+        for (int index{0}; index < cmd.bulkCount(); index++) {
+            auto target_channel_id = cmd[index]["cid"].as<ChannelId>();
+            auto local_channel = this->channel_view()->find_channel(target_channel_id);
+            if (!local_channel) {
+                result.set_result(index, ts::command_result{error::channel_invalid_id});
+                continue;
+            }
 
-            auto channel = this->server->channelTree->findChannel(cmd[index]["cid"].as<ChannelId>());
-            if (!channel)
-                return command_result{error::channel_invalid_id, "Cant resolve channel"};
+            auto channel = this->server->channelTree->findChannel(target_channel_id);
+            if (!channel) {
+                result.set_result(index, ts::command_result{error::channel_invalid_id});
+                continue;
+            }
 
-            channels.push_back(channel);
-            if (!flood_points && system_clock::now() - local_channel->view_timestamp > seconds(5)) {
+            target_channels.push_back(channel);
+            if (!flood_points && std::chrono::system_clock::now() - local_channel->view_timestamp > seconds(5)) {
                 flood_points = true;
-                CMD_CHK_AND_INC_FLOOD_POINTS(15);
+
+                this->increaseFloodPoints(15);
+                if(this->shouldFloodBlock()) {
+                    result.set_result(index, ts::command_result{error::ban_flooding});
+                    continue;
+                }
             }
         }
 
-        if (!channels.empty())
-            this->subscribeChannel(channels, false, false);
+        if (!target_channels.empty()) {
+            this->subscribeChannel(target_channels, false, false);
+        }
     }
 
     return command_result{error::ok};
@@ -92,8 +123,8 @@ command_result ConnectedClient::handleCommandChannelSubscribeAll(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(20);
 
     {
-        shared_lock server_channel_lock(this->server->channel_tree_lock);
-        unique_lock client_channel_lock(this->channel_lock);
+        std::shared_lock server_channel_lock{this->server->channel_tree_mutex};
+        std::lock_guard client_channel_lock{this->channel_tree_mutex};
         this->subscribeChannel(this->server->channelTree->channels(), false, false);
         this->subscribeToAll = true;
     }
@@ -104,20 +135,28 @@ command_result ConnectedClient::handleCommandChannelUnsubscribe(Command &cmd) {
     CMD_REQ_SERVER;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    {
-        shared_lock server_channel_lock(this->server->channel_tree_lock);
-        unique_lock client_channel_lock(this->channel_lock);
+    ts::command_result_bulk result{};
+    result.emplace_result_n(cmd.bulkCount(), error::ok);
 
-        deque<shared_ptr<BasicChannel>> channels;
+    {
+        std::shared_lock server_channel_lock{this->server->channel_tree_mutex};
+        std::lock_guard client_channel_lock{this->channel_tree_mutex};
+
+        std::deque<shared_ptr<BasicChannel>> channels{};
         for (int index = 0; index < cmd.bulkCount(); index++) {
             auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
-            if (!channel) continue;
+            if (!channel) {
+                result.set_result(index, ts::command_result{error::channel_invalid_id});
+                continue;
+            }
+
             channels.push_front(channel);
         }
 
         this->unsubscribeChannel(channels, false);
     }
-    return command_result{error::ok};
+
+    return command_result{std::move(result)};
 }
 
 command_result ConnectedClient::handleCommandChannelUnsubscribeAll(Command &cmd) {
@@ -125,11 +164,12 @@ command_result ConnectedClient::handleCommandChannelUnsubscribeAll(Command &cmd)
     CMD_CHK_AND_INC_FLOOD_POINTS(25);
 
     {
-        shared_lock server_channel_lock(this->server->channel_tree_lock);
-        unique_lock client_channel_lock(this->channel_lock);
+        std::shared_lock server_channel_lock{this->server->channel_tree_mutex};
+        std::lock_guard client_channel_lock{this->channel_tree_mutex};
         this->unsubscribeChannel(this->server->channelTree->channels(), false);
         this->subscribeToAll = false;
     }
+
     return command_result{error::ok};
 }
 
@@ -257,7 +297,7 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
     CMD_CHK_PARM_COUNT(1);
 
     auto target_tree = this->server ? this->server->channelTree : &*serverInstance->getChannelTree();
-    std::shared_lock channel_tree_read_lock{this->server ? this->server->channel_tree_lock : serverInstance->getChannelTreeLock()};
+    std::shared_lock channel_tree_read_lock{this->server ? this->server->channel_tree_mutex : serverInstance->getChannelTreeLock()};
     ChannelId parent_channel_id = cmd[0].has("cpid") ? cmd["cpid"].as<ChannelId>() : 0;
 
 #define test_permission(required, permission_type)                                                                                                  \
@@ -610,7 +650,7 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
         if (created_channel->channelType() == ChannelType::temporary && (this->getType() == ClientType::CLIENT_TEAMSPEAK || this->getType() == ClientType::CLIENT_WEB || this->getType() == ClientType::CLIENT_TEASPEAK)) {
             channel_tree_read_lock.unlock();
 
-            std::unique_lock channel_tree_write_lock{this->server->channel_tree_lock};
+            std::unique_lock channel_tree_write_lock{this->server->channel_tree_mutex};
             this->server->client_move(
                     this->ref(),
                     created_channel,
@@ -990,8 +1030,8 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
         }
     }
 
-    auto channel_tree = server ? server->getChannelTree() : &*serverInstance->getChannelTree();
-    std::unique_lock channel_tree_lock{server ? server->channel_tree_lock : serverInstance->getChannelTreeLock()};
+    auto target_channel_tree = server ? server->getChannelTree() : &*serverInstance->getChannelTree();
+    std::unique_lock channel_tree_lock{server ? server->channel_tree_mutex : serverInstance->getChannelTreeLock()};
 
     struct TemporaryCreatedChannel {
         ServerChannelTree* channel_tree;
@@ -1002,7 +1042,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
 
             channel_tree->deleteChannelRoot(this->channel);
         }
-    } temporary_created_channel{channel_tree, nullptr};
+    } temporary_created_channel{target_channel_tree, nullptr};
 
     std::shared_ptr<TreeView::LinkedTreeEntry> linked_channel;
     std::shared_ptr<ServerChannel> channel;
@@ -1019,31 +1059,31 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
         {
             std::shared_ptr<BasicChannel> parent_channel{};
             if(parent_id > 0) {
-                parent_channel = channel_tree->findChannel(parent_id);
+                parent_channel = target_channel_tree->findChannel(parent_id);
                 if(!parent_channel) {
                     return command_result{error::channel_invalid_id};
                 }
             }
 
-            if(channel_tree->findChannel(channel_name, parent_channel)) {
+            if(target_channel_tree->findChannel(channel_name, parent_channel)) {
                 return ts::command_result{error::channel_name_inuse};
             }
         }
 
-        channel = dynamic_pointer_cast<ServerChannel>(channel_tree->createChannel(parent_id, order_id, channel_name));
+        channel = dynamic_pointer_cast<ServerChannel>(target_channel_tree->createChannel(parent_id, order_id, channel_name));
         if(!channel) {
             return command_result{error::vs_critical, "channel create failed"};
         }
         temporary_created_channel.channel = channel;
 
-        linked_channel = channel_tree->findLinkedChannel(channel->channelId());
+        linked_channel = target_channel_tree->findLinkedChannel(channel->channelId());
         if(!linked_channel) {
             return command_result{error::vs_critical, "missing linked channel"};
         }
 
         channel_id = channel->channelId();
     } else {
-        linked_channel = channel_tree->findLinkedChannel(channel_id);
+        linked_channel = target_channel_tree->findLinkedChannel(channel_id);
         channel = dynamic_pointer_cast<ServerChannel>(linked_channel->entry);
     }
 
@@ -1173,7 +1213,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
 
     if(updating_name) {
         auto new_name = changed_values[property::CHANNEL_NAME];
-        if(channel_tree->findChannel(new_name, channel->parent())) {
+        if(target_channel_tree->findChannel(new_name, channel->parent())) {
             return ts::command_result{error::channel_name_inuse};
         }
     }
@@ -1375,12 +1415,12 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
     ChannelId previous_channel_id{0};
     if(updating_sort_order) {
         previous_channel_id = converter<ChannelId>::from_string_view(changed_values[property::CHANNEL_ORDER]);
-        auto previous_channel = channel_tree->findChannel(previous_channel_id);
+        auto previous_channel = target_channel_tree->findChannel(previous_channel_id);
         if(!previous_channel && previous_channel_id != 0) {
             return command_result{error::channel_invalid_id};
         }
 
-        if(!channel_tree->move_channel(channel, channel->parent(), previous_channel)) {
+        if(!target_channel_tree->move_channel(channel, channel->parent(), previous_channel)) {
             return ts::command_result{error::vs_critical, "failed to move channel"};
         }
     }
@@ -1395,7 +1435,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
             auto current_channel = children_left.front();
             children_left.pop_front();
 
-            for (const auto &child : channel_tree->channels(current_channel, 1)) {
+            for (const auto &child : target_channel_tree->channels(current_channel, 1)) {
                 if (child == current_channel) {
                     continue;
                 }
@@ -1415,7 +1455,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
 
     std::shared_ptr<BasicChannel> old_default_channel{};
     if(updating_default) {
-        old_default_channel = channel_tree->getDefaultChannel();
+        old_default_channel = target_channel_tree->getDefaultChannel();
         if(old_default_channel) {
             old_default_channel->properties()[property::CHANNEL_FLAG_DEFAULT] = false;
         }
@@ -1472,8 +1512,8 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
     if(updating_sort_order) {
         auto parent = channel->parent();
 
-        linked_parent_channel = parent ? channel_tree->findLinkedChannel(parent->channelId()) : nullptr;
-        linked_previous_channel = channel_tree->findLinkedChannel(channel->previousChannelId());
+        linked_parent_channel = parent ? target_channel_tree->findLinkedChannel(parent->channelId()) : nullptr;
+        linked_previous_channel = target_channel_tree->findLinkedChannel(channel->previousChannelId());
 
         assert(!parent || linked_parent_channel);
         assert(linked_previous_channel || channel->previousChannelId() == 0);
@@ -1505,7 +1545,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
             continue;
         }
 
-        std::unique_lock client_tree_lock{client->channel_lock};
+        std::unique_lock client_tree_lock{client->channel_tree_mutex};
         for(const auto& child_channel : child_channel_type_updates) {
             client->notifyChannelEdited(child_channel, child_channel_type_property_updates, self_ref, false);
         }
@@ -1681,11 +1721,12 @@ command_result ConnectedClient::handleCommandChannelMove(Command &cmd) {
     if (this->server) {
         auto self_rev = this->ref();
         this->server->forEachClient([&](const shared_ptr<ConnectedClient> &client) {
-            unique_lock channel_lock(client->channel_lock);
-            for (const auto &type_update : channel_type_updates)
+            unique_lock channel_lock(client->channel_tree_mutex);
+            for (const auto &type_update : channel_type_updates) {
                 client->notifyChannelEdited(type_update, {property::CHANNEL_FLAG_PERMANENT, property::CHANNEL_FLAG_SEMI_PERMANENT}, self_rev, false);
+            }
 
-            auto actions = client->channels->change_order(l_channel, l_parent, l_order);
+            auto actions = client->channel_tree->change_order(l_channel, l_parent, l_order);
             std::deque<ChannelId> deletions;
             for (const auto &action : actions) {
                 switch (action.first) {
@@ -1705,8 +1746,10 @@ command_result ConnectedClient::handleCommandChannelMove(Command &cmd) {
                         break;
                 }
             }
-            if (!deletions.empty())
+
+            if (!deletions.empty()) {
                 client->notifyChannelHide(deletions, false);
+            }
         });
     }
 
@@ -2002,12 +2045,12 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
             if (elm->currentChannel == channel) {
                 elm->task_update_channel_client_properties.enqueue();
             } else if (update_view) {
-                unique_lock client_channel_lock(this->channel_lock);
+                unique_lock client_channel_lock(this->channel_tree_mutex);
 
                 auto elm_channel = elm->currentChannel;
                 if (elm_channel) {
                     deque<ChannelId> deleted;
-                    for (const auto &update_entry : elm->channels->update_channel_path(l_channel, this->server->channelTree->findLinkedChannel(elm->currentChannel->channelId()))) {
+                    for (const auto &update_entry : elm->channel_tree->update_channel_path(l_channel, this->server->channelTree->findLinkedChannel(elm->currentChannel->channelId()))) {
                         if (update_entry.first)
                             elm->notifyChannelShow(update_entry.second->channel(), update_entry.second->previous_channel);
                         else
@@ -2070,12 +2113,12 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
             if (elm->currentChannel == channel) {
                 elm->task_update_channel_client_properties.enqueue();
             } else if (update_view) {
-                unique_lock client_channel_lock(this->channel_lock);
+                unique_lock client_channel_lock(this->channel_tree_mutex);
 
                 auto elm_channel = elm->currentChannel;
                 if (elm_channel) {
                     deque<ChannelId> deleted;
-                    for (const auto &update_entry : elm->channels->update_channel_path(l_channel, this->server->channelTree->findLinkedChannel(elm->currentChannel->channelId()))) {
+                    for (const auto &update_entry : elm->channel_tree->update_channel_path(l_channel, this->server->channelTree->findLinkedChannel(elm->currentChannel->channelId()))) {
                         if (update_entry.first)
                             elm->notifyChannelShow(update_entry.second->channel(), update_entry.second->previous_channel);
                         else

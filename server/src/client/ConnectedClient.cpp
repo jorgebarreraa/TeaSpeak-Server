@@ -13,7 +13,6 @@
 #include "../InstanceHandler.h"
 #include "../PermissionCalculator.h"
 #include "../groups/GroupManager.h"
-#include "../groups/Group.h"
 #include <event.h>
 
 using namespace std;
@@ -28,7 +27,7 @@ ConnectedClient::ConnectedClient(sql::SqlManager* db, const std::shared_ptr<Virt
     memset(&this->remote_address, 0, sizeof(this->remote_address));
 
     connectionStatistics = make_shared<stats::ConnectionStatistics>(server ? server->getServerStatistics() : nullptr);
-    channels = make_shared<ClientChannelView>(this);
+    channel_tree = make_shared<ClientChannelView>(this);
 }
 
 ConnectedClient::~ConnectedClient() {
@@ -234,8 +233,8 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
         this->channels_view_power = permission_channel_view_power;
         this->channels_ignore_view = permission_channel_ignore_view_power;
 
-        shared_lock server_channel_lock(server_ref->channel_tree_lock, defer_lock);
-        unique_lock client_channel_lock(this->channel_lock, defer_lock);
+        shared_lock server_channel_lock(server_ref->channel_tree_mutex, defer_lock);
+        unique_lock client_channel_lock(this->channel_tree_mutex, defer_lock);
 
         if(lock_channel_tree) {
             /* first read lock server channel tree */
@@ -246,7 +245,7 @@ void ConnectedClient::updateChannelClientProperties(bool lock_channel_tree, bool
         /* might have been changed since we locked the tree */
         if(channel) {
             deque<ChannelId> deleted;
-            for(const auto& update_entry : this->channels->update_channel_path(server_ref->channelTree->tree_head(), server_ref->channelTree->find_linked_entry(channel->channelId()))) {
+            for(const auto& update_entry : this->channel_tree->update_channel_path(server_ref->channelTree->tree_head(), server_ref->channelTree->find_linked_entry(channel->channelId()))) {
                 if(update_entry.first) {
                     this->notifyChannelShow(update_entry.second->channel(), update_entry.second->previous_channel);
                 } else {
@@ -272,7 +271,7 @@ void ConnectedClient::updateTalkRights(permission::v2::PermissionFlaggedValue ta
 }
 
 void ConnectedClient::resetIdleTime() {
-    this->idleTimestamp = chrono::system_clock::now();
+    this->idleTimestamp = std::chrono::system_clock::now();
 }
 
 void ConnectedClient::increaseFloodPoints(uint16_t num) {
@@ -286,108 +285,129 @@ bool ConnectedClient::shouldFloodBlock() {
             this->server->properties()[property::VIRTUALSERVER_ANTIFLOOD_POINTS_NEEDED_COMMAND_BLOCK].as_or<uint16_t>(150);
 }
 
-std::deque<std::shared_ptr<BasicChannel>> ConnectedClient::subscribeChannel(const std::deque<std::shared_ptr<BasicChannel>>& targets, bool lock_channel, bool enforce) {
-    deque<std::shared_ptr<BasicChannel>> subscribed_channels;
+void ConnectedClient::subscribeChannel(const std::deque<std::shared_ptr<BasicChannel>>& targets, bool lock_channel, bool enforce) {
+    std::deque<std::shared_ptr<BasicChannel>> subscribed_channels;
 
     auto ref_server = this->server;
-    if(!ref_server)
-        return {};
+    if(!ref_server) {
+        return;
+    }
 
     auto general_granted = enforce || permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_ignore_subscribe_power, 0));
     {
-        shared_lock server_channel_lock(ref_server->channel_tree_lock, defer_lock);
-        unique_lock client_channel_lock(this->channel_lock, defer_lock);
+        std::shared_lock server_channel_lock{ref_server->channel_tree_mutex, defer_lock};
+        std::unique_lock client_channel_lock{this->channel_tree_mutex, defer_lock};
         if(lock_channel) {
             server_channel_lock.lock();
             client_channel_lock.lock();
         }
 
-        auto cache = make_shared<CalculateCache>();
-        for (const auto& channel : targets) {
-            auto local_channel = this->channels->find_channel(channel);
-            if(!local_channel) continue; //Not visible
-            if(local_channel->subscribed) continue; //Already subscribed
+        for (const auto& targetChannel : targets) {
+            auto local_channel = this->channel_tree->find_channel(targetChannel);
+            if(!local_channel) {
+                /* The target channel isn't visible. */
+                continue;
+            }
 
-            if(!general_granted && channel != this->currentChannel) {
-                auto granted_permission = this->calculate_permission(permission::i_channel_subscribe_power, channel->channelId());
+            if(local_channel->subscribed) {
+                /* We've already subscribed to that channel. */
+                continue;
+            }
 
-                if(!channel->permission_granted(permission::i_channel_needed_subscribe_power, granted_permission, false)) {
-                    auto ignore_power = this->calculate_permission(permission::b_channel_ignore_subscribe_power, channel->channelId());
-                    if(!ignore_power.has_value || ignore_power.value < 1)
+            if(!general_granted && targetChannel != this->currentChannel) {
+                auto required_subscribe_power = targetChannel->permissions()->permission_value_flagged(permission::i_channel_needed_subscribe_power);
+                required_subscribe_power.clear_flag_on_zero();
+
+                ClientPermissionCalculator permissionCalculator{this, targetChannel};
+                if(!permissionCalculator.permission_granted(permission::i_channel_subscribe_power, required_subscribe_power)) {
+                    if(!permissionCalculator.permission_granted(permission::b_channel_ignore_subscribe_power, 1)) {
+                        /* The target client hasn't permissions to view the channel nor ignore the subscribe power */
                         continue;
+                    }
                 }
             }
 
             local_channel->subscribed = true;
-            subscribed_channels.push_back(channel);
+            subscribed_channels.push_back(targetChannel);
         }
 
-        deque<shared_ptr<ConnectedClient>> visible_clients;
+        std::deque<shared_ptr<ConnectedClient>> visible_clients{};
         for(const auto& target_channel : subscribed_channels) {
-            /* ref_server->getClientsByChannel only acquires channel client lock  */
-            for(const auto& client : ref_server->getClientsByChannel(target_channel)) {
-                visible_clients.push_back(client);
-            }
+            /* getClientsByChannel() does not acquire the server channel tree mutex */
+            auto channel_clients = ref_server->getClientsByChannel(target_channel);
+            visible_clients.insert(visible_clients.end(), channel_clients.begin(), channel_clients.end());
         }
 
-        this->notifyClientEnterView(visible_clients, ViewReasonSystem);
+        if(!visible_clients.empty()) {
+            this->notifyClientEnterView(visible_clients, ViewReasonSystem);
+        }
 
-        if (!subscribed_channels.empty())
+        if (!subscribed_channels.empty()) {
             this->notifyChannelSubscribed(subscribed_channels);
+        }
     }
-
-    return subscribed_channels;
 }
 
-std::deque<std::shared_ptr<BasicChannel>> ConnectedClient::unsubscribeChannel(const std::deque<std::shared_ptr<BasicChannel>>& targets, bool lock_channel) {
+void ConnectedClient::unsubscribeChannel(const std::deque<std::shared_ptr<BasicChannel>>& targets, bool lock_channel) {
     auto ref_server = this->server;
-    if(!ref_server)
-        return {};
+    if(!ref_server) {
+        return;
+    }
 
-    deque<std::shared_ptr<BasicChannel> > unsubscribed_channels;
-
+    std::deque<std::shared_ptr<BasicChannel> > unsubscribed_channels;
     {
-        shared_lock server_channel_lock(ref_server->channel_tree_lock, defer_lock);
-        unique_lock client_channel_lock(this->channel_lock, defer_lock);
+        std::shared_lock server_channel_lock{ref_server->channel_tree_mutex, defer_lock};
+        std::unique_lock client_channel_lock{this->channel_tree_mutex, defer_lock};
         if(lock_channel) {
             server_channel_lock.lock();
             client_channel_lock.lock();
         }
 
         for (const auto& channel : targets) {
-            if(this->currentChannel == channel) continue;
+            if(this->currentChannel == channel) {
+                /* Do not unsubscribe from our own channel. */
+                continue;
+            }
 
-            auto chan = this->channels->find_channel(channel);
-            if(!chan || !chan->subscribed) continue;
-            chan->subscribed = false;
+            auto local_channel = this->channel_tree->find_channel(channel);
+            if(!local_channel || !local_channel->subscribed) {
+                continue;
+            }
 
-            /* ref_server->getClientsByChannel only acquires channel client lock  */
+            local_channel->subscribed = false;
+
+            /* getClientsByChannel() does not acquire the server channel tree mutex */
             auto clients = this->server->getClientsByChannel(channel);
-            this->visibleClients.erase(std::remove_if(this->visibleClients.begin(), this->visibleClients.end(), [&, clients](const weak_ptr<ConnectedClient>& weak) {
-                auto c = weak.lock();
-                if(!c) {
-                    logError(this->getServerId(), "{} Got \"dead\" client in visible client list! This can cause a remote client disconnect within the future!", CLIENT_STR_LOG_PREFIX);
+            this->visibleClients.erase(std::remove_if(this->visibleClients.begin(), this->visibleClients.end(), [&, clients](const std::weak_ptr<ConnectedClient>& weak) {
+                auto visible_client = weak.lock();
+                if(!visible_client) {
                     return true;
                 }
 
-                return std::find(clients.begin(), clients.end(), c) != clients.end();
+                return std::find(clients.begin(), clients.end(), visible_client) != clients.end();
             }), this->visibleClients.end());
 
             unsubscribed_channels.push_back(channel);
         }
 
-        if (!unsubscribed_channels.empty())
+        if (!unsubscribed_channels.empty()) {
             this->notifyChannelUnsubscribed(unsubscribed_channels);
+        }
     }
-
-    return unsubscribed_channels;
 }
 
 bool ConnectedClient::isClientVisible(const std::shared_ptr<ts::server::ConnectedClient>& client, bool lock) {
-    auto client_list = this->getVisibleClients(lock);
-    for(const auto& entry : client_list)
-        if(entry.lock() == client)
+    std::shared_lock tree_lock(this->channel_tree_mutex, std::defer_lock);
+    if(lock) {
+        tree_lock.lock();
+    }
+
+    for(const auto& entry : this->visibleClients) {
+        if(entry.lock() == client) {
             return true;
+        }
+    }
+
     return false;
 }
 
@@ -714,18 +734,18 @@ inline void send_channels(ConnectedClient* client, ChannelIT begin, const Channe
 }
 
 void ConnectedClient::sendChannelList(bool lock_channel_tree) {
-    shared_lock server_channel_lock(this->server->channel_tree_lock, defer_lock);
-    unique_lock client_channel_lock(this->channel_lock, defer_lock);
+    shared_lock server_channel_lock(this->server->channel_tree_mutex, defer_lock);
+    unique_lock client_channel_lock(this->channel_tree_mutex, defer_lock);
     if(lock_channel_tree) {
         server_channel_lock.lock();
         client_channel_lock.lock();
     }
 
-    auto channels = this->channels->insert_channels(this->server->channelTree->tree_head(), true, false);
+    auto channels = this->channel_tree->insert_channels(this->server->channelTree->tree_head(), true, false);
 
     if(this->currentChannel) {
         bool send_success;
-        for(const auto& channel : this->channels->show_channel(this->server->channelTree->find_linked_entry(this->currentChannel->channelId()), send_success))
+        for(const auto& channel : this->channel_tree->show_channel(this->server->channelTree->find_linked_entry(this->currentChannel->channelId()), send_success))
             channels.push_back(channel);
         if(!send_success)
             logCritical(this->getServerId(), "ConnectedClient::sendChannelList => failed to insert default channel!");
@@ -766,23 +786,6 @@ void ConnectedClient::sendChannelList(bool lock_channel_tree) {
     send_channels(this, channels.begin(), channels.end(), false);
     //this->notifyClientEnterView(_this.lock(), nullptr, "", this->currentChannel, ViewReasonId::VREASON_SYSTEM, nullptr, false); //Notify self after path is send
     this->sendCommand(Command("channellistfinished"));
-}
-
-void ConnectedClient::sendChannelDescription(const std::shared_ptr<BasicChannel>& channel, bool lock) {
-    shared_lock tree_lock(this->channel_lock, defer_lock);
-    if(lock)
-        tree_lock.lock();
-
-    if(!this->channels->channel_visible(channel)) return;
-
-    auto limit = this->getType() == CLIENT_TEAMSPEAK ? 8192 : 131130;
-
-    auto description = channel->properties()[property::CHANNEL_DESCRIPTION].value();
-    Command cmd("notifychanneledited");
-    cmd["cid"] = channel->channelId();
-    cmd["reasonid"] = 9;
-    cmd["channel_description"] = description.size() > limit ? description.substr(0, limit) : description;
-    this->sendCommand(cmd, true);
 }
 
 void ConnectedClient::tick_server(const std::chrono::system_clock::time_point &time) {
@@ -1067,7 +1070,7 @@ void ConnectedClient::update_displayed_client_groups(bool& server_groups_changed
             server_group_assignments = "0";
         }
 
-        std::unique_lock view_lock{this->channel_lock};
+        std::unique_lock view_lock{this->channel_tree_mutex};
         this->cached_server_groups = server_groups;
     }
 
@@ -1134,7 +1137,7 @@ do { \
 permission::PermissionType ConnectedClient::calculate_and_get_join_state(const std::shared_ptr<BasicChannel>& channel) {
     std::shared_ptr<ViewEntry> ventry;
     {
-        shared_lock view_lock(this->channel_lock);
+        shared_lock view_lock(this->channel_tree_mutex);
         ventry = this->channel_view()->find_channel(channel);
         if(!ventry) {
             return permission::i_channel_view_power;

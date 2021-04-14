@@ -112,7 +112,7 @@ command_result ConnectedClient::handleCommandMusicBotCreate(Command& cmd) {
             return command_result{permission::b_client_music_create_temporary};
     }
 
-    shared_lock server_channel_lock(this->server->channel_tree_lock);
+    shared_lock server_channel_lock(this->server->channel_tree_mutex);
     auto channel = cmd[0].has("cid") ? this->server->channelTree->findChannel(cmd["cid"]) : this->currentChannel;
     if(!channel) {
         if(cmd[0].has("cid")) return command_result{error::channel_invalid_id};
@@ -135,7 +135,7 @@ command_result ConnectedClient::handleCommandMusicBotCreate(Command& cmd) {
 
     {
         server_channel_lock.unlock();
-        unique_lock server_channel_w_lock(this->server->channel_tree_lock);
+        unique_lock server_channel_w_lock(this->server->channel_tree_mutex);
         this->server->client_move(
                 bot,
                 channel,

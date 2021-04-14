@@ -616,7 +616,7 @@ void VirtualServer::preStop(const std::string& reason) {
     }
 
     for(const auto& cl : this->getClients()) {
-        unique_lock channel_lock(cl->channel_lock);
+        unique_lock channel_lock(cl->channel_tree_mutex);
         if (cl->currentChannel) {
             auto vc = dynamic_pointer_cast<VoiceClient>(cl);
             if(vc) {
@@ -822,22 +822,36 @@ std::vector<std::shared_ptr<ConnectedClient>> VirtualServer::getClients() {
     return clients;
 }
 
+/* Note: This method **should** not lock the channel tree else we've a lot to do! */
 deque<shared_ptr<ConnectedClient>> VirtualServer::getClientsByChannel(std::shared_ptr<BasicChannel> channel) {
     assert(this);
 
     auto s_channel = dynamic_pointer_cast<ServerChannel>(channel);
-    if(!s_channel) return {}; /* what had we done wrong here... :D */
+    assert(s_channel);
 
-    shared_lock client_lock(s_channel->client_lock);
+    if(!s_channel) {
+        return {};
+    }
+
+    std::shared_lock client_lock{s_channel->client_lock};
     auto weak_clients = s_channel->clients;
     client_lock.unlock();
 
     std::deque<std::shared_ptr<ConnectedClient>> result;
     for(const auto& weak_client : weak_clients) {
         auto client = weak_client.lock();
-        if(!client) continue;
-        if(client->connectionState() != ConnectionState::CONNECTED) continue;
-        if(client->getChannel() != channel) continue; /* to be sure */
+        if(!client) {
+            continue;
+        }
+
+        if(client->connectionState() != ConnectionState::CONNECTED) {
+            continue;
+        }
+
+        if(client->getChannel() != channel) {
+            /* This should not happen! */
+            continue;
+        }
 
         result.push_back(move(client));
     }
@@ -847,7 +861,7 @@ deque<shared_ptr<ConnectedClient>> VirtualServer::getClientsByChannel(std::share
 deque<shared_ptr<ConnectedClient>> VirtualServer::getClientsByChannelRoot(const std::shared_ptr<BasicChannel> &root, bool lock) {
     assert(this);
 
-    shared_lock channel_lock(this->channel_tree_lock, defer_lock);
+    shared_lock channel_lock(this->channel_tree_mutex, defer_lock);
     if(lock)
         channel_lock.lock();
 
@@ -858,6 +872,41 @@ deque<shared_ptr<ConnectedClient>> VirtualServer::getClientsByChannelRoot(const 
     }
 
     return result;
+}
+
+size_t VirtualServer::countChannelRootClients(const std::shared_ptr<BasicChannel> &root, size_t limit, bool lock_channel_tree) {
+    std::shared_lock channel_lock{this->channel_tree_mutex, defer_lock};
+    if(lock_channel_tree) {
+        channel_lock.lock();
+    }
+
+    size_t result{0};
+    for(const auto& channel : this->channelTree->channels(root)) {
+        auto channel_clients = this->getClientsByChannel(channel);
+        result += channel_clients.size();
+
+        if(result >= limit) {
+            return limit;
+        }
+    }
+
+    return result;
+}
+
+bool VirtualServer::isChannelRootEmpty(const std::shared_ptr<BasicChannel> &root, bool lock_channel_tree) {
+    std::shared_lock channel_lock{this->channel_tree_mutex, defer_lock};
+    if(lock_channel_tree) {
+        channel_lock.lock();
+    }
+
+    for(const auto& channel : this->channelTree->channels(root)) {
+        auto channel_clients = this->getClientsByChannel(channel);
+        if(!channel_clients.empty()) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 bool VirtualServer::notifyServerEdited(std::shared_ptr<ConnectedClient> invoker, deque<string> keys) {
@@ -886,7 +935,7 @@ bool VirtualServer::notifyServerEdited(std::shared_ptr<ConnectedClient> invoker,
 bool VirtualServer::notifyClientPropertyUpdates(std::shared_ptr<ConnectedClient> client, const deque<const property::PropertyDescription*>& keys, bool selfNotify) {
     if(keys.empty() || !client) return false;
     this->forEachClient([&](const shared_ptr<ConnectedClient>& cl) {
-        shared_lock client_channel_lock(cl->channel_lock);
+        shared_lock client_channel_lock(cl->channel_tree_mutex);
         if(cl->isClientVisible(client, false) || (cl == client && selfNotify))
             cl->notifyClientUpdated(client, keys, false);
     });
@@ -1137,7 +1186,7 @@ void VirtualServer::update_channel_from_permissions(const std::shared_ptr<BasicC
 
     if(!property_updates.empty()) {
         this->forEachClient([&](const std::shared_ptr<ConnectedClient>& cl) {
-            shared_lock client_channel_lock(cl->channel_lock);
+            shared_lock client_channel_lock(cl->channel_tree_mutex);
             cl->notifyChannelEdited(channel, property_updates, issuer, false);
         });
     }
@@ -1151,10 +1200,10 @@ void VirtualServer::update_channel_from_permissions(const std::shared_ptr<BasicC
             if(cl->currentChannel) sassert(l_target);
 
             {
-                unique_lock client_channel_lock(cl->channel_lock);
+                unique_lock client_channel_lock(cl->channel_tree_mutex);
 
                 deque<ChannelId> deleted;
-                for(const auto& [flag_visible, channel] : cl->channels->update_channel(l_source, l_target)) {
+                for(const auto& [flag_visible, channel] : cl->channel_tree->update_channel(l_source, l_target)) {
                     if(flag_visible) {
                         cl->notifyChannelShow(channel->channel(), channel->previous_channel);
                     } else {

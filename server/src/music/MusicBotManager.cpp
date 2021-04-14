@@ -142,7 +142,7 @@ void MusicBotManager::deleteBot(std::shared_ptr<server::MusicClient> musicBot) {
 
     MusicBotManager::adjustTickPool();
     {
-        unique_lock server_channel_lock(handle->channel_tree_lock);
+        unique_lock server_channel_lock(handle->channel_tree_mutex);
         handle->client_move(musicBot, nullptr, nullptr, "Music bot deleted", ViewReasonId::VREASON_SERVER_LEFT, true, server_channel_lock);
         handle->unregisterClient(musicBot, "bot deleted", server_channel_lock);
     }
@@ -274,7 +274,7 @@ void MusicBotManager::disconnectBots() {
 
     for(const auto& bot : this->music_bots) {
         if(bot->currentChannel) {
-            unique_lock server_channel_lock(handle->channel_tree_lock);
+            unique_lock server_channel_lock(handle->channel_tree_mutex);
             handle->client_move(bot, nullptr, nullptr, "Music bot deleted", ViewReasonId::VREASON_SERVER_LEFT, true, server_channel_lock);
         }
         bot->server = nullptr;

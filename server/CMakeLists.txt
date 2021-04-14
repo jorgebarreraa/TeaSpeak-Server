@@ -267,7 +267,7 @@ target_link_libraries(TeaSpeakServer
         tommath::static
 
         jsoncpp_lib
-        ${ed25519_LIBRARIES_STATIC}
+        ${Ed25519_LIBRARIES_STATIC}
         zstd::libzstd_static
 )
 

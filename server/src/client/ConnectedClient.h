@@ -114,19 +114,18 @@ namespace ts {
                 inline std::shared_ptr<BasicChannel> getChannel(){ return this->currentChannel; }
                 inline ChannelId getChannelId(){ auto channel = this->currentChannel; return channel ? channel->channelId() : 0; }
 
-                //bool channelSubscribed(const std::shared_ptr<BasicChannel>&);
-                /* if lock_channel == false then channel_lock must be write locked! */
-                std::deque<std::shared_ptr<BasicChannel>> subscribeChannel(const std::deque<std::shared_ptr<BasicChannel>>& target, bool lock_channel, bool /* enforce */);
-                /* if lock_channel == false then channel_lock must be write locked! */
-                std::deque<std::shared_ptr<BasicChannel>> unsubscribeChannel(const std::deque<std::shared_ptr<BasicChannel>>& target, bool lock_channel);
+                /* If called without locking the client channel tree **must** be write locked */
+                void subscribeChannel(const std::deque<std::shared_ptr<BasicChannel>>& target, bool /* lock server and client channel tree */, bool /* enforce */);
+                /* If called without locking the client channel tree **must** be write locked */
+                void unsubscribeChannel(const std::deque<std::shared_ptr<BasicChannel>>& target, bool /* lock server and client channel tree */);
 
                 bool isClientVisible(const std::shared_ptr<ConnectedClient>&, bool /* lock channel lock */);
                 inline std::deque<std::weak_ptr<ConnectedClient>> getVisibleClients(bool lock_channel) {
-                    std::shared_lock lock(this->channel_lock, std::defer_lock);
+                    std::shared_lock lock(this->channel_tree_mutex, std::defer_lock);
                     if(lock_channel) {
                         lock.lock();
                     }
-                    assert(mutex_shared_locked(this->channel_lock));
+                    assert(mutex_shared_locked(this->channel_tree_mutex));
                     return this->visibleClients;
                 }
 
@@ -305,12 +304,12 @@ namespace ts {
                     return this->connectionStatistics;
                 }
 
-                inline std::shared_ptr<ClientChannelView> channel_view() { return this->channels; }
+                inline std::shared_ptr<ClientChannelView> channel_view() { return this->channel_tree; }
 
                 [[nodiscard]] inline std::shared_ptr<ConnectedClient> ref() { return this->_this.lock(); }
                 [[nodiscard]] inline std::weak_ptr<ConnectedClient> weak_ref() { return this->_this; }
 
-                std::shared_mutex& get_channel_lock() { return this->channel_lock; }
+                std::shared_mutex& get_channel_lock() { return this->channel_tree_mutex; }
 
                 /* Attention: Ensure that channel_lock has been locked */
                 [[nodiscard]] inline std::vector<GroupId>& current_server_groups() { return this->cached_server_groups; }
@@ -414,8 +413,8 @@ namespace ts {
                 bool block_flood = true;
                 FloodPoints floodPoints = 0;
 
-                std::shared_ptr<ClientChannelView> channels;
-                std::shared_mutex channel_lock;
+                std::shared_ptr<ClientChannelView> channel_tree{};
+                std::shared_mutex channel_tree_mutex{};
 
                 /* The permission overview which the client itself has (for basic client actions ) */
                 std::mutex client_needed_permissions_lock;
@@ -690,7 +689,6 @@ namespace ts {
                 void sendChannelList(bool lock_channel_tree);
                 void sendServerInit();
                 void sendTSPermEditorWarning();
-                void sendChannelDescription(const std::shared_ptr<BasicChannel>&, bool lock_tree);
 
                 bool handleTextMessage(ChatMessageMode, std::string, const std::shared_ptr<ConnectedClient>& /* sender target */);
 

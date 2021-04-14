@@ -44,14 +44,14 @@ do { \
 /* Helper methods for channel resolve */
 #define RESOLVE_CHANNEL_R(command, force) \
 auto channel_tree = this->server ? this->server->channelTree : serverInstance->getChannelTree().get();\
-shared_lock channel_tree_read_lock(this->server ? this->server->channel_tree_lock : serverInstance->getChannelTreeLock());\
+shared_lock channel_tree_read_lock(this->server ? this->server->channel_tree_mutex : serverInstance->getChannelTreeLock());\
 auto channel_id = command.as<ChannelId>(); \
 auto l_channel = channel_id ? channel_tree->findLinkedChannel(command.as<ChannelId>()) : nullptr; \
 if (!l_channel && (channel_id != 0 || force)) return command_result{error::channel_invalid_id, "Cant resolve channel"}; \
 
 #define RESOLVE_CHANNEL_W(command, force) \
 auto channel_tree = this->server ? this->server->channelTree : serverInstance->getChannelTree().get();\
-unique_lock channel_tree_write_lock(this->server ? this->server->channel_tree_lock : serverInstance->getChannelTreeLock());\
+unique_lock channel_tree_write_lock(this->server ? this->server->channel_tree_mutex : serverInstance->getChannelTreeLock());\
 auto channel_id = command.as<ChannelId>(); \
 auto l_channel = channel_id ? channel_tree->findLinkedChannel(command.as<ChannelId>()) : nullptr; \
 if (!l_channel && (channel_id != 0 || force)) return command_result{error::channel_invalid_id, "Cant resolve channel"}; \

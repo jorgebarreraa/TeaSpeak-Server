@@ -3,7 +3,6 @@
 #include <vector>
 #include <bitset>
 #include <algorithm>
-#include "../../build.h"
 #include "../ConnectedClient.h"
 #include "../InternalClient.h"
 #include "../voice/VoiceClient.h"
@@ -15,6 +14,7 @@
 #include "../../manager/ConversationManager.h"
 #include "../../manager/PermissionNameMapper.h"
 #include "../../manager/ActionLogger.h"
+#include "../../PermissionCalculator.h"
 #include <cstdint>
 
 #include "helpers.h"
@@ -22,7 +22,6 @@
 
 #include <Properties.h>
 #include <log/LogUtils.h>
-#include <misc/sassert.h>
 #include <misc/base64.h>
 #include <misc/hex.h>
 #include <misc/rnd.h>
@@ -39,7 +38,7 @@ command_result ConnectedClient::handleCommandClientGetVariables(Command &cmd) {
     CMD_REQ_SERVER;
     ConnectedLockedClient client{this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     {
-        shared_lock tree_lock(this->channel_lock);
+        shared_lock tree_lock(this->channel_tree_mutex);
 
         if (!client || (client.client != this && !this->isClientVisible(client.client, false)))
             return command_result{error::client_invalid_id, ""};
@@ -131,7 +130,7 @@ command_result ConnectedClient::handleCommandClientGetIds(Command &cmd) {
         auto unique_id = cmd[index]["cluid"].as<string>();
         for(const auto& entry : client_list) {
             if(entry->getUid() == unique_id) {
-                if(!config::server::show_invisible_clients_as_online && !this->channels->channel_visible(entry->currentChannel, nullptr))
+                if(!config::server::show_invisible_clients_as_online && !this->channel_tree->channel_visible(entry->currentChannel, nullptr))
                     continue;
 
                 notify[result_index]["name"] = entry->getDisplayName();
@@ -160,22 +159,20 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(10);
 
-    shared_lock server_channel_r_lock(this->server->channel_tree_lock);
+    std::unique_lock server_channel_lock{this->server->channel_tree_mutex};
 
-    auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
-    if (!channel) {
+    auto target_channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
+    if (!target_channel) {
         return command_result{error::channel_invalid_id};
     }
 
-    auto permission_cache = make_shared<CalculateCache>();
-
     auto& channel_whitelist = this->join_whitelisted_channel;
-    auto whitelist_entry = std::find_if(channel_whitelist.begin(), channel_whitelist.end(), [&](const auto& entry) { return entry.first == channel->channelId(); });
+    auto whitelist_entry = std::find_if(channel_whitelist.begin(), channel_whitelist.end(), [&](const auto& entry) { return entry.first == target_channel->channelId(); });
     if(whitelist_entry != channel_whitelist.end()) {
-        debugMessage(this->getServerId(), "{} Allowing client to join channel {} because the token he used earlier explicitly allowed it.", this->getLoggingPrefix(), channel->channelId());
+        debugMessage(this->getServerId(), "{} Allowing client to join channel {} because the token he used earlier explicitly allowed it.", this->getLoggingPrefix(), target_channel->channelId());
         if(whitelist_entry->second != "ignore") {
-            if (!channel->passwordMatch(cmd["cpw"], true)) {
-                if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_password, channel->channelId()))) {
+            if (!target_channel->verify_password(cmd["cpw"].optional_string(), this->getType() != ClientType::CLIENT_QUERY)) {
+                if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_password, target_channel->channelId()))) {
                     return command_result{error::channel_invalid_password};
                 }
             }
@@ -185,13 +182,13 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
             cmd["cpw"] = "";
         }
 
-        if (!channel->passwordMatch(cmd["cpw"], true)) {
-            if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_password, channel->channelId()))) {
+        if (!target_channel->verify_password(cmd["cpw"].optional_string(), this->getType() != ClientType::CLIENT_QUERY)) {
+            if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_password, target_channel->channelId()))) {
                 return command_result{error::channel_invalid_password};
             }
         }
 
-        auto permission_error = this->calculate_and_get_join_state(channel);
+        auto permission_error = this->calculate_and_get_join_state(target_channel);
         if(permission_error != permission::unknown) {
             return command_result{permission_error};
         }
@@ -201,7 +198,7 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
     command_result_bulk result{};
     result.reserve(cmd.bulkCount());
 
-    std::vector<ConnectedLockedClient<ConnectedClient>> clients{};
+    std::vector<ConnectedLockedClient<ConnectedClient>> target_clients{};
 
     for(size_t index{0}; index < cmd.bulkCount(); index++) {
         auto target_client_id = cmd[index]["clid"].as<ClientId>();
@@ -217,7 +214,7 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
                 continue;
             }
         }
-        if(target_client->getChannel() == channel) {
+        if(target_client->getChannel() == target_channel) {
             result.emplace_result(error::ok);
             continue;
         }
@@ -227,96 +224,90 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
                 result.emplace_result(permission::i_client_move_power);
                 continue;
             }
-            if(!permission::v2::permission_granted(target_client->calculate_permission(permission::i_client_needed_move_power, channel->channelId()), this->calculate_permission(permission::i_client_move_power, channel->channelId()))) {
+            if(!permission::v2::permission_granted(target_client->calculate_permission(permission::i_client_needed_move_power, target_channel->channelId()), this->calculate_permission(permission::i_client_move_power, target_channel->channelId()))) {
                 result.emplace_result(permission::i_client_move_power);
                 continue;
             }
         }
-        clients.emplace_back(std::move(target_client));
+        target_clients.emplace_back(std::move(target_client));
         result.emplace_result(error::ok);
     }
 
+    ClientPermissionCalculator own_permission_calculator{this, target_channel};
+
     /* FIXME: Some kind of invite key frags to prevent limit checking! */
-    if (!channel->properties()[property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED].as_unchecked<bool>() || !channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED].as_unchecked<bool>()) {
-        if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_maxclients, channel->channelId()))) {
-            if(!channel->properties()[property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED].as_unchecked<bool>()) {
-                auto maxClients = channel->properties()[property::CHANNEL_MAXCLIENTS].as_unchecked<int32_t>();
-                if (maxClients >= 0 && maxClients < this->server->getClientsByChannel(channel).size() + clients.size()) {
-                    return command_result{error::channel_maxclients_reached};
-                }
-            }
-            if(!channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED].as_unchecked<bool>()) {
-                shared_ptr<BasicChannel> family_root;
-
-                if(channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].as_unchecked<bool>()) {
-                    family_root = channel;
-                    while(family_root &&
-                            family_root->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].as_unchecked<bool>()) {
-                        family_root = family_root->parent();
-                    }
-                }
-                if(family_root && !family_root->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED]) { //Could not be CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED
-                    auto maxClients = family_root->properties()[property::CHANNEL_MAXFAMILYCLIENTS].as_unchecked<int32_t>();
-                    auto client_count = 0;
-                    for(const auto& entry : this->server->getClientsByChannelRoot(channel, false)) {
-                        if(entry.get() != this) {
-                            client_count++; //Dont count the client itself
-                        }
-                    }
-
-                    if (maxClients >= 0 && maxClients < client_count + clients.size()) {
-                        return command_result{error::channel_maxfamily_reached};
-                    }
-                }
-            }
+    if (!target_channel->properties()[property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED].as_or<bool>(true)) {
+        auto max_clients = target_channel->properties()[property::CHANNEL_MAXCLIENTS].as_or<uint32_t>(0);
+        auto channel_clients = this->server->getClientsByChannel(target_channel);
+        if(channel_clients.size() >= max_clients && !own_permission_calculator.permission_granted(permission::b_channel_join_ignore_maxclients, 1)) {
+            return command_result{error::channel_maxclients_reached};
         }
     }
 
-    server_channel_r_lock.unlock();
-    unique_lock server_channel_w_lock(this->server->channel_tree_lock);
-    std::vector<std::shared_ptr<BasicChannel>> channels{};
-    channels.reserve(clients.size());
+    if(!target_channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED].as_or<bool>(true)) {
+        auto base_channel{target_channel};
+        while(base_channel && base_channel->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].as_or<bool>(false)) {
+            base_channel = base_channel->parent();
+        }
 
-    for(auto& client : clients) {
-        auto oldChannel = client->getChannel();
-        if(!oldChannel) {
+        if(base_channel) {
+            auto max_clients = target_channel->properties()[property::CHANNEL_MAXFAMILYCLIENTS].as_or<uint32_t>(0);
+            auto current_client_count = this->server->countChannelRootClients(target_channel, max_clients, false);
+            if(current_client_count >= max_clients && !own_permission_calculator.permission_granted(permission::b_channel_join_ignore_maxclients, 1)) {
+                return command_result{error::channel_maxfamily_reached};
+            }
+        } else {
+            /* This is kinda odd, I guess we've moved the channel and haven't cleared the inherited flag */
+        }
+    }
+
+    std::vector<std::shared_ptr<ServerChannel>> channels{};
+    channels.reserve(target_clients.size());
+
+    for(auto& client : target_clients) {
+        auto client_old_channel = dynamic_pointer_cast<ServerChannel>(client->getChannel());
+        if(!client_old_channel) {
             continue;
         }
 
         this->server->client_move(
                 client.client,
-                channel,
+                target_channel,
                 client.client == this ? nullptr : this->ref(),
                 "",
                 client.client == this ? ViewReasonId::VREASON_USER_ACTION : ViewReasonId::VREASON_MOVED,
                 true,
-                server_channel_w_lock
+                server_channel_lock
         );
 
-        serverInstance->action_logger()->client_channel_logger.log_client_move(this->getServerId(), this->ref(), client->ref(), channel->channelId(), channel->name(), oldChannel->channelId(), oldChannel->name());
+        serverInstance->action_logger()->client_channel_logger.log_client_move(this->getServerId(), this->ref(), client->ref(), target_channel->channelId(), target_channel->name(), client_old_channel->channelId(), client_old_channel->name());
 
-        if(std::find_if(channels.begin(), channels.end(), [&](const std::shared_ptr<BasicChannel>& channel) { return &*channel == &*oldChannel; }) == channels.end()) {
-            channels.push_back(oldChannel);
+        if(std::find_if(channels.begin(), channels.end(), [&](const std::shared_ptr<ServerChannel>& channel) { return &*channel == &*client_old_channel; }) == channels.end()) {
+            channels.push_back(client_old_channel);
         }
     }
 
     for(const auto& oldChannel : channels) {
-        if(!server_channel_w_lock.owns_lock()) {
-            server_channel_w_lock.lock();
+        if(!server_channel_lock.owns_lock()) {
+            server_channel_lock.lock();
         }
 
-        if(oldChannel->channelType() == ChannelType::temporary &&
-                oldChannel->properties()[property::CHANNEL_DELETE_DELAY].as_unchecked<int64_t>() == 0) {
-            if(this->server->getClientsByChannelRoot(oldChannel, false).empty()) {
-                this->server->delete_channel(dynamic_pointer_cast<ServerChannel>(oldChannel), this->ref(), "temporary auto delete", server_channel_w_lock, true);
-            }
+        if(oldChannel->channelType() != ChannelType::temporary) {
+            continue;
         }
 
-        if(server_channel_w_lock.owns_lock()) {
-            server_channel_w_lock.unlock();
+        if(oldChannel->properties()[property::CHANNEL_DELETE_DELAY].as_unchecked<int64_t>() > 0) {
+            continue;
         }
+
+        if(!this->server->isChannelRootEmpty(oldChannel, false)) {
+            continue;
+        }
+
+        this->server->delete_channel(oldChannel, this->ref(), "temporary auto delete", server_channel_lock, true);
     }
-    return command_result{std::forward<command_result_bulk>(result)};
+
+    return command_result{std::move(result)};
 }
 
 command_result ConnectedClient::handleCommandClientPoke(Command &cmd) {
@@ -388,7 +379,7 @@ command_result ConnectedClient::handleCommandClientChatClosed(Command &cmd) {
     ConnectedLockedClient<ConnectedClient> client{this->server->find_client_by_id(cmd["clid"].as<ClientId>())};
     if (!client) return command_result{error::client_invalid_id};
     {
-        unique_lock channel_lock(this->channel_lock);
+        unique_lock channel_lock(this->channel_tree_mutex);
         this->open_private_conversations.erase(remove_if(this->open_private_conversations.begin(), this->open_private_conversations.end(), [&](const weak_ptr<ConnectedClient>& weak) {
             return weak.lock() == client;
         }), this->open_private_conversations.end());
@@ -760,7 +751,7 @@ command_result ConnectedClient::handleCommandClientMute(Command &cmd) {
     if (!client || client->getClientId() == this->getClientId()) return command_result{error::client_invalid_id};
 
     {
-        unique_lock channel_lock(this->channel_lock);
+        unique_lock channel_lock(this->channel_tree_mutex);
         for(const auto& weak : this->mutedClients)
             if(weak.lock() == client) return command_result{error::ok};
         this->mutedClients.push_back(client.client);
@@ -780,7 +771,7 @@ command_result ConnectedClient::handleCommandClientUnmute(Command &cmd) {
     if (!client || client->getClientId() == this->getClientId()) return command_result{error::client_invalid_id};
 
     {
-        unique_lock channel_lock(this->channel_lock);
+        unique_lock channel_lock(this->channel_tree_mutex);
         this->mutedClients.erase(std::remove_if(this->mutedClients.begin(), this->mutedClients.end(), [&](const weak_ptr<ConnectedClient>& weak) {
             auto c = weak.lock();
             return !c || c  == client;

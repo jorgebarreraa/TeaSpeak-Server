@@ -462,7 +462,7 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
         }
     }
 
-    std::shared_lock server_channel_lock{this->server->channel_tree_lock}; /* ensure we dont get moved or somebody could move us */
+    std::shared_lock server_channel_lock{this->server->channel_tree_mutex}; /* ensure we dont get moved or somebody could move us */
     auto channel_id = cmd["cid"].as<ChannelId>();
     auto channel = this->server->channelTree->findChannel(channel_id);
     if (!channel) {
@@ -579,7 +579,7 @@ command_result ConnectedClient::handleCommandSendTextMessage(Command &cmd) {
         bool chat_open{false};
         {
 
-            std::unique_lock self_channel_lock{this->channel_lock};
+            std::unique_lock self_channel_lock{this->channel_tree_mutex};
             this->open_private_conversations.erase(std::remove_if(this->open_private_conversations.begin(), this->open_private_conversations.end(), [](const weak_ptr<ConnectedClient>& weak) {
                 return !weak.lock();
             }), this->open_private_conversations.end());
@@ -597,7 +597,7 @@ command_result ConnectedClient::handleCommandSendTextMessage(Command &cmd) {
                 ACTION_REQUIRES_PERMISSION(permission::b_client_even_textmessage_send, 1, this->getChannelId());
             }
 
-            if(!permission::v2::permission_granted(target->calculate_permission(permission::i_client_needed_private_textmessage_power, target->getClientId()), this->calculate_permission(permission::i_client_private_textmessage_power, this->getClientId()), false)) {
+            if(!permission::v2::permission_granted(target->calculate_permission(permission::i_client_needed_private_textmessage_power, target->getClientId()), this->calculate_permission(permission::i_client_private_textmessage_power, this->getClientId()))) {
                 return command_result{permission::i_client_private_textmessage_power};
             }
 
@@ -608,7 +608,7 @@ command_result ConnectedClient::handleCommandSendTextMessage(Command &cmd) {
             }
 
             {
-                std::unique_lock self_channel_lock{this->channel_lock};
+                std::unique_lock self_channel_lock{this->channel_tree_mutex};
                 this->open_private_conversations.push_back(target.client);
             }
         }
@@ -636,7 +636,7 @@ command_result ConnectedClient::handleCommandSendTextMessage(Command &cmd) {
             channel_id = this->currentChannel->channelId();
         }
 
-        if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_channel_textmessage_send, channel_id), false)) \
+        if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_channel_textmessage_send, channel_id))) \
             return command_result{permission::b_client_channel_textmessage_send};
 
         if(channel == this->currentChannel) {
@@ -917,9 +917,9 @@ command_result ConnectedClient::handleCommandBanClient(Command &cmd) {
         ban_ids.push_back(_id);
     }
 
-    auto b_ban_name = permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ban_name, 0), false);
-    auto b_ban_ip = permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ban_ip, 0), false);
-    auto b_ban_hwid = permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ban_hwid, 0), false);
+    auto b_ban_name = permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ban_name, 0));
+    auto b_ban_ip = permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ban_ip, 0));
+    auto b_ban_hwid = permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ban_hwid, 0));
 
     auto max_ban_time = this->calculate_permission(permission::i_client_ban_max_bantime, 0);
     if(!max_ban_time.has_value) return command_result{permission::i_client_ban_max_bantime};
@@ -1351,7 +1351,7 @@ void check_token_action_permissions(const std::shared_ptr<ConnectedClient>& clie
 
                 if(permission::v2::permission_granted(1, client->calculate_permission(permission::b_channel_join_ignore_password, target_channel->channelId()))) {
                     action.text = "ignore";
-                } else if(!target_channel->passwordMatch(action.text, true)) {
+                } else if(!target_channel->verify_password(action.text, true)) {
                     action.type = ActionType::ActionIgnore;
                     result.set_result(index, ts::command_result{error::channel_invalid_password});
                     break;
@@ -1374,8 +1374,11 @@ command_result ConnectedClient::handleCommandTokenAdd(Command &cmd) {
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
     auto client_tokens = this->server->tokenManager->client_token_count(this->getClientDatabaseId());
-    if(!permission::v2::permission_granted(client_tokens + 1, this->calculate_permission(permission::i_virtualserver_token_limit, 0), true)) {
-        return ts::command_result{permission::i_virtualserver_token_limit};
+    auto token_limit = this->calculate_permission(permission::i_virtualserver_token_limit, 0);
+    if(token_limit.has_value) {
+        if(!permission::v2::permission_granted(client_tokens + 1, token_limit)) {
+            return ts::command_result{permission::i_virtualserver_token_limit};
+        }
     }
 
     std::vector<token::TokenAction> actions{};
@@ -1766,8 +1769,7 @@ command_result ConnectedClient::handleCommandVerifyChannelPassword(Command &cmd)
     std::shared_ptr<BasicChannel> channel = (this->server ? this->server->channelTree : serverInstance->getChannelTree().get())->findChannel(cmd["cid"].as<ChannelId>());
     if (!channel) return command_result{error::channel_invalid_id, "Cant resolve channel"};
 
-    std::string password = cmd["password"];
-    if (!channel->passwordMatch(password, false)) return command_result{error::server_invalid_password};
+    if (!channel->verify_password(cmd["password"].optional_string(), this->getType() != ClientType::CLIENT_QUERY)) return command_result{error::server_invalid_password};
     return command_result{error::ok};
 }
 
@@ -3071,7 +3073,7 @@ command_result ConnectedClient::handleCommandConversationHistory(ts::Command &co
     if(conversation_id > 0) {
         /* test if we're able to see the channel */
         {
-            shared_lock channel_view_lock(this->channel_lock);
+            shared_lock channel_view_lock(this->channel_tree_mutex);
             auto channel = this->channel_view()->find_channel(conversation_id);
             if(!channel)
                 return command_result{error::conversation_invalid_id};
@@ -3091,16 +3093,14 @@ command_result ConnectedClient::handleCommandConversationHistory(ts::Command &co
 
         /* test if there is a channel password or join power which denies that we see the conversation */
         {
-            shared_lock channel_view_lock(ref_server->channel_tree_lock);
+            shared_lock channel_view_lock(ref_server->channel_tree_mutex);
             auto channel = ref_server->getChannelTree()->findChannel(conversation_id);
             if(!channel) /* should never happen! */
                 return command_result{error::conversation_invalid_id};
 
-            if(!command[0].has("cpw"))
-                command[0]["cpw"] = "";
-
-            if (!channel->passwordMatch(command["cpw"], true))
+            if (!channel->verify_password(command["cpw"].optional_string(), this->getType() != ClientType::CLIENT_QUERY)) {
                 ACTION_REQUIRES_PERMISSION(permission::b_channel_join_ignore_password, 1, channel->channelId());
+            }
 
             auto error = this->calculate_and_get_join_state(channel);
             if(error) return command_result{error};
@@ -3197,7 +3197,7 @@ command_result ConnectedClient::handleCommandConversationFetch(ts::Command &cmd)
         if(conversation_id > 0) {
             /* test if we're able to see the channel */
             {
-                shared_lock channel_view_lock(this->channel_lock);
+                shared_lock channel_view_lock(this->channel_tree_mutex);
                 auto channel = this->channel_view()->find_channel(conversation_id);
                 if(!channel) {
                     auto error = findError("conversation_invalid_id");
@@ -3229,7 +3229,7 @@ command_result ConnectedClient::handleCommandConversationFetch(ts::Command &cmd)
 
             /* test if there is a channel password or join power which denies that we see the conversation */
             {
-                shared_lock channel_view_lock(ref_server->channel_tree_lock);
+                shared_lock channel_view_lock(ref_server->channel_tree_mutex);
                 auto channel = ref_server->getChannelTree()->findChannel(conversation_id);
                 if(!channel) { /* should never happen! */
                     auto error = findError("conversation_invalid_id");
@@ -3238,16 +3238,14 @@ command_result ConnectedClient::handleCommandConversationFetch(ts::Command &cmd)
                     continue;
                 }
 
-                if(!bulk.has("cpw"))
-                    bulk["cpw"] = "";
-
-                if (!channel->passwordMatch(bulk["cpw"], true))
+                if (!channel->verify_password( bulk.has("cpw") ? std::make_optional(bulk["cpw"].string()) : std::nullopt, this->getType() != ClientType::CLIENT_QUERY)) {
                     if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_ignore_password, 1, channel->channelId()))) {
                         auto error = findError("channel_invalid_password");
                         result_bulk["error_id"] = error.errorId;
                         result_bulk["error_msg"] = error.message;
                         continue;
                     }
+                }
 
                 if(auto error_perm = this->calculate_and_get_join_state(channel); error_perm) {
                     auto error = findError("server_insufficeient_permissions");
@@ -3296,7 +3294,7 @@ command_result ConnectedClient::handleCommandConversationMessageDelete(ts::Comma
 
             /* test if we're able to see the channel */
             {
-                shared_lock channel_view_lock(this->channel_lock);
+                shared_lock channel_view_lock(this->channel_tree_mutex);
                 auto channel = this->channel_view()->find_channel(current_conversation_id);
                 if(!channel)
                     return command_result{error::conversation_invalid_id};
@@ -3304,16 +3302,14 @@ command_result ConnectedClient::handleCommandConversationMessageDelete(ts::Comma
 
             /* test if there is a channel password or join power which denies that we see the conversation */
             {
-                shared_lock channel_view_lock(ref_server->channel_tree_lock);
+                shared_lock channel_view_lock(ref_server->channel_tree_mutex);
                 auto channel = ref_server->getChannelTree()->findChannel(current_conversation_id);
                 if(!channel)
                     return command_result{error::conversation_invalid_id};
 
-                if(!bulk.has("cpw"))
-                    bulk["cpw"] = "";
-
-                if (!channel->passwordMatch(bulk["cpw"], true))
+                if (!channel->verify_password( bulk.has("cpw") ? std::make_optional(bulk["cpw"].string()) : std::nullopt, this->getType() != ClientType::CLIENT_QUERY)) {
                     ACTION_REQUIRES_PERMISSION(permission::b_channel_join_ignore_password, 1, channel->channelId());
+                }
 
                 if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_conversation_message_delete, channel->channelId())))
                     return command_result{permission::b_channel_conversation_message_delete};

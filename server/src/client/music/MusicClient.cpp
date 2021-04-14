@@ -137,7 +137,7 @@ void MusicClient::initialize_bot() {
         this->server->registerClient(this->ref());
     }
     {
-        unique_lock server_channel_lock(this->server->channel_tree_lock);
+        unique_lock server_channel_lock(this->server->channel_tree_mutex);
         this->server->client_move(this->ref(), channel, nullptr, "", ViewReasonId::VREASON_USER_ACTION, true, server_channel_lock);
     }
     this->playback.volume_modifier = this->properties()[property::CLIENT_PLAYER_VOLUME];

@@ -5,8 +5,6 @@
 
 #include <bitset>
 #include <algorithm>
-#include <openssl/sha.h>
-#include "../../build.h"
 #include "../ConnectedClient.h"
 #include "../InternalClient.h"
 #include "../../server/VoiceServer.h"
@@ -23,11 +21,8 @@
 #include "helpers.h"
 #include "./bulk_parsers.h"
 
-#include <log/LogUtils.h>
-#include <misc/base64.h>
 #include <misc/digest.h>
 #include <misc/rnd.h>
-#include <misc/scope_guard.h>
 #include <bbcode/bbcodes.h>
 
 using namespace std::chrono;

@@ -131,7 +131,7 @@ bool QueryClient::notifyChannelDeleted(const std::deque<ChannelId> &deque, const
 
 bool QueryClient::notifyClientEnterView(const std::deque<std::shared_ptr<ConnectedClient>> &deque, const ViewReasonSystemT &t) {
     if(!this->eventActive(QueryEventGroup::QEVENTGROUP_CLIENT_VIEW, QueryEventSpecifier::QEVENTSPECIFIER_CLIENT_VIEW_JOIN)) {
-        assert(mutex_locked(this->channel_lock));
+        assert(mutex_locked(this->channel_tree_mutex));
         this->visibleClients.insert(this->visibleClients.end(), deque.begin(), deque.end());
         return true;
     } else
@@ -155,7 +155,7 @@ bool QueryClient::notifyClientMoved(const std::shared_ptr<ConnectedClient> &clie
 bool QueryClient::notifyClientLeftView(const std::shared_ptr<ConnectedClient> &client, const std::shared_ptr<BasicChannel> &target_channel, ViewReasonId reasonId, const std::string &reasonMessage, std::shared_ptr<ConnectedClient> invoker,
                                        bool lock_channel_tree) {
     if(!this->eventActive(QueryEventGroup::QEVENTGROUP_CLIENT_VIEW, QueryEventSpecifier::QEVENTSPECIFIER_CLIENT_VIEW_LEAVE)) {
-        std::unique_lock tree_lock{this->channel_lock, std::defer_lock};
+        std::unique_lock tree_lock{this->channel_tree_mutex, std::defer_lock};
         if(lock_channel_tree) {
             tree_lock.lock();
         }
@@ -175,7 +175,7 @@ bool QueryClient::notifyClientLeftView(const std::shared_ptr<ConnectedClient> &c
 
 bool QueryClient::notifyClientLeftView(const std::deque<std::shared_ptr<ConnectedClient>> &clients, const std::string &string, bool lock_channel_tree, const ViewReasonServerLeftT &t) {
     if(!this->eventActive(QueryEventGroup::QEVENTGROUP_CLIENT_VIEW, QueryEventSpecifier::QEVENTSPECIFIER_CLIENT_VIEW_LEAVE)) {
-        std::unique_lock tree_lock{this->channel_lock, std::defer_lock};
+        std::unique_lock tree_lock{this->channel_tree_mutex, std::defer_lock};
         if(lock_channel_tree) {
             tree_lock.lock();
         }
@@ -195,7 +195,7 @@ bool QueryClient::notifyClientLeftView(const std::deque<std::shared_ptr<Connecte
 
 bool QueryClient::notifyClientLeftViewKicked(const std::shared_ptr<ConnectedClient> &client, const std::shared_ptr<BasicChannel> &target_channel, const std::string &message, std::shared_ptr<ConnectedClient> invoker, bool lock_channel_tree) {
     if(!this->eventActive(QueryEventGroup::QEVENTGROUP_CLIENT_VIEW, QueryEventSpecifier::QEVENTSPECIFIER_CLIENT_VIEW_LEAVE)) {
-        std::unique_lock tree_lock{this->channel_lock, std::defer_lock};
+        std::unique_lock tree_lock{this->channel_tree_mutex, std::defer_lock};
         if(lock_channel_tree) {
             tree_lock.lock();
         }
@@ -215,7 +215,7 @@ bool QueryClient::notifyClientLeftViewKicked(const std::shared_ptr<ConnectedClie
 
 bool QueryClient::notifyClientLeftViewBanned(const std::shared_ptr<ConnectedClient> &client, const std::string &message, std::shared_ptr<ConnectedClient> invoker, size_t length, bool lock_channel_tree) {
     if(!this->eventActive(QueryEventGroup::QEVENTGROUP_CLIENT_VIEW, QueryEventSpecifier::QEVENTSPECIFIER_CLIENT_VIEW_LEAVE)) {
-        std::unique_lock tree_lock{this->channel_lock, std::defer_lock};
+        std::unique_lock tree_lock{this->channel_tree_mutex, std::defer_lock};
         if(lock_channel_tree) {
             tree_lock.lock();
         }

@@ -110,12 +110,12 @@ command_result VoiceClient::handleCommandClientInit(Command &cmd) {
 command_result VoiceClient::handleCommandClientDisconnect(Command& cmd) {
     auto reason = cmd["reasonmsg"].size() > 0 ? cmd["reasonmsg"].as<string>() : "";
     {
-        std::shared_lock own_lock{this->channel_lock};
+        std::shared_lock own_lock{this->channel_tree_mutex};
         this->notifyClientLeftView(this->ref(), nullptr, VREASON_SERVER_LEFT, reason, nullptr, false); //Before we're moving us out of the channel tree!
     }
 
     if(this->state == CONNECTED) {
-        std::unique_lock channel_lock{this->server->channel_tree_lock};
+        std::unique_lock channel_lock{this->server->channel_tree_mutex};
         this->server->client_move(this->ref(), nullptr, nullptr, reason, VREASON_SERVER_LEFT, true, channel_lock);
     }
     logMessage(this->getServerId(), "{} Got remote disconnect with the reason '{}'", CLIENT_STR_LOG_PREFIX, reason);

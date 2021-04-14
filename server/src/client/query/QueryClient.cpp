@@ -618,7 +618,7 @@ void QueryClient::disconnect_from_virtual_server(const std::string& reason) {
     auto old_server = std::exchange(this->server, nullptr);
     if(old_server) {
         {
-            std::unique_lock tree_lock(old_server->channel_tree_lock);
+            std::unique_lock tree_lock(old_server->channel_tree_mutex);
             if(this->currentChannel) {
                 old_server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
             }
@@ -627,8 +627,8 @@ void QueryClient::disconnect_from_virtual_server(const std::string& reason) {
         }
 
         {
-            std::lock_guard channel_lock{this->channel_lock};
-            this->channels->reset();
+            std::lock_guard channel_lock{this->channel_tree_mutex};
+            this->channel_tree->reset();
             this->currentChannel = nullptr;
         }
 

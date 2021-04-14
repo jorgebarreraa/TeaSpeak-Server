@@ -234,7 +234,7 @@ bool ConnectedClient::notifyServerGroupClientAdd(
     /* Deny any client moves 'till we've send the notify */
     std::shared_lock<std::shared_mutex> channel_tree_lock{};
     if(this->server) {
-        channel_tree_lock = std::shared_lock{this->server->channel_tree_lock};
+        channel_tree_lock = std::shared_lock{this->server->channel_tree_mutex};
     }
 
     if(!this->isClientVisible(target_client, true)) {
@@ -264,7 +264,7 @@ bool ConnectedClient::notifyServerGroupClientRemove(
     /* Deny any client moves 'till we've send the notify */
     std::shared_lock<std::shared_mutex> channel_tree_lock{};
     if(this->server) {
-        channel_tree_lock = std::shared_lock{this->server->channel_tree_lock};
+        channel_tree_lock = std::shared_lock{this->server->channel_tree_mutex};
     }
 
     if(!this->isClientVisible(target_client, true)) {
@@ -294,7 +294,7 @@ bool ConnectedClient::notifyClientChannelGroupChanged(std::optional<ts::command_
     /* Deny any client moves 'till we've send the notify */
     std::shared_lock<std::shared_mutex> channel_tree_lock{};
     if(this->server) {
-        channel_tree_lock = std::shared_lock{this->server->channel_tree_lock};
+        channel_tree_lock = std::shared_lock{this->server->channel_tree_mutex};
     }
 
     /* No need to check if the channel is visible since if this is the case the client would not be visible as well. */
@@ -442,8 +442,8 @@ bool ConnectedClient::notifyClientMoved(const shared_ptr<ConnectedClient> &clien
     assert(client->getClientId() > 0);
     assert(client->currentChannel);
     assert(target_channel);
-    sassert(mutex_shared_locked(this->channel_lock));
-    sassert(mutex_shared_locked(client->channel_lock));
+    sassert(mutex_shared_locked(this->channel_tree_mutex));
+    sassert(mutex_shared_locked(client->channel_tree_mutex));
     assert(this->isClientVisible(client, false) || &*client == this);
 
     Command mv("notifyclientmoved");
@@ -462,12 +462,12 @@ bool ConnectedClient::notifyClientMoved(const shared_ptr<ConnectedClient> &clien
 }
 
 bool ConnectedClient::notifyClientUpdated(const std::shared_ptr<ConnectedClient> &client, const deque<const property::PropertyDescription*> &props, bool lock) {
-    std::shared_lock channel_lock(this->channel_lock, defer_lock);
+    std::shared_lock channel_lock(this->channel_tree_mutex, defer_lock);
     if(lock) {
         channel_lock.lock();
     }
 
-    sassert(mutex_shared_locked(this->channel_lock));
+    sassert(mutex_shared_locked(this->channel_tree_mutex));
     if(!this->isClientVisible(client, false) && client != this)
         return false;
 
@@ -515,7 +515,7 @@ bool ConnectedClient::notifyClientChatClosed(const shared_ptr<ConnectedClient> &
 }
 
 bool ConnectedClient::notifyChannelMoved(const std::shared_ptr<BasicChannel> &channel, ChannelId order, const std::shared_ptr<ConnectedClient> &invoker) {
-    if(!channel || !this->channels->channel_visible(channel)) return false;
+    if(!channel || !this->channel_tree->channel_visible(channel)) return false;
 
     Command notify("notifychannelmoved");
     INVOKER(notify, invoker);
@@ -546,13 +546,13 @@ bool ConnectedClient::notifyChannelHide(const std::deque<ChannelId> &channel_ids
     if(channel_ids.empty()) return true;
 
     if(this->getType() == ClientType::CLIENT_TEAMSPEAK) { //Voice hasnt that event
-        shared_lock server_channel_lock(this->server->channel_tree_lock, defer_lock);
-        unique_lock client_channel_lock(this->channel_lock, defer_lock);
+        shared_lock server_channel_lock(this->server->channel_tree_mutex, defer_lock);
+        unique_lock client_channel_lock(this->channel_tree_mutex, defer_lock);
         if(lock_channel_tree) {
             server_channel_lock.lock();
             client_channel_lock.lock();
         } else {
-            assert(mutex_locked(this->channel_lock));
+            assert(mutex_locked(this->channel_tree_mutex));
         }
 
         deque<shared_ptr<ConnectedClient>> clients_to_remove;
@@ -611,7 +611,7 @@ bool ConnectedClient::notifyChannelShow(const std::shared_ptr<ts::BasicChannel> 
 }
 
 bool ConnectedClient::notifyChannelDescriptionChanged(std::shared_ptr<BasicChannel> channel) {
-    if(!this->channels->channel_visible(channel)) return false;
+    if(!this->channel_tree->channel_visible(channel)) return false;
     Command notifyDesChanges("notifychanneldescriptionchanged");
     notifyDesChanges["cid"] = channel->channelId();
     this->sendCommand(notifyDesChanges);
@@ -619,7 +619,7 @@ bool ConnectedClient::notifyChannelDescriptionChanged(std::shared_ptr<BasicChann
 }
 
 bool ConnectedClient::notifyChannelPasswordChanged(std::shared_ptr<BasicChannel> channel) {
-    if(!this->channels->channel_visible(channel)) return false;
+    if(!this->channel_tree->channel_visible(channel)) return false;
     Command notifyDesChanges("notifychannelpasswordchanged");
     notifyDesChanges["cid"] = channel->channelId();
     this->sendCommand(notifyDesChanges);
@@ -630,7 +630,7 @@ bool ConnectedClient::notifyClientEnterView(const std::shared_ptr<ConnectedClien
     sassert(client && client->getClientId() > 0);
     sassert(to);
     sassert(!lock_channel_tree); /* we don't support locking */
-    sassert(mutex_locked(this->channel_lock));
+    sassert(mutex_locked(this->channel_tree_mutex));
     sassert(!this->isClientVisible(client, false) || &*client == this);
 
     switch (reasonId) {
@@ -676,9 +676,11 @@ bool ConnectedClient::notifyClientEnterView(const std::shared_ptr<ConnectedClien
 }
 
 bool ConnectedClient::notifyClientEnterView(const std::deque<std::shared_ptr<ConnectedClient>> &clients, const ts::ViewReasonSystemT &_vrs) {
-    if(clients.empty())
+    if(clients.empty()) {
         return true;
-    assert(mutex_locked(this->channel_lock));
+    }
+
+    assert(mutex_locked(this->channel_tree_mutex));
 
     Command cmd("notifycliententerview");
 
@@ -691,8 +693,9 @@ bool ConnectedClient::notifyClientEnterView(const std::deque<std::shared_ptr<Con
     while(it != clients.end()) {
         auto client = *(it++);
 
-        if(this->isClientVisible(client, false))
+        if(this->isClientVisible(client, false)) {
             continue;
+        }
 
         auto channel = client->getChannel();
         sassert(!channel || channel->channelId() != 0);
@@ -731,7 +734,7 @@ bool ConnectedClient::notifyChannelEdited(
         const std::vector<property::ChannelProperties> &properties,
         const std::shared_ptr<ConnectedClient> &invoker,
         bool) {
-    auto v_channel = this->channels->find_channel(channel->channelId());
+    auto v_channel = this->channel_tree->find_channel(channel->channelId());
     if(!v_channel) return false; //Not visible? Important do not remove!
 
     bool send_description_change{false};

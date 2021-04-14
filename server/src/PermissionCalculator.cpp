@@ -96,7 +96,7 @@ void ClientPermissionCalculator::initialize_client(DataClient* client) {
     this->virtual_server_id = client->getServerId();
     this->client_database_id = client->getClientDatabaseId();
     this->client_type = client->getType();
-    this->client_permissions = client->permissions();
+    this->client_permissions_ = client->permissions();
 
     auto server = client->getServer();
     if(server) {
@@ -139,19 +139,8 @@ std::vector<std::pair<PermissionType, PermissionFlaggedValue>> ClientPermissionC
     std::vector<std::pair<PermissionType, PermissionFlaggedValue>> result;
     result.reserve(permissions.size());
 
-    if(!this->client_permissions) {
-        this->client_permissions = serverInstance->databaseHelper()->loadClientPermissionManager(this->virtual_server_id, this->client_database_id);
-        if(!this->client_permissions) {
-            logCritical(this->virtual_server_id, "Failed to load client permissions for client {}", this->client_database_id);
-            for(size_t index{0}; index < permissions.size(); index++) {
-                result.emplace_back(permissions[index], PermissionFlaggedValue{ 0, false });
-            }
-            return result;
-        }
-    }
-
-    bool have_skip_permission{false};
-    int skip_permission_type{-1}; /* -1 := unset | 0 := skip, not explicit | 1 := skip, explicit */
+    auto client_permissions = this->client_permissions();
+    assert(client_permissions);
 
     /*
      * server_group_data[0] := Server group id
@@ -163,34 +152,6 @@ std::vector<std::pair<PermissionType, PermissionFlaggedValue>> ClientPermissionC
     bool server_group_data_initialized = false;
     std::vector<GroupData> server_group_data;
     GroupData* active_server_group;
-
-    /* function to calculate skip permission */
-    auto calculate_skip = [&]{
-        skip_permission_type = 0;
-        /* test for skip permission within the client permission manager */
-        {
-            auto skip_value = this->client_permissions->permission_value_flagged(permission::b_client_skip_channelgroup_permissions);
-            if(skip_value.has_value) {
-                have_skip_permission = skip_value.value == 1;
-                skip_permission_type = 1;
-                logTrace(this->virtual_server_id, "[Permission] Found skip permission in client permissions. Value: {}", have_skip_permission);
-            }
-        }
-        /* test for skip permission within all server groups */
-        if(skip_permission_type != 1) {
-            for(const auto& assignment : this->assigned_server_groups()) {
-                auto group_permissions = assignment->permissions();
-                auto flagged_value = group_permissions->permission_value_flagged(permission::b_client_skip_channelgroup_permissions);
-                if(flagged_value.has_value) {
-                    have_skip_permission |= flagged_value.value == 1;
-                    if(have_skip_permission) {
-                        logTrace(this->virtual_server_id, "[Permission] Found skip permission in client server group. Group: {} ({}), Value: {}", assignment->group_id(), assignment->display_name(), have_skip_permission);
-                        break;
-                    }
-                }
-            }
-        }
-    };
 
     auto initialize_group_data = [&](const permission::PermissionType& permission_type) {
         server_group_data_initialized = true;
@@ -253,10 +214,10 @@ std::vector<std::pair<PermissionType, PermissionFlaggedValue>> ClientPermissionC
 
     for(const auto& permission : permissions) {
         server_group_data_initialized = false; /* reset all group data */
-        auto client_permission_flags = this->client_permissions->permission_flags(permission);
+        auto client_permission_flags = client_permissions->permission_flags(permission);
         /* lets try to resolve the channel specific permission */
         if(this->channel_id_ > 0 && client_permission_flags.channel_specific) {
-            auto data = this->client_permissions->channel_permission(permission, this->channel_id_);
+            auto data = client_permissions->channel_permission(permission, this->channel_id_);
             if(calculate_granted ? data.flags.grant_set : data.flags.value_set) {
                 result.push_back({permission, {calculate_granted ? data.values.grant : data.values.value, true}});
                 logTrace(this->virtual_server_id, "[Permission] Calculation for client {} of permission {} returned {} (Client channel permission)", this->client_database_id, permission::resolvePermissionData(permission)->name, data.values.value);
@@ -265,16 +226,9 @@ std::vector<std::pair<PermissionType, PermissionFlaggedValue>> ClientPermissionC
         }
 
 
-        bool skip_channel_permissions = this->channel_id_ == 0;
+        bool skip_channel_permissions = this->channel_id_ == 0 || this->has_global_skip_permission();
         if(!skip_channel_permissions) {
-            /* look if somewhere is the skip permission flag set */
-            if(skip_permission_type == -1) {/* initialize skip flag */
-                calculate_skip();
-            }
-            skip_channel_permissions = have_skip_permission;
-        }
-        if(!skip_channel_permissions) {
-            /* okey we've no global skip. Then now lookup the groups and the client permissions */
+            /* We dont have a global skip flag. Lets see if the target permission has skip enabled */
             if(calculate_granted ? client_permission_flags.grant_set : client_permission_flags.value_set) {
                 /* okey the client has the permission, this counts */
                 skip_channel_permissions = client_permission_flags.skip;
@@ -319,7 +273,7 @@ std::vector<std::pair<PermissionType, PermissionFlaggedValue>> ClientPermissionC
         }
 
         if(calculate_granted ? client_permission_flags.grant_set : client_permission_flags.value_set) {
-            auto client_value = this->client_permissions->permission_values(permission);
+            auto client_value = client_permissions->permission_values(permission);
             result.push_back({permission, {calculate_granted ? client_value.grant : client_value.value, true}});
             logTrace(this->virtual_server_id, "[Permission] Calculation for client {} of permission {} returned {} (Client permission)", this->client_database_id, permission::resolvePermissionData(permission)->name, client_value.value);
             continue;
@@ -336,10 +290,23 @@ std::vector<std::pair<PermissionType, PermissionFlaggedValue>> ClientPermissionC
         }
 
         logTrace(this->virtual_server_id, "[Permission] Calculation for client {} of permission {} returned in no permission.", this->client_database_id, permission::resolvePermissionData(permission)->name);
-        result.push_back({permission, {permNotGranted, false}});
+        result.push_back({permission, { permNotGranted, false }});
     }
 
     return result;
+}
+
+const std::shared_ptr<ts::permission::v2::PermissionManager> & ClientPermissionCalculator::client_permissions() {
+    if(!this->client_permissions_) {
+        this->client_permissions_ = serverInstance->databaseHelper()->loadClientPermissionManager(this->virtual_server_id, this->client_database_id);
+
+        if(!this->client_permissions_) {
+            logCritical(this->virtual_server_id, "Failed to load client permissions for client {}. Using empty permission set.", this->client_database_id);
+            this->client_permissions_ = std::make_shared<permission::v2::PermissionManager>();
+        }
+    }
+
+    return this->client_permissions_;
 }
 
 const std::vector<std::shared_ptr<groups::ServerGroup>>& ClientPermissionCalculator::assigned_server_groups() {
@@ -391,4 +358,47 @@ const std::shared_ptr<groups::ChannelGroup>& ClientPermissionCalculator::assigne
 
     *this->assigned_channel_group_ = channel_group;
     return *this->assigned_channel_group_;
+}
+
+bool ClientPermissionCalculator::has_global_skip_permission() {
+    /* test for skip permission within the client permission manager */
+    {
+        auto client_permissions = this->client_permissions();
+        auto skip_value = client_permissions->permission_value_flagged(permission::b_client_skip_channelgroup_permissions);
+        if(skip_value.has_value) {
+            this->skip_enabled = std::make_optional(permission::v2::permission_granted(1, skip_value));
+            logTrace(this->virtual_server_id, "[Permission] Found skip permission in client permissions. Value: {}", *this->skip_enabled);
+        }
+    }
+
+    /* test for skip permission within all server groups */
+    if(!this->skip_enabled.has_value()) {
+        for(const auto& assignment : this->assigned_server_groups()) {
+            auto group_permissions = assignment->permissions();
+            auto flagged_value = group_permissions->permission_value_flagged(permission::b_client_skip_channelgroup_permissions);
+            if(flagged_value.has_value) {
+                this->skip_enabled = std::make_optional(permission::v2::permission_granted(1, flagged_value));
+                if(*this->skip_enabled) {
+                    logTrace(this->virtual_server_id, "[Permission] Found skip permission in client server group. Group: {} ({})", assignment->group_id(), assignment->display_name());
+                    break;
+                }
+            }
+        }
+    }
+
+    if(!this->skip_enabled.has_value()) {
+        this->skip_enabled = std::make_optional(false);
+    }
+
+    return *this->skip_enabled;
+}
+
+bool ClientPermissionCalculator::permission_granted(const permission::PermissionType &permission,
+                                                    const permission::PermissionValue &required_value, bool granted) {
+    return this->permission_granted(permission, { required_value, true }, granted);
+}
+
+bool ClientPermissionCalculator::permission_granted(const permission::PermissionType &permission,
+                                                    const permission::v2::PermissionFlaggedValue &required_value, bool granted) {
+    return permission::v2::permission_granted(required_value, this->calculate_permission(permission, granted));
 }

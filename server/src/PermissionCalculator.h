@@ -40,7 +40,7 @@ namespace ts::server {
              * @param granted
              * @return
              */
-            permission::v2::PermissionFlaggedValue calculate_permission(
+            [[nodiscard]] permission::v2::PermissionFlaggedValue calculate_permission(
                     permission::PermissionType,
                     bool granted = false
             );
@@ -52,10 +52,37 @@ namespace ts::server {
              * @param calculate_granted
              * @return
              */
-            std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
+            [[nodiscard]] std::vector<std::pair<permission::PermissionType, permission::v2::PermissionFlaggedValue>> calculate_permissions(
                     const std::deque<permission::PermissionType>&,
                     bool calculate_granted = false
             );
+
+            /**
+             *  Test if the target has the target permission granted.
+             *  If the client does not have any value assigned for the permission `false` will be returned.
+             */
+            [[nodiscard]] bool permission_granted(
+                    const permission::PermissionType& /* target permission */,
+                    const permission::PermissionValue& /* required value */,
+                    bool /* granted permission */ = false
+            );
+
+            /**
+             *  Test if the target has the target permission granted.
+             *  If the client does not have any value assigned for the permission,
+             *  `true` will be returned if the `required value` contains no value
+             *  otherwise false will be returned.
+             *
+             *  This method should be used when testing permissions which are allowed by default except if they're
+             *  specified otherwise. An example permission would be if we're testing against the channel needed join power.
+             */
+            [[nodiscard]] bool permission_granted(
+                    const permission::PermissionType& /* target permission */,
+                    const permission::v2::PermissionFlaggedValue& /* required value */,
+                    bool /* granted permission */ = false
+            );
+
+            //const PermissionValue& required, const PermissionFlaggedValue& given, bool requires_given = true
         private:
             /* given fields */
             ServerId virtual_server_id;
@@ -68,10 +95,9 @@ namespace ts::server {
             std::function<std::shared_ptr<groups::ServerGroup>()> default_server_group{[]{ return nullptr; }};
 
             /* fields which will be set when calculating permissions */
-            std::shared_ptr<permission::v2::PermissionManager> client_permissions{};
+            std::shared_ptr<permission::v2::PermissionManager> client_permissions_{};
 
-            bool global_skip{false};
-            bool global_skip_set{false};
+            std::optional<bool> skip_enabled{};
 
             std::optional<std::shared_ptr<groups::ChannelGroup>> assigned_channel_group_{};
             std::optional<std::vector<std::shared_ptr<groups::ServerGroup>>> assigned_server_groups_{};
@@ -81,5 +107,7 @@ namespace ts::server {
 
             [[nodiscard]] const std::vector<std::shared_ptr<groups::ServerGroup>>& assigned_server_groups();
             [[nodiscard]] const std::shared_ptr<groups::ChannelGroup>& assigned_channel_group();
+            [[nodiscard]] const std::shared_ptr<permission::v2::PermissionManager>& client_permissions();
+            [[nodiscard]] bool has_global_skip_permission();
     };
 }

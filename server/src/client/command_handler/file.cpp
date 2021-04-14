@@ -61,8 +61,10 @@ command_result ConnectedClient::handleCommandFTGetFileList(Command &cmd) {
         if (!channel)
             return command_result{error::channel_invalid_id};
 
-        if (!channel->passwordMatch(cmd["cpw"]) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId())))
-            return cmd["cpw"].string().empty() ? command_result{permission::b_ft_ignore_password} : command_result{error::channel_invalid_password};
+        auto channel_password = cmd["cpw"].optional_string();
+        if (!channel->verify_password(channel_password, this->getType() != ClientType::CLIENT_QUERY) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId()))) {
+            return channel_password.has_value() ? command_result{error::channel_invalid_password} : command_result{permission::b_ft_ignore_password};
+        }
 
         if(!channel->permission_granted(permission::i_ft_needed_file_browse_power, this->calculate_permission(permission::i_ft_file_browse_power, channel->channelId()), true))
             return command_result{permission::i_ft_file_browse_power};
@@ -184,13 +186,15 @@ command_result ConnectedClient::handleCommandFTCreateDir(Command &cmd) {
     if(!virtual_file_server) return command_result{error::file_virtual_server_not_registered};
     auto& file_system = file::server()->file_system();
 
-    std::shared_lock channel_tree_lock{this->server->channel_tree_lock};
+    std::shared_lock channel_tree_lock{this->server->channel_tree_mutex};
     auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
     if (!channel)
         return command_result{error::channel_invalid_id};
 
-    if (!channel->passwordMatch(cmd["cpw"]) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId())))
-        return cmd["cpw"].string().empty() ? command_result{permission::b_ft_ignore_password} : command_result{error::channel_invalid_password};
+    auto channel_password = cmd["cpw"].optional_string();
+    if (!channel->verify_password(channel_password, this->getType() != ClientType::CLIENT_QUERY) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId()))) {
+        return channel_password.has_value() ? command_result{error::channel_invalid_password} : command_result{permission::b_ft_ignore_password};
+    }
 
     if(!channel->permission_granted(permission::i_ft_needed_directory_create_power, this->calculate_permission(permission::i_ft_directory_create_power, channel->channelId()), true))
         return command_result{permission::i_ft_directory_create_power};
@@ -242,13 +246,15 @@ command_result ConnectedClient::handleCommandFTDeleteFile(Command &cmd) {
     auto file_path = cmd["path"].string();
     std::shared_ptr<file::ExecuteResponse<file::filesystem::FileDeleteError, file::filesystem::FileDeleteResponse>> delete_response{};
     if (cmd[0].has("cid") && cmd["cid"] != 0) {
-        std::shared_lock channel_tree_lock{this->server->channel_tree_lock};
+        std::shared_lock channel_tree_lock{this->server->channel_tree_mutex};
         auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
         if (!channel)
             return command_result{error::channel_invalid_id};
 
-        if (!channel->passwordMatch(cmd["cpw"]) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId())))
-            return cmd["cpw"].string().empty() ? command_result{permission::b_ft_ignore_password} : command_result{error::channel_invalid_password};
+        auto channel_password = cmd["cpw"].optional_string();
+        if (!channel->verify_password(channel_password, this->getType() != ClientType::CLIENT_QUERY) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId()))) {
+            return channel_password.has_value() ? command_result{error::channel_invalid_password} : command_result{permission::b_ft_ignore_password};
+        }
 
         if(!channel->permission_granted(permission::i_ft_needed_file_delete_power, this->calculate_permission(permission::i_ft_file_delete_power, channel->channelId()), true))
             return command_result{permission::i_ft_file_delete_power};
@@ -447,7 +453,7 @@ command_result ConnectedClient::handleCommandFTGetFileInfo(ts::Command &cmd) {
                 currentChannel = this->server->channelTree->findChannel(cmd[index]["cid"].as<ChannelId>());
                 if(currentChannel) {
                     const auto password = cmd[index]["cpw"].string();
-                    if (!currentChannel->passwordMatch(password) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, currentChannel->channelId()))) {
+                    if (!currentChannel->verify_password(std::make_optional(password), this->getType() != ClientType::CLIENT_QUERY) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, currentChannel->channelId()))) {
                         if(password.empty())
                             error_error = error::channel_invalid_password;
                         else
@@ -667,13 +673,15 @@ command_result ConnectedClient::handleCommandFTInitUpload(ts::Command &cmd) {
 
     ChannelId log_channel_id{0};
     if(cmd[0].has("cid") && cmd["cid"] != 0) { //Channel
-        std::shared_lock channel_tree_lock{this->server->channel_tree_lock};
+        std::shared_lock channel_tree_lock{this->server->channel_tree_mutex};
         auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
         if (!channel)
             return command_result{error::channel_invalid_id, "Cant resolve channel"};
 
-        if (!channel->passwordMatch(cmd["cpw"]) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId())))
-            return cmd["cpw"].string().empty() ? command_result{permission::b_ft_ignore_password} : command_result{error::channel_invalid_password};
+        auto channel_password = cmd["cpw"].optional_string();
+        if (!channel->verify_password(channel_password, this->getType() != ClientType::CLIENT_QUERY) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId()))) {
+            return channel_password.has_value() ? command_result{error::channel_invalid_password} : command_result{permission::b_ft_ignore_password};
+        }
 
         ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_ft_needed_file_upload_power, permission::i_ft_file_upload_power, true);
         transfer_response = file::server()->file_transfer().initialize_channel_transfer(file::transfer::Transfer::DIRECTION_UPLOAD, virtual_file_server, channel->channelId(), info);
@@ -810,13 +818,15 @@ command_result ConnectedClient::handleCommandFTInitDownload(ts::Command &cmd) {
 
     ChannelId log_channel_id{0};
     if(cmd[0].has("cid") && cmd["cid"] != 0) { //Channel
-        std::shared_lock channel_tree_lock{this->server->channel_tree_lock};
+        std::shared_lock channel_tree_lock{this->server->channel_tree_mutex};
         auto channel = this->server->channelTree->findChannel(cmd["cid"].as<ChannelId>());
         if (!channel)
             return command_result{error::channel_invalid_id};
 
-        if (!channel->passwordMatch(cmd["cpw"]) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId())))
-            return cmd["cpw"].string().empty() ? command_result{permission::b_ft_ignore_password} : command_result{error::channel_invalid_password};
+        auto channel_password = cmd["cpw"].optional_string();
+        if (!channel->verify_password(channel_password, this->getType() != ClientType::CLIENT_QUERY) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId()))) {
+            return channel_password.has_value() ? command_result{error::channel_invalid_password} : command_result{permission::b_ft_ignore_password};
+        }
 
         ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_ft_needed_file_download_power, permission::i_ft_file_download_power, true);
         transfer_response = file::server()->file_transfer().initialize_channel_transfer(file::transfer::Transfer::DIRECTION_DOWNLOAD, virtual_file_server, channel->channelId(), info);
@@ -912,13 +922,15 @@ command_result ConnectedClient::handleCommandFTRenameFile(ts::Command &cmd) {
     auto channel_id = cmd["cid"].as<ChannelId>();
     auto target_channel_id = cmd[0].has("tcid") ? cmd["tcid"].as<ChannelId>() : channel_id;
 
-    std::shared_lock channel_tree_lock{this->server->channel_tree_lock};
+    std::shared_lock channel_tree_lock{this->server->channel_tree_mutex};
     auto channel = this->server->channelTree->findChannel(channel_id);
     if (!channel)
         return command_result{error::channel_invalid_id};
 
-    if (!channel->passwordMatch(cmd["cpw"]) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId())))
-        return cmd["cpw"].string().empty() ? command_result{permission::b_ft_ignore_password} : command_result{error::channel_invalid_password};
+    auto channel_password = cmd["cpw"].optional_string();
+    if (!channel->verify_password(channel_password, this->getType() != ClientType::CLIENT_QUERY) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId()))) {
+        return channel_password.has_value() ? command_result{error::channel_invalid_password} : command_result{permission::b_ft_ignore_password};
+    }
 
     ACTION_REQUIRES_CHANNEL_PERMISSION(channel, permission::i_ft_needed_file_rename_power, permission::i_ft_file_rename_power, true);
 
@@ -927,8 +939,10 @@ command_result ConnectedClient::handleCommandFTRenameFile(ts::Command &cmd) {
         if (!targetChannel)
             return command_result{error::channel_invalid_id};
 
-        if (!channel->passwordMatch(cmd["tcpw"]) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId())))
-            return cmd["tcpw"].string().empty() ? command_result{permission::b_ft_ignore_password} : command_result{error::channel_invalid_password};
+        auto channel_password = cmd["cpw"].optional_string();
+        if (!channel->verify_password(channel_password, this->getType() != ClientType::CLIENT_QUERY) && !permission::v2::permission_granted(1, this->calculate_permission(permission::b_ft_ignore_password, channel->channelId()))) {
+            return channel_password.has_value() ? command_result{error::channel_invalid_password} : command_result{permission::b_ft_ignore_password};
+        }
 
         ACTION_REQUIRES_CHANNEL_PERMISSION(targetChannel, permission::i_ft_needed_file_rename_power, permission::i_ft_file_rename_power, true);
     }
