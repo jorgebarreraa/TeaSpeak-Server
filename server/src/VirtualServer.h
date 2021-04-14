@@ -191,9 +191,15 @@ namespace ts {
                 bool notifyServerEdited(std::shared_ptr<ConnectedClient>, std::deque<std::string> keys);
                 bool notifyClientPropertyUpdates(std::shared_ptr<ConnectedClient>, const std::deque<const property::PropertyDescription*>& keys, bool selfNotify = true); /* execute only with at least channel tree read lock! */
                 inline bool notifyClientPropertyUpdates(const std::shared_ptr<ConnectedClient>& client, const std::deque<property::ClientProperties>& keys, bool selfNotify = true) {
-                    if(keys.empty()) return false;
+                    if(keys.empty()) {
+                        return false;
+                    }
+
                     std::deque<const property::PropertyDescription*> _keys{};
-                    for(const auto& key : keys) _keys.push_back(&property::describe(key));
+                    for(const auto& key : keys) {
+                        _keys.push_back(&property::describe(key));
+                    }
+
                     return this->notifyClientPropertyUpdates(client, _keys, selfNotify);
                 };
 

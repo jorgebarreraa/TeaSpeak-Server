@@ -189,8 +189,6 @@ namespace ts::server {
             command_result handleCommandServerSelect(Command &);
             command_result handleCommandServerInfo(Command&);
             command_result handleCommandChannelList(Command&);
-            command_result handleCommandJoin(Command&);
-            command_result handleCommandLeft(Command&);
 
             command_result handleCommandServerList(Command&);
             command_result handleCommandServerCreate(Command&);
@@ -209,7 +207,6 @@ namespace ts::server {
 
             command_result handleCommandServerIdGetByPort(Command&);
 
-            command_result handleCommandServerSnapshotDeploy(Command&);
             command_result handleCommandServerSnapshotDeployNew(const command_parser&);
             command_result handleCommandServerSnapshotCreate(Command&);
             command_result handleCommandServerProcessStop(Command&);

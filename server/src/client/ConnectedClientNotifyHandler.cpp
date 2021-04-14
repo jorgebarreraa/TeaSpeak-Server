@@ -586,27 +586,32 @@ bool ConnectedClient::notifyChannelHide(const std::deque<ChannelId> &channel_ids
 }
 
 bool ConnectedClient::notifyChannelShow(const std::shared_ptr<ts::BasicChannel> &channel, ts::ChannelId orderId) {
-    if(!channel)
+    if(!channel) {
         return false;
+    }
 
     auto result = false;
-    if(this->getType() == ClientType::CLIENT_TEAMSPEAK) { //Voice hasn't that event
+    if(this->getType() == ClientType::CLIENT_TEAMSPEAK) {
+        /* The TeamSpeak 3 client dosn't know about hidden channels */
         result = this->notifyChannelCreate(channel, orderId, this->server->serverRoot);
     } else {
         Command notify("notifychannelshow");
-        for (auto &prop : channel->properties()->list_properties(property::FLAG_CHANNEL_VARIABLE | property::FLAG_CHANNEL_VIEW, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
+        for (auto &prop : channel->properties()->list_properties(property::FLAG_CHANNEL_VARIABLE | property::FLAG_CHANNEL_VIEW, (uint16_t) 0)) {
             if(prop.type() == property::CHANNEL_ORDER) {
                 notify[prop.type().name] = orderId;
             } else if(prop.type() == property::CHANNEL_DESCRIPTION) {
                 continue;
-            }
-            else
+            } else {
                 notify[prop.type().name] = prop.value();
+            }
         }
         this->sendCommand(notify);
     }
-    if(result && this->subscribeToAll)
+
+    if(result && this->subscribeToAll) {
         this->subscribeChannel({channel}, false, true);
+    }
+
     return true;
 }
 

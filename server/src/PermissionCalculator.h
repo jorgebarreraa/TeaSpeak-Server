@@ -25,6 +25,7 @@ namespace ts::server {
      */
     class ClientPermissionCalculator {
         public:
+            /* When providing the pointer to the channel the channel tree **should** not be locked in any way! */
             explicit ClientPermissionCalculator(DataClient* /* client */, const std::shared_ptr<BasicChannel>& /* target channel */);
             explicit ClientPermissionCalculator(DataClient* /* client */, ChannelId /* target channel id */);
             explicit ClientPermissionCalculator(

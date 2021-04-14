@@ -123,10 +123,6 @@ command_result QueryClient::handleCommand(Command& cmd) {
             return this->handleCommandLogin(cmd);
         case string_hash("logout"):
             return this->handleCommandLogout(cmd);
-        case string_hash("join"):
-            return this->handleCommandJoin(cmd);
-        case string_hash("left"):
-            return this->handleCommandLeft(cmd);
         case string_hash("globalmessage"):
         case string_hash("gm"):
             return this->handleCommandGlobalMessage(cmd);
@@ -151,9 +147,6 @@ command_result QueryClient::handleCommand(Command& cmd) {
         case string_hash("bindinglist"):
             return this->handleCommandBindingList(cmd);
         case string_hash("serversnapshotdeploy"): {
-#if 0
-            return this->handleCommandServerSnapshotDeploy(cmd);
-#else
             auto cmd_str = cmd.build();
             ts::command_parser parser{cmd_str};
             if(!parser.parse(true)) {
@@ -161,7 +154,6 @@ command_result QueryClient::handleCommand(Command& cmd) {
             }
 
             return this->handleCommandServerSnapshotDeployNew(parser);
-#endif
         }
         case string_hash("serversnapshotcreate"):
             return this->handleCommandServerSnapshotCreate(cmd);
@@ -260,10 +252,13 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
     auto target_server = this->server; /* keep the server alive 'ill we've joined the server */
     if(account->bound_server) {
         target_server = serverInstance->getVoiceServerManager()->findServerById(account->bound_server);
-        if(target_server != this->server)
+        if(target_server != this->server) {
             joined_channel = nullptr;
-        if(!target_server)
-            return command_result{error::server_invalid_id, "server does not exists anymore"};
+        }
+
+        if(!target_server) {
+            return command_result{error::server_invalid_id, "bound server does not exists"};
+        }
     }
     this->server = target_server;
 
@@ -273,8 +268,10 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
 
         {
             shared_lock server_tree_lock(target_server->channel_tree_mutex);
-            if(joined_channel) /* needs only notify if we were already on that server within a channel */
+            if(joined_channel) {
+                /* needs only notify if we were already on that server within a channel */
                 target_server->notifyClientPropertyUpdates(this->ref(), deque<property::ClientProperties>{property::CLIENT_NICKNAME, property::CLIENT_UNIQUE_IDENTIFIER});
+            }
 
             unique_lock client_tree_lock(this->channel_tree_mutex);
             this->channel_tree->reset();
@@ -283,13 +280,10 @@ command_result QueryClient::handleCommandLogin(Command& cmd) {
         }
 
         if(joined_channel) {
-            unique_lock tree_lock(this->server->channel_tree_mutex);
-            if(joined_channel)
-                this->server->client_move(this->ref(), joined_channel, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
-        } else if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1))) {
-            this->server->assignDefaultChannel(this->ref(), true);
+            std::unique_lock tree_lock{this->server->channel_tree_mutex};
+            this->server->client_move(this->ref(), joined_channel, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
         } else {
-            this->task_update_needed_permissions.enqueue();
+            this->server->assignDefaultChannel(this->ref(), true);
         }
     } else {
         this->task_update_needed_permissions.enqueue();
@@ -312,8 +306,9 @@ command_result QueryClient::handleCommandLogout(Command &) {
     if(this->server){
         {
             unique_lock tree_lock(this->server->channel_tree_mutex);
-            if(joined)
+            if(joined) {
                 this->server->client_move(this->ref(), nullptr, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, tree_lock);
+            }
             this->server->unregisterClient(this->ref(), "logout", tree_lock);
         }
     }
@@ -337,10 +332,8 @@ command_result QueryClient::handleCommandLogout(Command &) {
         if(joined) {
             unique_lock server_channel_w_lock(this->server->channel_tree_mutex, defer_lock);
             this->server->client_move(this->ref(), joined, nullptr, "", ViewReasonId::VREASON_USER_ACTION, false, server_channel_w_lock);
-        } else if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1))) {
-            this->server->assignDefaultChannel(this->ref(), true);
         } else {
-            this->task_update_needed_permissions.enqueue();
+            this->server->assignDefaultChannel(this->ref(), true);
         }
     } else {
         this->task_update_needed_permissions.enqueue();
@@ -354,95 +347,119 @@ command_result QueryClient::handleCommandLogout(Command &) {
 
 command_result QueryClient::handleCommandServerSelect(Command &cmd) {
     CMD_RESET_IDLE;
-    shared_ptr<VirtualServer> target;
 
-    if(cmd[0].has("port")){
+    std::optional<ServerId> target_server_id{};
+    std::shared_ptr<VirtualServer> target{};
+
+    if(cmd[0].has("port")) {
         target = serverInstance->getVoiceServerManager()->findServerByPort(cmd["port"].as<uint16_t>());
     } else if(cmd[0].has("sid")) {
-        target = serverInstance->getVoiceServerManager()->findServerById(cmd["sid"].as<ServerId>());
-    }
-
-    for(auto& parm : cmd[0].keys())
-        if(parm.find_first_not_of("0123456789") == string::npos)
-            target = serverInstance->getVoiceServerManager()->findServerById(static_cast<ServerId>(stol(parm)));
-
-    if(!target && (!cmd[0].has("0") && (!cmd[0].has("sid") || !cmd["sid"] == 0))) return command_result{error::server_invalid_id, "Invalid server id"};
-    if(target && target->getState() != ServerState::ONLINE && target->getState() != ServerState::OFFLINE) return command_result{error::server_is_not_running};
-    if(target == this->server) return command_result{error::ok};
-
-    auto old_server_id = this->getServerId();
-    if(target) {
-        if(this->query_account && this->query_account->bound_server > 0) {
-            if(target->getServerId() != this->query_account->bound_server)
-                return command_result{error::server_invalid_id, "You're a server bound query, and the target server isn't your origin."};
-        } else {
-            auto allowed = target->calculate_permission(permission::b_virtualserver_select, this->getClientDatabaseId(), this->getType(), 0);
-            if(!permission::v2::permission_granted(1, allowed)) return command_result{permission::b_virtualserver_select};
+        target_server_id = std::make_optional(cmd["sid"].as<ServerId>());
+    } else {
+        for(const auto& parm : cmd[0].keys()) {
+            if(parm.length() < 6 && parm.find_first_not_of("0123456789") == string::npos) {
+                target_server_id = std::make_optional(std::stoul(parm));
+                break;
+            }
         }
     }
 
-    this->disconnect_from_virtual_server("server switch");
-    this->resetEventMask();
-
-    //register at current server
-    {
-        //unique_lock server_lock(this->server_lock);
-        /* We dont need to lock the server because only one command can be executed at the time. Everything else should copy the server once and test the copy and use that ref then */
-        this->server = target;
+    if(!target && target_server_id.has_value()) {
+        target = serverInstance->getVoiceServerManager()->findServerById(*target_server_id);
     }
 
-    if(cmd[0].has("client_nickname"))
-        this->properties()[property::CLIENT_NICKNAME] = cmd["client_nickname"].string();
+    if(target_server_id.has_value()) {
+        if(*target_server_id > 0) {
+            target = serverInstance->getVoiceServerManager()->findServerById(*target_server_id);
+
+            if(!target) {
+                return ts::command_result{error::server_invalid_id};
+            }
+        }
+    } else if(target) {
+        target_server_id = std::make_optional(target->getServerId());
+    } else {
+        return ts::command_result{error::server_invalid_id};
+    }
+
+    if(target == this->server) {
+        return ts::command_result{error::ok};
+    }
+
+    auto old_server_id = this->getServerId();
+    if(target) {
+        if(target->getState() != ServerState::ONLINE && target->getState() != ServerState::OFFLINE) {
+            return command_result{error::server_is_not_running};
+        }
+
+        if(this->query_account && this->query_account->bound_server > 0) {
+            if(target->getServerId() != this->query_account->bound_server) {
+                return command_result{error::server_invalid_id, "You're a server bound query, and the target server isn't your origin."};
+            }
+        } else {
+            auto allowed = target->calculate_permission(permission::b_virtualserver_select, this->getClientDatabaseId(), this->getType(), 0);
+            if(!permission::v2::permission_granted(1, allowed)) {
+                return command_result{permission::b_virtualserver_select};
+            }
+        }
+    }
+
+    this->resetEventMask();
+
+    this->disconnect_from_virtual_server("server switch");
+    this->server = target;
+
+    auto target_client_nickname = cmd["client_nickname"].optional_string();
+    if(target_client_nickname.has_value()) {
+        this->properties()[property::CLIENT_NICKNAME] = *target_client_nickname;
+    }
+
+#if 0
+    command_result QueryClient::handleCommandJoin(Command &) {
+        CMD_REQ_SERVER;
+        CMD_RESET_IDLE;
+        if(this->server->state != ServerState::ONLINE)
+            return command_result{error::server_is_not_running};
+
+        if(this->currentChannel)
+            return command_result{error::server_already_joined, "already joined!"};
+
+        this->server->assignDefaultChannel(this->ref(), true);
+        return command_result{error::ok};
+    }
+
+    command_result QueryClient::handleCommandLeft(Command&) {
+        CMD_REQ_SERVER;
+        CMD_REQ_CHANNEL;
+        CMD_RESET_IDLE;
+        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_select_godmode, 1);
+
+        unique_lock server_channel_lock(this->server->channel_tree_mutex);
+        this->server->client_move(this->ref(), nullptr, nullptr, "leaving", ViewReasonId::VREASON_SERVER_LEFT, true, server_channel_lock);
+        return command_result{error::ok};
+    }
+#endif
 
     DatabaseHelper::assignDatabaseId(this->sql, static_cast<ServerId>(this->server ? this->server->getServerId() : 0), this->ref());
     if(this->server) {
         this->server->registerClient(this->ref());
 
         {
-            shared_lock server_channel_lock(target->channel_tree_mutex);
-            unique_lock client_channel_lock(this->channel_tree_mutex);
+            std::shared_lock server_channel_lock{target->channel_tree_mutex};
+            std::unique_lock client_channel_lock{this->channel_tree_mutex};
 
             this->subscribeToAll = true;
             this->channel_tree->insert_channels(this->server->channelTree->tree_head(), true, false);
             this->subscribeChannel(this->server->channelTree->channels(), false, false);
         }
 
-        auto negated_enforce_join = permission::v2::permission_granted(1, this->calculate_permission(permission::b_virtualserver_select_godmode, 1));
-        if(!negated_enforce_join) {
-            this->server->assignDefaultChannel(this->ref(), true);
-        } else {
-            this->task_update_needed_permissions.enqueue();
-        }
+        this->server->assignDefaultChannel(this->ref(), true);
     } else {
         this->task_update_needed_permissions.enqueue();
     }
 
     this->task_update_channel_client_properties.enqueue();
     serverInstance->action_logger()->query_logger.log_query_switch(std::dynamic_pointer_cast<QueryClient>(this->ref()), this->properties()[property::CLIENT_LOGIN_NAME].value(), old_server_id, this->getServerId());
-    return command_result{error::ok};
-}
-
-command_result QueryClient::handleCommandJoin(Command &) {
-    CMD_REQ_SERVER;
-    CMD_RESET_IDLE;
-    if(this->server->state != ServerState::ONLINE)
-        return command_result{error::server_is_not_running};
-
-    if(this->currentChannel)
-        return command_result{error::server_already_joined, "already joined!"};
-
-    this->server->assignDefaultChannel(this->ref(), true);
-    return command_result{error::ok};
-}
-
-command_result QueryClient::handleCommandLeft(Command&) {
-    CMD_REQ_SERVER;
-    CMD_REQ_CHANNEL;
-    CMD_RESET_IDLE;
-    ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_select_godmode, 1);
-
-    unique_lock server_channel_lock(this->server->channel_tree_mutex);
-    this->server->client_move(this->ref(), nullptr, nullptr, "leaving", ViewReasonId::VREASON_SERVER_LEFT, true, server_channel_lock);
     return command_result{error::ok};
 }
 
@@ -664,10 +681,18 @@ command_result QueryClient::handleCommandServerCreate(Command& cmd) {
         auto start = system_clock::now();
         threads::MutexLock lock(serverInstance->getVoiceServerManager()->server_create_lock);
         auto instances = serverInstance->getVoiceServerManager()->serverInstances();
-        if(config::server::max_virtual_server != -1 && instances.size() > config::server::max_virtual_server)
+        if(config::server::max_virtual_server != -1 && instances.size() > config::server::max_virtual_server) {
             return command_result{error::server_max_vs_reached, "You reached the via config.yml enabled virtual server limit."};
-        if(instances.size() >= 65535)
+        }
+
+        /*
+         * 2 ^ 16 = 65536
+         * We're using one less since we're using the server with id 65535 as snapshot deploy server.
+         */
+        if(instances.size() >= 65535) {
             return command_result{error::server_max_vs_reached, "You cant create anymore virtual servers. (Software limit reached)"};
+        }
+
         {
             auto end = system_clock::now();
             time_wait = duration_cast<milliseconds>(end - start);
@@ -702,10 +727,10 @@ command_result QueryClient::handleCommandServerCreate(Command& cmd) {
         }
 
         if(!cmd.hasParm("offline")) {
-            auto _start = system_clock::now();
+            auto start_ = system_clock::now();
             if(!server->start(startError));
-            auto _end = system_clock::now();
-            time_start = duration_cast<milliseconds>(_end - _start);
+            auto end_ = system_clock::now();
+            time_start = duration_cast<milliseconds>(end_ - start_);
         }
         auto end = system_clock::now();
 
@@ -906,83 +931,6 @@ command_result QueryClient::handleCommandBindingList(Command& cmd) {
     return command_result{error::ok};
 }
 
-//TODO with mapping!
-command_result QueryClient::handleCommandServerSnapshotDeploy(Command& cmd) {
-#if 0
-    CMD_RESET_IDLE;
-
-    auto start = system_clock::now();
-    string error;
-    string host = "0.0.0.0";
-    uint16_t port = 0;
-    if(this->server) {
-        ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_virtualserver_snapshot_deploy, 1);
-        host = this->server->properties()[property::VIRTUALSERVER_HOST].as<string>();
-        port = this->server->properties()[property::VIRTUALSERVER_PORT].as<uint16_t>();
-    } else {
-        ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_virtualserver_snapshot_deploy, 1);
-    }
-
-    auto hash = cmd["hash"].string();
-    if(hash.empty()) return command_result{error::parameter_invalid, "Invalid hash (not present)"};
-    debugMessage(this->getServerId(), "Serversnapshot calculated hash: {}", hash);
-    bool mapping = cmd.hasParm("mapping");
-    bool ignore_hash = cmd.hasParm("ignorehash");
-    cmd.clear_parameters();
-
-    cmd.pop_bulk();
-    auto str = cmd.build().substr(strlen("serversnapshotdeploy "));
-    if(!ignore_hash) {
-        auto buildHash = base64::encode(digest::sha1(str));
-        if(buildHash != hash)
-            return command_result{error::parameter_invalid, "Invalid hash (Expected: \"" + hash + "\", Got: \"" + buildHash + "\")"};
-    }
-
-    unique_lock server_create_lock(serverInstance->getVoiceServerManager()->server_create_lock);
-    {
-        auto instances = serverInstance->getVoiceServerManager()->serverInstances();
-        if(config::server::max_virtual_server != -1 && instances.size() > config::server::max_virtual_server)
-            return command_result{error::server_max_vs_reached, "You reached the via config.yml enabled virtual server limit."};
-
-        if(instances.size() >= 65535)
-            return command_result{error::server_max_vs_reached, "You cant create anymore virtual servers. (Software limit reached)"};
-    }
-
-    if(port == 0)
-        port = serverInstance->getVoiceServerManager()->next_available_port(host);
-    auto result = serverInstance->getVoiceServerManager()->createServerFromSnapshot(this->server, host, port, cmd, error);
-    server_create_lock.unlock();
-    auto end = system_clock::now();
-
-    Command res("");
-    if(!result){
-        logError(this->getServerId(), "Could not apply server snapshot: {}", error);
-        res["success"] = false;
-        res["sid"] = 0;
-        res["message"] = error;
-    } else {
-        res["success"] = true;
-        res["sid"] = result->getServerId();
-        res["message"] = "";
-
-        if(!result->start(error)){
-            res["error_start"] = error;
-            res["started"] = false;
-        } else {
-            res["error_start"] = "";
-            res["started"] = true;
-        }
-        serverInstance->action_logger()->server_logger.log_server_create(result->getServerId(), this->ref(), log::ServerCreateReason::SNAPSHOT_DEPLOY);
-    }
-
-    res["time"] = duration_cast<milliseconds>(end - start).count();
-    this->sendCommand(res);
-    return command_result{error::ok};
-#else
-    return command_result{error::command_not_found};
-#endif
-}
-
 command_result QueryClient::handleCommandServerSnapshotDeployNew(const ts::command_parser &command) {
     CMD_RESET_IDLE;
 
@@ -1014,6 +962,7 @@ command_result QueryClient::handleCommandServerSnapshotDeployNew(const ts::comma
             return command_result{error::vs_critical, error};
     }
 
+    /* TODO: Send mapping */
     ts::command_builder notify{""};
     notify.put_unchecked(0, "virtualserver_port", server->properties()[property::VIRTUALSERVER_PORT].value());
     notify.put_unchecked(0, "sid", server->getServerId());

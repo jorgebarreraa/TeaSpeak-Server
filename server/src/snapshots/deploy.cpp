@@ -22,11 +22,13 @@ constexpr static ServerId kSnapshotServerId{0xFFFF};
 VirtualServerManager::SnapshotDeployResult VirtualServerManager::deploy_snapshot(std::string &error, std::shared_ptr<VirtualServer>& server, const command_parser &command) {
     if(!server) {
         auto instance_count = this->serverInstances().size();
-        if(config::server::max_virtual_server != -1 && instance_count > config::server::max_virtual_server)
+        if(config::server::max_virtual_server != -1 && instance_count > config::server::max_virtual_server) {
             return SnapshotDeployResult::REACHED_CONFIG_SERVER_LIMIT;
+        }
 
-        if(instance_count >= 65534)
+        if(instance_count >= 65534) {
             return SnapshotDeployResult::REACHED_SOFTWARE_SERVER_LIMIT;
+        }
     }
 
     bool success{true};
@@ -37,6 +39,7 @@ VirtualServerManager::SnapshotDeployResult VirtualServerManager::deploy_snapshot
 
     std::string server_host{server ? server->properties()[property::VIRTUALSERVER_HOST].value() : config::binding::DefaultVoiceHost};
     uint16_t server_port{server ? server->properties()[property::VIRTUALSERVER_PORT].as_unchecked<uint16_t>() : this->next_available_port(server_host)};
+
     this->delete_server_in_db(kSnapshotServerId, false);
     auto result = sql::command{this->handle->getSql(), "INSERT INTO `servers` (`serverId`, `host`, `port`) VALUES (:sid, :host, :port)"}
             .value(":sid", kSnapshotServerId)

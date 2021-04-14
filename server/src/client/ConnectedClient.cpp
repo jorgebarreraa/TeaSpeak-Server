@@ -335,7 +335,21 @@ void ConnectedClient::subscribeChannel(const std::deque<std::shared_ptr<BasicCha
         for(const auto& target_channel : subscribed_channels) {
             /* getClientsByChannel() does not acquire the server channel tree mutex */
             auto channel_clients = ref_server->getClientsByChannel(target_channel);
-            visible_clients.insert(visible_clients.end(), channel_clients.begin(), channel_clients.end());
+
+            auto target_view_power = this->calculate_permission(permission::i_client_serverquery_view_power, target_channel->channelId());
+            for(const auto& client : channel_clients) {
+                if(client->getType() == ClientType::CLIENT_QUERY) {
+                    if(!target_view_power.has_power()) {
+                        continue;
+                    }
+
+                    if(!permission::v2::permission_granted(client->calculate_permission(permission::i_client_needed_serverquery_view_power, target_channel->channelId()), target_view_power)) {
+                        continue;
+                    }
+                }
+
+                visible_clients.push_back(client);
+            }
         }
 
         if(!visible_clients.empty()) {
