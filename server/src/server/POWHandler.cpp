@@ -38,18 +38,20 @@ void POWHandler::delete_client(const std::shared_ptr<ts::server::POWHandler::Cli
         this->pending_clients.erase(it);
 }
 
-void POWHandler::handle_datagram(int socket, const sockaddr_storage &address,msghdr &info, const pipes::buffer_view &buffer) {
-    if(buffer.length() < MAC_SIZE + CLIENT_HEADER_SIZE + 5)
+void POWHandler::handle_datagram(const std::shared_ptr<VoiceServerSocket>& socket, const sockaddr_storage &address,msghdr &info, const pipes::buffer_view &buffer) {
+    if(buffer.length() < MAC_SIZE + CLIENT_HEADER_SIZE + 5) {
         return; /* too short packet! */
+    }
 
     std::shared_ptr<Client> client;
     {
         lock_guard lock(this->pending_clients_lock);
-        for(const auto& c : this->pending_clients)
-            if(c->socket == socket && memcmp(&address, &c->address, sizeof(sockaddr_storage)) == 0) {
-                client = c;
+        for(const auto& pending_client : this->pending_clients) {
+            if(pending_client->socket == socket && memcmp(&address, &pending_client->address, sizeof(sockaddr_storage)) == 0) {
+                client = pending_client;
                 break;
             }
+        }
 
         if(!client) {
             #ifdef POW_DEBUG
@@ -139,7 +141,7 @@ void POWHandler::send_data(const std::shared_ptr<ts::server::POWHandler::Client>
     datagram->data[10] = (uint8_t) (0x08U | 0x80U);
 
     memcpy(&datagram->data[11], buffer.data_ptr(), buffer.length());
-    this->server->send_datagram(client->socket, datagram);
+    client->socket->send_datagram(datagram);
 }
 
 void POWHandler::reset_client(const std::shared_ptr<ts::server::POWHandler::Client> &client) {
@@ -352,7 +354,7 @@ shared_ptr<VoiceClient> POWHandler::register_verified_client(const std::shared_p
         voice_client->initialize_weak_reference(voice_client);
         voice_client->initialize();
 
-        voice_client->connection->socket_id_ = client->socket;
+        voice_client->connection->socket_ = client->socket;
         voice_client->state = ConnectionState::INIT_LOW;
         memcpy(&voice_client->connection->remote_address_info_, &client->address_info, sizeof(client->address_info));
 

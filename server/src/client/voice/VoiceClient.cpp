@@ -30,6 +30,9 @@ VoiceClient::VoiceClient(const std::shared_ptr<VoiceServer>& server, const socka
 
 void VoiceClient::initialize() {
     auto ref_self = dynamic_pointer_cast<VoiceClient>(this->ref());
+    assert(ref_self);
+    this->ref_self_voice = ref_self;
+
     this->server_command_queue_ = std::make_unique<ServerCommandQueue>(
             serverInstance->server_command_executor(),
             std::make_unique<VoiceClientCommandHandler>(ref_self)

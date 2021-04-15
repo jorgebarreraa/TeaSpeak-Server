@@ -218,18 +218,22 @@ int IOServerHandler::resolve_file_descriptor(const std::shared_ptr<ts::server::V
     if(this->event_loop_events.empty())
         return -1;
 
+#if 0
     auto socket = client->connection->socket_id();
     auto event_loop = this->event_loop_events[this->event_loop_index++ % this->event_loop_events.size()];
     if(socket < 0 || socket > event_loop->events.size())
         return -1;
 
     return event_loop->events[socket]->file_descriptor;
+#endif
+    return -1;
 }
 
 void IOServerHandler::invoke_write(const std::shared_ptr<ts::server::VoiceClient> &client) {
     if(this->event_loop_events.empty())
         return; /* TODO any kind of error or warning? */
 
+#if 0
     auto socket = client->connection->socket_id();
     auto event_loop = this->event_loop_events[this->event_loop_index++ % this->event_loop_events.size()];
     if(socket < 0 || socket > event_loop->events.size())
@@ -241,6 +245,7 @@ void IOServerHandler::invoke_write(const std::shared_ptr<ts::server::VoiceClient
 
     event->push_voice_write_queue(client);
     event_add(event->event_write, nullptr);
+#endif
 }
 
 void IOServerHandler::send_datagram(server::udp::DatagramPacket* datagram, int socket) {
@@ -262,6 +267,7 @@ void IOServerHandler::send_datagram(server::udp::DatagramPacket* datagram, int s
 }
 
 void IOEventLoopEvents::spawn() {
+#if 0
     for(const auto& binding : this->owner->server->getVoiceServer()->activeBindings()) {
         auto entry = make_shared<IOEventLoopEntry>();
         entry->file_descriptor = binding->file_descriptor;
@@ -281,6 +287,7 @@ void IOEventLoopEvents::spawn() {
             this->event_loop->assigned_events.push_back(entry);
         }
     }
+#endif
 }
 
 void IOEventLoopEvents::despawn() {

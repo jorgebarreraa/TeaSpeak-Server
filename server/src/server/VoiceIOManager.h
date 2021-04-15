@@ -105,8 +105,9 @@ namespace ts {
                     }
                     it++;
                 }
-                if(it_begin != it_end)
+                if(it_begin != it_end) {
                     this->voice_write_queue.erase(it_begin, it_end);
+                }
                 return 2;
             }
 

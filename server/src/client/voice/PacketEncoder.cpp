@@ -32,22 +32,22 @@ PacketEncoder::~PacketEncoder() {
 void PacketEncoder::reset() {
     this->acknowledge_manager_.reset();
 
-    protocol::OutgoingServerPacket *whead, *rhead;
+    protocol::OutgoingServerPacket *write_head, *read_head;
     {
         std::lock_guard wlock{this->write_queue_mutex};
-        whead = std::exchange(this->encrypt_queue_head, nullptr);
-        rhead = std::exchange(this->send_queue_head, nullptr);
+        write_head = std::exchange(this->encrypt_queue_head, nullptr);
+        read_head = std::exchange(this->send_queue_head, nullptr);
 
         this->encrypt_queue_tail = &this->encrypt_queue_head;
         this->send_queue_tail = &this->send_queue_head;
     }
 
-    while(whead) {
-        std::exchange(whead, whead->next)->unref();
+    while(write_head) {
+        std::exchange(write_head, write_head->next)->unref();
     }
 
-    while(rhead) {
-        std::exchange(rhead, rhead->next)->unref();
+    while(read_head) {
+        std::exchange(read_head, read_head->next)->unref();
     }
 }
 
@@ -277,7 +277,7 @@ bool PacketEncoder::encrypt_outgoing_packet(ts::protocol::OutgoingServerPacket *
     return true;
 }
 
-PacketEncoder::BufferPopResult PacketEncoder::pop_write_buffer(protocol::OutgoingServerPacket *&result) {
+bool PacketEncoder::pop_write_buffer(protocol::OutgoingServerPacket *&result) {
     bool need_encrypt{false}, more_packets;
 
     {
@@ -305,7 +305,8 @@ PacketEncoder::BufferPopResult PacketEncoder::pop_write_buffer(protocol::Outgoin
 
             need_encrypt = true;
         } else {
-            return BufferPopResult::DRAINED;
+            result = nullptr;
+            return false;
         }
 
         result->next = nullptr;
@@ -316,7 +317,7 @@ PacketEncoder::BufferPopResult PacketEncoder::pop_write_buffer(protocol::Outgoin
         this->encrypt_outgoing_packet(result);
     }
 
-    return more_packets ? BufferPopResult::MORE_AVAILABLE : BufferPopResult::DRAINED;
+    return more_packets;
 }
 
 void PacketEncoder::reenqueue_failed_buffer(protocol::OutgoingServerPacket *packet) {

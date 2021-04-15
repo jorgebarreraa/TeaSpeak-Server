@@ -68,12 +68,6 @@ std::string VoiceClientConnection::log_prefix() {
     return CLIENT_STR_LOG_PREFIX_(client);
 }
 
-void VoiceClientConnection::triggerWrite() {
-    if(this->current_client->voice_server) {
-        this->current_client->voice_server->triggerWrite(dynamic_pointer_cast<VoiceClient>(this->current_client->ref()));
-    }
-}
-
 void VoiceClientConnection::handle_incoming_datagram(protocol::ClientPacketParser& packet_parser) {
 #ifndef CONNECTION_NO_STATISTICS
     if(this->current_client) {
@@ -211,7 +205,7 @@ void VoiceClientConnection::reset() {
 }
 
 void VoiceClientConnection::reset_remote_address() {
-    memset(&this->remote_address_, 0, sizeof(this->remote_address_));
+    memset(&this->current_client->remote_address, 0, sizeof(this->current_client->remote_address));
     memset(&this->remote_address_info_, 0, sizeof(this->remote_address_info_));
 }
 
@@ -248,7 +242,7 @@ void VoiceClientConnection::callback_encode_crypt_error(void *ptr_this,
 
 void VoiceClientConnection::callback_request_write(void *ptr_this) {
     auto connection = reinterpret_cast<VoiceClientConnection*>(ptr_this);
-    connection->triggerWrite();
+    connection->socket_->enqueue_client_write(connection->current_client->ref_self_voice);
 }
 
 void VoiceClientConnection::callback_resend_failed(void *ptr_this, const shared_ptr<AcknowledgeManager::Entry> &entry) {

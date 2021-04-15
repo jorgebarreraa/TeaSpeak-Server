@@ -64,6 +64,7 @@ namespace ts {
                 bool close_connection(const std::chrono::system_clock::time_point &timeout) override;
                 bool disconnect(const std::string&) override;
 
+                [[nodiscard]] inline const auto& get_remote_address() const { return this->remote_address; }
                 /*
                  * TODO: Use a helper class called InvokerDescription containing the invoker properties and not holding a whole connected client reference
                  * 2. May use some kind of class to easily set the disconnect reason?
@@ -106,19 +107,19 @@ namespace ts {
                 virtual command_result handleCommand(Command &command) override;
 
             private:
-                void finalDisconnect();
-
-                /* Used by close_connection to determine if we've successfully flushed the connection */
-                [[nodiscard]] bool connection_flushed();
+                /*
+                 * Use to schedule a network write.
+                 * If we don't have a proper weak ref we have,
+                 * every time we want to schedule a write,
+                 * to lock the weak_ptr and dynamic ptr cast it
+                 */
+                std::weak_ptr<VoiceClient> ref_self_voice{};
 
                 rtc::NativeAudioSourceSupplier rtc_audio_supplier{};
                 rtc::NativeAudioSourceSupplier rtc_audio_whisper_supplier{};
 
                 uint16_t stop_seq_counter{0};
                 uint16_t whisper_head_counter{0};
-
-                command_result handleCommandClientInit(Command&) override;
-                command_result handleCommandClientDisconnect(Command&);
 
                 std::mutex flush_mutex{};
                 task_id flush_task{0};
@@ -127,6 +128,14 @@ namespace ts {
                 std::optional<bool> disconnect_acknowledged{}; /* locked by flush_mutex */
 
                 std::unique_ptr<ServerCommandQueue> server_command_queue_{};
+
+                void finalDisconnect();
+
+                /* Used by close_connection to determine if we've successfully flushed the connection */
+                [[nodiscard]] bool connection_flushed();
+
+                command_result handleCommandClientInit(Command&) override;
+                command_result handleCommandClientDisconnect(Command&);
         };
 
         class VoiceClientCommandHandler : public ts::server::ServerCommandHandler {

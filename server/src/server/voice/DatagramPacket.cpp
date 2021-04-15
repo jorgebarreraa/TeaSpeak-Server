@@ -34,7 +34,9 @@ void DatagramPacket::destroy(DatagramPacket *packet) {
 
 int DatagramPacket::extract_info(msghdr &message, pktinfo_storage &info) {
     for (cmsghdr* cmsg = CMSG_FIRSTHDR(&message); cmsg != nullptr; cmsg = CMSG_NXTHDR(&message, cmsg)) { // iterate through all the control headers
-        if(cmsg->cmsg_type != IP_PKTINFO && cmsg->cmsg_type != IPV6_PKTINFO) continue;
+        if(cmsg->cmsg_type != IP_PKTINFO && cmsg->cmsg_type != IPV6_PKTINFO) {
+            continue;
+        }
 
         if(cmsg->cmsg_level == IPPROTO_IP) {
             memcpy(&info, (void*) CMSG_DATA(cmsg), sizeof(in_pktinfo));

@@ -473,45 +473,37 @@ bool VirtualServer::start(std::string& error) {
         return false;
     }
 
-    deque<shared_ptr<VoiceServerBinding>> bindings;
+    std::deque<sockaddr_storage> bindings{};
     for(const auto& address : split_hosts(host, ',')) {
-        auto entry = make_shared<VoiceServerBinding>();
+        sockaddr_storage binding{};
+        memset(&binding, 0, sizeof(binding));
+
         if(net::is_ipv4(address)) {
-            sockaddr_in addr{};
-            memset(&addr, 0, sizeof(addr));
-            addr.sin_family = AF_INET;
-            addr.sin_port = htons(this->properties()[property::VIRTUALSERVER_PORT].as_or<uint16_t>(0));
-            if(!evaluateAddress4(address, addr.sin_addr)) {
+            auto address_v4 = (sockaddr_in*) &binding;
+            address_v4->sin_family = AF_INET;
+            address_v4->sin_port = htons(this->properties()[property::VIRTUALSERVER_PORT].as_or<uint16_t>(0));
+            if(!evaluateAddress4(address, address_v4->sin_addr)) {
                 logError(this->serverId, "Fail to resolve v4 address info for \"{}\"", address);
                 continue;
             }
-
-            memcpy(&entry->address, &addr, sizeof(addr));
         } else if(net::is_ipv6(address)) {
-            sockaddr_in6 addr{};
-            memset(&addr, 0, sizeof(addr));
-            addr.sin6_family = AF_INET6;
-            addr.sin6_port = htons(this->properties()[property::VIRTUALSERVER_PORT].as_or<uint16_t>(0));
-            if(!evaluateAddress6(address, addr.sin6_addr)) {
+            auto address_v6 = (sockaddr_in6*) &binding;
+            address_v6->sin6_family = AF_INET6;
+            address_v6->sin6_port = htons(this->properties()[property::VIRTUALSERVER_PORT].as_or<uint16_t>(0));
+            if(!evaluateAddress6(address, address_v6->sin6_addr)) {
                 logError(this->serverId, "Fail to resolve v6 address info for \"{}\"", address);
                 continue;
             }
-
-            memcpy(&entry->address, &addr, sizeof(addr));
         } else {
             logError(this->serverId, "Failed to determinate address type for \"{}\"", address);
             continue;
         }
-        bindings.push_back(entry);
-    }
-    if(bindings.empty()) {
-        error = "failed to resole any host!";
-        this->stop("failed to start", false);
-        return false;
+
+        bindings.emplace_back(std::move(binding));
     }
 
     //Setup voice server
-    udpVoiceServer = make_shared<VoiceServer>(self.lock());
+    udpVoiceServer = std::make_shared<VoiceServer>(self.lock());
     if(!udpVoiceServer->start(bindings, error)) {
         error = "could not start voice server. Message: " + error;
         this->stop("failed to start", false);

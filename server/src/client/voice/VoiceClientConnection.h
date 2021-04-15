@@ -34,6 +34,7 @@ namespace ts {
         class VoiceClient;
         class VoiceServer;
         class POWHandler;
+        class VoiceServerSocket;
     }
 
     namespace connection {
@@ -71,8 +72,8 @@ namespace ts {
 
                 [[nodiscard]] inline auto virtual_server_id() const { return this->virtual_server_id_; }
 
-                [[nodiscard]] inline const auto& remote_address() const { return this->remote_address_; }
-                [[nodiscard]] inline const auto& socket_id() const { return this->socket_id_; }
+                [[nodiscard]] inline const auto& remote_address_info() const { return this->remote_address_info_; }
+                [[nodiscard]] inline const auto& socket() const { return this->socket_; }
 
                 [[nodiscard]] inline auto& packet_statistics() { return this->packet_statistics_; }
                 [[nodiscard]] inline auto& packet_decoder() { return this->packet_decoder_; }
@@ -80,17 +81,15 @@ namespace ts {
 
                 [[nodiscard]] inline auto& ping_handler() { return this->ping_handler_; }
                 [[nodiscard]] inline auto& crypt_setup_handler() { return this->crypt_setup_handler_; }
-            protected:
+
                 void handle_incoming_datagram(protocol::ClientPacketParser& /* packet */);
                 bool verify_encryption(const protocol::ClientPacketParser& /* packet */);
-
-                void triggerWrite();
             private:
                 ServerId virtual_server_id_;
                 server::VoiceClient* current_client;
 
-                int socket_id_{0};
-                sockaddr_storage remote_address_{};
+                /* The remote address is stored within the client object.... FIXME! */
+                std::shared_ptr<server::VoiceServerSocket> socket_{};
                 server::udp::pktinfo_storage remote_address_info_{};
 
                 CryptHandler crypt_handler; /* access to CryptHandler is thread save */

@@ -70,8 +70,6 @@ namespace ts::server {
 
             udp::PuzzleManager* rsaPuzzles() { return this->puzzles; }
 
-            event::EventExecutor* get_join_loop() { return this->join_loop; }
-
             io::VoiceIOManager* ioManager(){ return this->_ioManager; }
 
             /* This must be recursive */
@@ -86,7 +84,6 @@ namespace ts::server {
             udp::PuzzleManager* puzzles{nullptr};
 
             event::EventExecutor* join_loop = nullptr;
-            threads::Scheduler* handshakeTickers = nullptr;
             io::VoiceIOManager* _ioManager = nullptr;
 
             struct {
@@ -94,8 +91,6 @@ namespace ts::server {
                 std::condition_variable condition;
                 std::mutex lock;
             } acknowledge;
-
-            void tickHandshakeClients();
 
             void delete_server_in_db(ServerId /* server id */, bool /* data only */);
             void change_server_id_in_db(ServerId /* old id */, ServerId /* new id */);

@@ -53,6 +53,7 @@ set(SERVER_SOURCE_FILES
         src/TS3ServerHeartbeat.cpp
         src/SignalHandler.cpp
         src/server/VoiceServer.cpp
+        src/server/VoiceServerSocket.cpp
         src/server/POWHandler.cpp
         src/client/voice/VoiceClientConnection.cpp
         src/client/command_handler/groups.cpp

@@ -19,11 +19,6 @@ namespace ts::server::server::udp {
             using AcknowledgeEntry = connection::AcknowledgeManager::Entry;
             using StatisticsCategory = stats::ConnectionStatistics::category;
         public:
-            enum struct BufferPopResult {
-                DRAINED,
-                MORE_AVAILABLE
-            };
-
             enum struct CryptError {
                 KEY_GENERATION_FAILED,
                 ENCRYPT_FAILED /* contains some data */
@@ -53,8 +48,11 @@ namespace ts::server::server::udp {
 
             bool wait_empty_write_and_prepare_queue(std::chrono::time_point<std::chrono::system_clock> until = std::chrono::time_point<std::chrono::system_clock>());
 
-            /* if the result is true, ownership has been transferred */
-            BufferPopResult pop_write_buffer(protocol::OutgoingServerPacket*& /* packet */);
+            /**
+             * Returns true if there is more data to write and false otherwise
+             * @return
+             */
+            bool pop_write_buffer(protocol::OutgoingServerPacket*& /* packet */);
             void reenqueue_failed_buffer(protocol::OutgoingServerPacket* /* packet */);
 
             [[nodiscard]] inline auto& acknowledge_manager() { return this->acknowledge_manager_; }
