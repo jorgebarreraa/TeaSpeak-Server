@@ -22,7 +22,7 @@ using namespace ts;
 
 VoiceServerSocket::NetworkEvents::~NetworkEvents() {
     auto event_read_ = std::exchange(this->event_read, nullptr);
-    auto event_write_ = std::exchange(this->event_read, nullptr);
+    auto event_write_ = std::exchange(this->event_write, nullptr);
 
     if(event_read_) {
         event_free(event_read_);
@@ -132,33 +132,38 @@ bool VoiceServerSocket::activate(std::string &error) {
 }
 
 void VoiceServerSocket::deactivate() {
-    for(const auto& binding : this->network_events) {
+    std::unique_lock write_lock{this->mutex};
+    auto network_events_ = std::move(this->network_events);
+    auto file_descriptor_ = std::exchange(this->file_descriptor, 0);
+
+    this->write_client_queue.clear();
+    while(this->write_datagram_head) {
+        auto datagram = std::exchange(this->write_datagram_head, this->write_datagram_head->next_packet);
+        udp::DatagramPacket::destroy(datagram);
+    }
+    this->write_datagram_tail = &this->write_datagram_head;
+    write_lock.unlock();
+
+    /*
+     * Finish all active/pending events before we clear them.
+     * Since we moved these events out of network_events the can't get rescheduled.
+     */
+    for(const auto& binding : network_events_) {
         if(binding->event_read) {
             event_del_block(binding->event_read);
-            event_free(binding->event_read);
         }
 
         if(binding->event_write) {
             event_del_block(binding->event_write);
-            event_free(binding->event_write);
         }
     }
 
-    {
-        std::lock_guard write_lock{this->mutex};
-        this->network_events.clear();
+    /* Will free all events. */
+    network_events_.clear();
 
-        if(this->file_descriptor > 0) {
-            ::close(this->file_descriptor);
-            this->file_descriptor = 0;
-        }
-
-        this->write_client_queue.clear();
-        while(this->write_datagram_head) {
-            auto datagram = std::exchange(this->write_datagram_head, this->write_datagram_head->next_packet);
-            udp::DatagramPacket::destroy(datagram);
-        }
-        this->write_datagram_tail = &this->write_datagram_head;
+    /* Close the file descriptor after all network events have been finished*/
+    if(file_descriptor_ > 0) {
+        ::close(file_descriptor_);
     }
 }
 

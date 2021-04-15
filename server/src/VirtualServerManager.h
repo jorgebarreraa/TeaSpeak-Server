@@ -3,7 +3,6 @@
 #include <deque>
 #include <EventLoop.h>
 #include "src/server/PrecomputedPuzzles.h"
-#include "server/VoiceIOManager.h"
 #include "VirtualServer.h"
 #include <query/command3.h>
 #include "snapshots/snapshot.h"
@@ -12,7 +11,7 @@ namespace ts::server {
     class InstanceHandler;
 
     struct ServerReport {
-        size_t avariable;
+        size_t available;
         size_t online;
 
         size_t slots;
@@ -70,8 +69,6 @@ namespace ts::server {
 
             udp::PuzzleManager* rsaPuzzles() { return this->puzzles; }
 
-            io::VoiceIOManager* ioManager(){ return this->_ioManager; }
-
             /* This must be recursive */
             threads::Mutex server_create_lock;
 
@@ -82,9 +79,6 @@ namespace ts::server {
             threads::Mutex instanceLock;
             std::deque<std::shared_ptr<VirtualServer>> instances;
             udp::PuzzleManager* puzzles{nullptr};
-
-            event::EventExecutor* join_loop = nullptr;
-            io::VoiceIOManager* _ioManager = nullptr;
 
             struct {
                 std::thread executor{};

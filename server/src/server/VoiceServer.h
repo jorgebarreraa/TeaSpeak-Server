@@ -9,7 +9,6 @@
 #include <misc/net.h>
 #include <protocol/ringbuffer.h>
 #include <misc/task_executor.h>
-#include "VoiceIOManager.h"
 #include "./voice/DatagramPacket.h"
 #include "Definitions.h"
 #include <shared_mutex>
@@ -17,12 +16,16 @@
 namespace ts {
     namespace server {
         class VirtualServer;
-        class ConnectedClient;
+        class VoiceServer;
         class VoiceClient;
         class POWHandler;
 
         class VoiceServerSocket : public std::enable_shared_from_this<VoiceServerSocket> {
             public:
+                /**
+                 * Note: Only access event_read or event_write when the socket mutex is acquired or
+                 *       or within the event loop!
+                 */
                 struct NetworkEvents {
                     VoiceServerSocket* socket;
                     struct event* event_read{nullptr};
@@ -129,7 +132,7 @@ namespace ts {
 
                 /**
                  * Enqueue a write event.
-                 * Attention: The mutex should be locked!
+                 * Attention: The socket mutex must be locked!
                  */
                 inline void enqueue_network_write() {
                     assert(!this->network_events.empty());
@@ -143,16 +146,13 @@ namespace ts {
 
         class VoiceServer {
                 friend class VoiceServerSocket;
-                friend class VoiceClient; /* Not needed any more */
-                friend class io::VoiceIOManager; /* Not needed any more */
-                friend struct io::IOEventLoopEvents; /* Not needed any more */
                 friend class POWHandler; /* TODO: Still needed? May use some kind of callback */
             public:
                 explicit VoiceServer(const std::shared_ptr<VirtualServer>& server);
                 ~VoiceServer();
 
                 bool start(const std::deque<sockaddr_storage>&, std::string&);
-                bool stop(const std::chrono::milliseconds& flushTimeout = std::chrono::milliseconds(1000));
+                bool stop(const std::chrono::milliseconds& flushTimeout = std::chrono::milliseconds{1000});
 
                 [[nodiscard]] std::shared_ptr<VoiceClient> findClient(ClientId);
                 [[nodiscard]] std::shared_ptr<VoiceClient> findClient(sockaddr_in* addr, bool lock);

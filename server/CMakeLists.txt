@@ -117,7 +117,6 @@ set(SERVER_SOURCE_FILES
 
         src/client/query/XMacroEventTypes.h
 
-        src/server/VoiceIOManager.cpp
         src/client/SpeakingClient.cpp
 
         ../shared/src/ssl/SSLManager.cpp

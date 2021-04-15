@@ -71,7 +71,6 @@ namespace ts {
 
         class ConnectedClient : public DataClient {
                 friend class VirtualServer;
-                friend class VoiceServer;
                 friend class VoiceClient;
                 friend class MusicClient;
                 friend class WebClient;

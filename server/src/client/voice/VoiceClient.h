@@ -15,7 +15,6 @@
 #include "VoiceClientConnection.h"
 #include "src/server/PrecomputedPuzzles.h"
 #include "../../lincense/TeamSpeakLicense.h"
-#include "src/client/shared/ServerCommandExecutor.h"
 
 //#define LOG_INCOMPING_PACKET_FRAGMENTS
 //#define LOG_AUTO_ACK_AUTORESPONSE
@@ -38,7 +37,6 @@ namespace ts {
     }
     namespace server {
         namespace server::udp {
-            class ServerCommandExecutor;
             class CryptSetupHandler;
         }
 
@@ -51,12 +49,8 @@ namespace ts {
                 friend class POWHandler;
                 friend class ts::connection::VoiceClientConnection;
                 friend class ConnectedClient;
-                friend class io::IOServerHandler;
-                friend class server::udp::ServerCommandExecutor;
                 friend class server::udp::CryptSetupHandler;
                 friend class VoiceClientCommandHandler;
-
-                using ServerCommandExecutor = ts::server::ServerCommandQueue;
             public:
                 VoiceClient(const std::shared_ptr<VoiceServer>& server, const sockaddr_storage*);
                 ~VoiceClient() override;
