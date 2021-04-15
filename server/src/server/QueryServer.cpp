@@ -30,7 +30,6 @@ QueryServer::~QueryServer() {
     stop();
 }
 
-
 void QueryServer::unregisterConnection(const shared_ptr<QueryClient> &client) {
     {
         lock_guard lock(this->connected_clients_mutex);

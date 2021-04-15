@@ -229,26 +229,17 @@ namespace ts::config {
     }
 
     namespace threads {
-        extern size_t ticking; /* in use */
-        extern size_t command_execute; /* in use */
-        extern size_t network_events; /* in use */
+        extern size_t ticking;
+        extern size_t command_execute;
+        extern size_t network_events;
 
         namespace voice {
-            extern size_t events_per_server; /* in use */
-            extern size_t io_min;
-            extern size_t io_per_server;
-            extern size_t io_limit;
-
-            extern bool bind_io_thread_to_kernel_thread;
+            extern size_t events_per_server;
         }
 
         namespace music {
             extern size_t execute_per_bot;
             extern size_t execute_limit;
-        }
-
-        namespace web {
-            extern size_t io_loops;
         }
     }
 

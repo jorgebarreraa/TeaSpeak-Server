@@ -652,6 +652,15 @@ bool ConnectedClient::notifyClientEnterView(const std::shared_ptr<ConnectedClien
                     ;//invoker = this->server->serverRoot.get();
             }
             break;
+
+        case ViewReasonId::VREASON_SYSTEM:
+        case ViewReasonId::VREASON_TIMEOUT:
+        case ViewReasonId::VREASON_SERVER_STOPPED:
+        case ViewReasonId::VREASON_SERVER_LEFT:
+        case ViewReasonId::VREASON_CHANNEL_UPDATED:
+        case ViewReasonId::VREASON_EDITED:
+        case ViewReasonId::VREASON_SERVER_SHUTDOWN:
+        case ViewReasonId::VREASON_USER_ACTION:
         default:
             break;
     }
@@ -669,6 +678,15 @@ bool ConnectedClient::notifyClientEnterView(const std::shared_ptr<ConnectedClien
         case ViewReasonId::VREASON_SERVER_KICK:
             builder.put_unchecked(0, "reasonmsg", reason);
             break;
+
+        case ViewReasonId::VREASON_SYSTEM:
+        case ViewReasonId::VREASON_TIMEOUT:
+        case ViewReasonId::VREASON_SERVER_STOPPED:
+        case ViewReasonId::VREASON_SERVER_LEFT:
+        case ViewReasonId::VREASON_CHANNEL_UPDATED:
+        case ViewReasonId::VREASON_EDITED:
+        case ViewReasonId::VREASON_SERVER_SHUTDOWN:
+        case ViewReasonId::VREASON_USER_ACTION:
         default:
             break;
     }

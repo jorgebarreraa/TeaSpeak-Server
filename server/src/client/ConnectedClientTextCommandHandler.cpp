@@ -754,8 +754,6 @@ bool ConnectedClient::handle_text_command(
             }
 
             auto time_str = [](const system_clock::time_point& tp) {
-                using system_clock_duration = std::chrono::system_clock::duration;
-                auto converted_timep = std::chrono::time_point_cast<system_clock_duration>(tp);
                 auto seconds_since_epoch = std::chrono::system_clock::to_time_t(tp);
 
                 ostringstream os;

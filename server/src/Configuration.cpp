@@ -124,13 +124,8 @@ size_t config::threads::ticking;
 size_t config::threads::command_execute;
 size_t config::threads::network_events;
 size_t config::threads::voice::events_per_server;
-size_t config::threads::voice::io_min;
-size_t config::threads::voice::io_per_server;
-size_t config::threads::voice::io_limit;
-bool config::threads::voice::bind_io_thread_to_kernel_thread;
 size_t config::threads::music::execute_limit;
 size_t config::threads::music::execute_per_bot;
-size_t config::threads::web::io_loops;
 std::string config::messages::teamspeak_permission_editor;
 
 bool config::web::activated;
@@ -1825,12 +1820,6 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             }
         }
         {
-            CREATE_BINDING("web.io_loops", 0);
-            BIND_INTEGRAL(config::threads::web::io_loops, 2, 1, 128);
-            ADD_DESCRIPTION("Thread pool size for the ticking task of a VirtualServer");
-            ADD_SENSITIVE();
-        }
-        {
             CREATE_BINDING("command_execute", 0);
             BIND_INTEGRAL(config::threads::command_execute, 4, 1, 128);
             ADD_DESCRIPTION("Command executors");
@@ -1846,32 +1835,9 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             BIND_GROUP(voice)
             {
                 CREATE_BINDING("events_per_server", 0);
-                BIND_INTEGRAL(config::threads::voice::events_per_server, 2, 1, 16);
-                ADD_DESCRIPTION("Kernel events per server");
-                ADD_SENSITIVE();
-            }
-            {
-                CREATE_BINDING("io_min", 0);
-                BIND_INTEGRAL(config::threads::voice::io_min, 2, 1, 1024);
-                ADD_DESCRIPTION("Minimum IO threads");
-                ADD_SENSITIVE();
-            }
-            {
-                CREATE_BINDING("io_per_server", 0);
-                BIND_INTEGRAL(config::threads::voice::io_per_server, 2, 1, 64);
-                ADD_DESCRIPTION("IO Thread increase per server");
-                ADD_SENSITIVE();
-            }
-            {
-                CREATE_BINDING("io_limit", 0);
-                BIND_INTEGRAL(config::threads::voice::io_limit, 5, 1, 1024);
-                ADD_DESCRIPTION("Max IO threads");
-                ADD_SENSITIVE();
-            }
-            {
-                CREATE_BINDING("bind_io_thread_to_kernel_thread", 0);
-                BIND_BOOL(config::threads::voice::bind_io_thread_to_kernel_thread, false);
-                ADD_DESCRIPTION("Bind each IO thread to one kernel thread to improve socket IO performance");
+                BIND_INTEGRAL(config::threads::voice::events_per_server, 4, 1, 128);
+                ADD_DESCRIPTION("Kernel events per server socket");
+                ADD_DESCRIPTION("This value is upper bound to threads.network_events and should not exceed it.");
                 ADD_SENSITIVE();
             }
         }

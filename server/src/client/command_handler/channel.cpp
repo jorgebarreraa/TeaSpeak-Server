@@ -622,6 +622,10 @@ command_result ConnectedClient::handleCommandChannelCreate(Command &cmd) {
             case ChannelType::temporary:
                 log_channel_type = log::ChannelType::TEMPORARY;
                 break;
+
+            default:
+                assert(false);
+                return ts::command_result{error::vs_critical};
         }
 
         serverInstance->action_logger()->channel_logger.log_channel_create(this->getServerId(), this->ref(), created_channel->channelId(), log_channel_type);

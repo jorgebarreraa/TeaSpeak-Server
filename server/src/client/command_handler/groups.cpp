@@ -280,6 +280,9 @@ command_result ConnectedClient::handleCommandGroupCopy(Command &cmd, GroupTarget
             case GroupTarget::GROUPTARGET_CHANNEL:
                 result = group_manager->channel_groups()->copy_group_permissions(source_group_id, target_group_id);
                 break;
+                
+            default:
+                return command_result{error::vs_critical};
         }
 
         switch(result) {

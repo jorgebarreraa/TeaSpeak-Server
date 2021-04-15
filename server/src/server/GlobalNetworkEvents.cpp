@@ -69,7 +69,7 @@ event* NetworkEventLoop::allocate_event(int fd, short events, event_callback_fn 
     }
 
     std::lock_guard lock{this->mutex};
-    EventLoop* event_loop;
+    EventLoop* event_loop{nullptr};
 
     size_t try_count{0};
     while(try_count++ < this->event_loops.size()) {
@@ -91,6 +91,7 @@ event* NetworkEventLoop::allocate_event(int fd, short events, event_callback_fn 
         /* We've no event loop to put the event in */
         return nullptr;
     }
+    assert(event_loop);
 
     auto event = event_new(event_loop->event_base, fd, events, callback, callback_data);
     if(!event) {
