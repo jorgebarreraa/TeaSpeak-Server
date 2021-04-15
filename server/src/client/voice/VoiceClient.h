@@ -63,6 +63,11 @@ namespace ts {
 
                 bool close_connection(const std::chrono::system_clock::time_point &timeout) override;
                 bool disconnect(const std::string&) override;
+
+                /*
+                 * TODO: Use a helper class called InvokerDescription containing the invoker properties and not holding a whole connected client reference
+                 * 2. May use some kind of class to easily set the disconnect reason?
+                 */
                 bool disconnect(ViewReasonId /* reason type */, const std::string& /* reason */, const std::shared_ptr<ts::server::ConnectedClient>& /* invoker */, bool /* notify viewer */);
 
                 void sendCommand(const ts::Command &command, bool low = false) override { return this->sendCommand0(command.build(), low, nullptr); }
@@ -102,7 +107,9 @@ namespace ts {
 
             private:
                 void finalDisconnect();
-                bool final_disconnected = false;
+
+                /* Used by close_connection to determine if we've successfully flushed the connection */
+                [[nodiscard]] bool connection_flushed();
 
                 rtc::NativeAudioSourceSupplier rtc_audio_supplier{};
                 rtc::NativeAudioSourceSupplier rtc_audio_whisper_supplier{};
@@ -110,13 +117,14 @@ namespace ts {
                 uint16_t stop_seq_counter{0};
                 uint16_t whisper_head_counter{0};
 
-                //General TS3 manager commands
                 command_result handleCommandClientInit(Command&) override;
                 command_result handleCommandClientDisconnect(Command&);
 
-                //Locked by finalDisconnect, disconnect and close connection
-                std::mutex flush_thread_mutex{};
-                std::shared_ptr<std::thread> flushing_thread;
+                std::mutex flush_mutex{};
+                task_id flush_task{0};
+                bool flush_executed{false};
+                std::chrono::system_clock::time_point flush_timeout{};
+                std::optional<bool> disconnect_acknowledged{}; /* locked by flush_mutex */
 
                 std::unique_ptr<ServerCommandQueue> server_command_queue_{};
         };

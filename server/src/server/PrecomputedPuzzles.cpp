@@ -95,9 +95,13 @@ void PuzzleManager::generate_puzzle(std::mt19937& random_generator) {
     puzzle->level = ts::config::voice::RsaPuzzleLevel;
 
     while(true) {
+#if 0
         random_number(random_generator, &puzzle->x, 64);
         random_number(random_generator, &puzzle->n, 64);
-
+#else
+        mp_set(&puzzle->x, 1);
+        mp_set(&puzzle->n, 1);
+#endif
         if(!solve_puzzle(&*puzzle)) {
             continue;
         }

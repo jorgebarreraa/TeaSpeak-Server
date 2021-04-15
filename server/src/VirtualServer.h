@@ -237,7 +237,7 @@ namespace ts {
                         bool granted = false
                 );
 
-                bool verifyServerPassword(std::string, bool hashed = false);
+                [[nodiscard]] bool verifyServerPassword(std::string /* password */, bool /* hashed */);
 
                 void testBanStateChange(const std::shared_ptr<ConnectedClient>& invoker);
 

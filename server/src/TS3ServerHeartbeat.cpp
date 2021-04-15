@@ -65,7 +65,23 @@ void VirtualServer::executeServerTick() {
             size_t clientOnline{0};
             size_t queryOnline{0};
             for(const auto& conn : client_list){
-                switch (conn->getType()){
+                switch(conn->connectionState()) {
+                    case ConnectionState::CONNECTED:
+                    case ConnectionState::INIT_HIGH:
+                        break;
+
+                    case ConnectionState::INIT_LOW:
+                    case ConnectionState::DISCONNECTING:
+                    case ConnectionState::DISCONNECTED:
+                        continue;
+
+                    case ConnectionState::UNKNWON:
+                    default:
+                        assert(false);
+                        continue;
+                }
+
+                switch (conn->getType()) {
                     case ClientType::CLIENT_TEAMSPEAK:
                     case ClientType::CLIENT_TEASPEAK:
                     case ClientType::CLIENT_WEB:

@@ -78,6 +78,10 @@ namespace ts::server {
             virtual command_result handleCommandBroadcastVideoConfig(Command &);
             virtual command_result handleCommandBroadcastVideoConfigure(Command &);
 
+            /* clientinit method helpers */
+            command_result applyClientInitParameters(Command&);
+            command_result resolveClientInitBan();
+
             void triggerVoiceEnd();
             void updateSpeak(bool onlyUpdate, const std::chrono::system_clock::time_point &time);
             std::chrono::milliseconds speak_accuracy{1000};

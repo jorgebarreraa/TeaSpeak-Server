@@ -73,50 +73,29 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
     auto client = this->connection->getCurrentClient();
     assert(client);
 
-    std::unique_lock state_lock{client->state_lock};
-    if(client->connectionState() == ConnectionState::CONNECTED) { /* we've a reconnect */
-        auto lastPingResponse = std::max(this->connection->ping_handler().last_ping_response(), this->connection->ping_handler().last_command_acknowledged());
-        if(std::chrono::system_clock::now() - lastPingResponse < std::chrono::seconds(5)) {
-            logMessage(this->connection->virtual_server_id(), "{} Client initialized session reconnect, but last ping response is not older then 5 seconds ({}). Ignoring attempt",
-                       this->connection->log_prefix(),
-                       duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - lastPingResponse).count()
-            );
-            return ts::command_result{error::ok};
-        } else if(!config::voice::allow_session_reinitialize) {
-            logMessage(this->connection->virtual_server_id(), "{} Client initialized session reconnect and last ping response is older then 5 seconds ({}). Dropping attempt because its not allowed due to config settings",
-                       this->connection->log_prefix(),
-                       duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - lastPingResponse).count()
-            );
-            return ts::command_result{error::ok};
+    {
+        std::lock_guard state_lock{client->state_lock};
+        switch(client->state) {
+            case ConnectionState::INIT_LOW:
+                client->state = ConnectionState::INIT_HIGH;
+                break;
+
+            case ConnectionState::INIT_HIGH:
+                logTrace(client->getServerId(), "{} Received a duplicated initiv. It seems like our initivexpand2 hasn't yet reached the client. The acknowledge handler should handle this issue for us.", CLIENT_STR_LOG_PREFIX_(client));
+                return CommandHandleResult::CONSUME_COMMAND; /* we don't want to send an error id=0 msg=ok */
+
+            case ConnectionState::CONNECTED:
+            case ConnectionState::DISCONNECTING:
+            case ConnectionState::DISCONNECTED:
+                /* That's really odd an should not happen */
+                return CommandHandleResult::PASS_THROUGH;
+
+            case ConnectionState::UNKNWON:
+            default:
+                assert(false);
+                return CommandHandleResult::PASS_THROUGH;
         }
-        logMessage(this->connection->virtual_server_id(), "{} Client initialized reconnect and last ping response is older then 5 seconds ({}). Allowing attempt",
-                   this->connection->log_prefix(),
-                   duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - lastPingResponse).count()
-        );
-
-        state_lock.unlock();
-
-        {
-            std::unique_lock server_channel_lock(client->server->get_channel_tree_lock()); /* we cant get moved if this is locked! */
-            if(client->currentChannel) {
-                client->server->client_move(client->ref(), nullptr, nullptr, config::messages::timeout::connection_reinitialized, ViewReasonId::VREASON_TIMEOUT, false, server_channel_lock);
-            }
-        }
-
-        client->finalDisconnect();
-        state_lock.lock();
-    } else if(client->state >= ConnectionState::DISCONNECTING) {
-        state_lock.unlock();
-        std::shared_lock disconnect_finish{client->finalDisconnectLock}; /* await until the last disconnect has been processed */
-        state_lock.lock();
-        client->state = ConnectionState::INIT_HIGH;
-    } else if(client->state == ConnectionState::INIT_HIGH) {
-        logTrace(client->getServerId(), "{} Received a duplicated initiv. It seems like our initivexpand2 hasn't yet reached the client. The acknowledge handler should handle this issue for us.", CLIENT_STR_LOG_PREFIX_(client));
-        return CommandHandleResult::CONSUME_COMMAND; /* we don't want to send an error id=0 msg=ok */
-    } else {
-        client->state = ConnectionState::INIT_HIGH;
     }
-    state_lock.unlock();
 
     this->connection->reset();
     this->connection->packet_decoder().register_initiv_packet();

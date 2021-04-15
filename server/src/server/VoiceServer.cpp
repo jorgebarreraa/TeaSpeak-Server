@@ -194,11 +194,16 @@ std::shared_ptr<VoiceClient> VoiceServer::findClient(ts::ClientId client) {
 std::shared_ptr<VoiceClient> VoiceServer::findClient(sockaddr_in *addr, bool) {
     lock_guard lock(this->connectionLock);
 
-    for(const auto& elm : this->activeConnections) {
-        if(elm->isAddressV4())
-            if(elm->getAddressV4()->sin_addr.s_addr == addr->sin_addr.s_addr)
-                if(elm->getAddressV4()->sin_port == addr->sin_port)
+    /* Use a reverse iterator so we're getting the "last"/"newest" connection instance */
+    for(auto it{this->activeConnections.rbegin()}; it != this->activeConnections.rend(); it++) {
+        auto& elm = *it;
+        if(elm->isAddressV4()) {
+            if(elm->getAddressV4()->sin_addr.s_addr == addr->sin_addr.s_addr) {
+                if(elm->getAddressV4()->sin_port == addr->sin_port) {
                     return elm;
+                }
+            }
+        }
     }
     return nullptr;
 }
@@ -206,12 +211,18 @@ std::shared_ptr<VoiceClient> VoiceServer::findClient(sockaddr_in *addr, bool) {
 std::shared_ptr<VoiceClient> VoiceServer::findClient(sockaddr_in6 *addr, bool) {
     lock_guard lock(this->connectionLock);
 
-    for(const auto& elm : this->activeConnections) {
-        if(elm->isAddressV6())
-            if(memcmp(elm->getAddressV6()->sin6_addr.__in6_u.__u6_addr8, addr->sin6_addr.__in6_u.__u6_addr8, 16) == 0)
-                if(elm->getAddressV6()->sin6_port == addr->sin6_port)
+    /* Use a reverse iterator so we're getting the "last"/"newest" connection instance */
+    for(auto it{this->activeConnections.rbegin()}; it != this->activeConnections.rend(); it++) {
+        auto& elm = *it;
+        if(elm->isAddressV6()) {
+            if(memcmp(elm->getAddressV6()->sin6_addr.__in6_u.__u6_addr8, addr->sin6_addr.__in6_u.__u6_addr8, 16) == 0) {
+                if(elm->getAddressV6()->sin6_port == addr->sin6_port) {
                     return elm;
+                }
+            }
+        }
     }
+
     return nullptr;
 }
 
@@ -261,12 +272,15 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
         message.msg_flags = 0;
         bytes_read = recvmsg(fd, &message, 0);
 
-        if((message.msg_flags & MSG_TRUNC) > 0)
+        if((message.msg_flags & MSG_TRUNC) > 0) {
             logError(ts_server->getServerId(), "Received truncated message from {}", net::to_string(remote_address));
+        }
 
         if(bytes_read < 0) {
-            if(errno == EAGAIN)
+            if(errno == EAGAIN) {
                 break;
+            }
+
             //Nothing more to read
             logCritical(ts_server->getServerId(), "Could not receive datagram packet! Code: {} Reason: {}", errno, strerror(errno));
             break;
@@ -281,7 +295,7 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
             continue;
         }
 
-        shared_ptr<VoiceClient> client;
+        std::shared_ptr<VoiceClient> client;
         {
             if(*(uint64_t*) raw_read_buffer == TS3INIT.integral) {
                 //Handle ddos protection...
@@ -427,6 +441,7 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
                 more_clients = (bool) client_queue_state;
             }
 
+            client_wbuffer_state = WBufferPopResult::MORE_AVAILABLE;
             while(system_clock::now() <= write_timeout) {
                 packet = nullptr;
                 client_wbuffer_state = client->connection->packet_encoder().pop_write_buffer(packet);

@@ -264,11 +264,21 @@ void VoiceClientConnection::callback_resend_failed(void *ptr_this, const shared_
     debugMessage(connection->virtual_server_id_, "{} Failed to execute packet resend of packet {}. Dropping connection.", connection->log_prefix(), entry->packet_full_id);
     auto client = connection->getCurrentClient();
     assert(client); /* TIXME! */
+
     if(client->state == ConnectionState::CONNECTED) {
         client->disconnect(ViewReasonId::VREASON_TIMEOUT, config::messages::timeout::packet_resend_failed, nullptr, true);
-    } else {
-        client->close_connection(system_clock::now() + seconds(1));
     }
+
+    {
+        /*
+         * The connection timeout out.
+         * We don't expect any disconnect packages to be acknowledges so we don't need to
+         * await for such.
+         */
+        std::lock_guard lock{client->flush_mutex};
+        client->disconnect_acknowledged = std::make_optional(true);
+    }
+    client->close_connection(std::chrono::system_clock::time_point{});
 }
 
 void VoiceClientConnection::callback_resend_statistics(void *ptr_this, size_t send_count) {

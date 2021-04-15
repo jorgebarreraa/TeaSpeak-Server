@@ -21,6 +21,27 @@ bool VoiceClientCommandHandler::handle_command(const std::string_view &command_s
         return false;
     }
 
+    std::lock_guard command_lock{client->command_lock};
+    {
+        std::lock_guard state_lock{client->state_lock};
+        switch(client->state) {
+            case ConnectionState::INIT_LOW:
+            case ConnectionState::INIT_HIGH:
+            case ConnectionState::CONNECTED:
+                break;
+
+            case ConnectionState::DISCONNECTING:
+            case ConnectionState::DISCONNECTED:
+                /* we're just dropping the command and all future commands */
+                return false;
+
+            case ConnectionState::UNKNWON:
+            default:
+                assert(false);
+                return false;
+        }
+    }
+
     client->handlePacketCommand(command_string);
     return true;
 }
@@ -88,8 +109,13 @@ command_result VoiceClient::handleCommandClientInit(Command &cmd) {
     if(this->getType() == ClientType::CLIENT_TEAMSPEAK) {
         auto client_identity = this->connection->crypt_setup_handler().identity_key();
 
+        auto client_key_offset = cmd["client_key_offset"].string();
+        if(client_key_offset.length() > 128 || client_key_offset.find_first_not_of("0123456789") != std::string::npos) {
+            return command_result{error::parameter_invalid, "client_key_offset"};
+        }
+
         int security_level;
-        if(!calculate_security_level(security_level, &*client_identity, cmd["client_key_offset"].string())) {
+        if(!calculate_security_level(security_level, &*client_identity, client_key_offset)) {
             logError(this->getServerId(), "[{}] Failed to calculate security level. Error code: {}", CLIENT_STR_LOG_PREFIX, security_level);
             return command_result{error::vs_critical};
         }
@@ -109,18 +135,22 @@ command_result VoiceClient::handleCommandClientInit(Command &cmd) {
 
 command_result VoiceClient::handleCommandClientDisconnect(Command& cmd) {
     auto reason = cmd["reasonmsg"].size() > 0 ? cmd["reasonmsg"].as<string>() : "";
-    {
-        std::shared_lock own_lock{this->channel_tree_mutex};
-        this->notifyClientLeftView(this->ref(), nullptr, VREASON_SERVER_LEFT, reason, nullptr, false); //Before we're moving us out of the channel tree!
+
+    if(reason.empty()) {
+        debugMessage(this->getServerId(), "{} Received client disconnect with no custom reason.", CLIENT_STR_LOG_PREFIX);
+    } else {
+        debugMessage(this->getServerId(), "{} Received client disconnect with custom reason: {}", CLIENT_STR_LOG_PREFIX, reason);
     }
 
-    if(this->state == CONNECTED) {
-        std::unique_lock channel_lock{this->server->channel_tree_mutex};
-        this->server->client_move(this->ref(), nullptr, nullptr, reason, VREASON_SERVER_LEFT, true, channel_lock);
-    }
-    logMessage(this->getServerId(), "{} Got remote disconnect with the reason '{}'", CLIENT_STR_LOG_PREFIX, reason);
+    this->disconnect(VREASON_SERVER_LEFT, reason, nullptr, true);
+
     this->postCommandHandler.push_back([&]{
-        this->close_connection(std::chrono::system_clock::now() + std::chrono::seconds{1}); /* send acknowledge and close connection */
+        /*
+         * Instantly set the disconnect acknowledged flag since we actually received it from the client.
+         */
+        std::lock_guard flush_lock{this->flush_mutex};
+        this->disconnect_acknowledged = std::make_optional(true);
     });
-    return command_result{error::ok};
+
+    return ts::command_result{error::ok};
 }

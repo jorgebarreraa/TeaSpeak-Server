@@ -282,14 +282,68 @@ void POWHandler::handle_puzzle_solve(const std::shared_ptr<ts::server::POWHandle
 }
 
 shared_ptr<VoiceClient> POWHandler::register_verified_client(const std::shared_ptr <ts::server::POWHandler::Client> &client) {
-    shared_ptr<VoiceClient> voice_client;
+    std::shared_ptr<VoiceClient> voice_client;
     {
         lock_guard lock(this->server->connectionLock);
         for(const auto& connection : this->server->activeConnections) {
-            if(memcmp(&connection->remote_address, &client->address, sizeof(client->address)) == 0){
-                voice_client = connection;
-                break;
+            if(memcmp(&connection->remote_address, &client->address, sizeof(client->address)) != 0) {
+                continue;
             }
+
+            switch(connection->connectionState()) {
+                case ConnectionState::DISCONNECTING:
+                case ConnectionState::DISCONNECTED:
+                    /* Connection already disconnecting/disconnected. Don't use this connection. */
+                    continue;
+
+                case ConnectionState::INIT_LOW:
+                case ConnectionState::INIT_HIGH:
+                    /* It seems like a clientinitiv command resend. Process it. */
+                    break;
+
+                case ConnectionState::CONNECTED: {
+                    auto timestamp_now = std::chrono::system_clock::now();
+                    auto last_client_alive_signal = std::max(connection->connection->ping_handler().last_ping_response(), connection->connection->ping_handler().last_command_acknowledged());
+                    if(timestamp_now - last_client_alive_signal < std::chrono::seconds(5)) {
+                        logMessage(connection->connection->virtual_server_id(), "{} Client initialized session reconnect, but last alive signal is not older then 5 seconds ({}). Ignoring attempt.",
+                                   connection->connection->log_prefix(),
+                                   duration_cast<std::chrono::milliseconds>(timestamp_now - last_client_alive_signal).count()
+                        );
+
+                        /* FIXME: Somehow send an error? */
+                        return nullptr;
+                    } else if(!config::voice::allow_session_reinitialize) {
+                        logMessage(connection->connection->virtual_server_id(), "{} Client initialized session reconnect and last ping response is older then 5 seconds ({}). Dropping attempt because its not allowed due to config settings",
+                                   connection->connection->log_prefix(),
+                                   duration_cast<std::chrono::milliseconds>(timestamp_now - last_client_alive_signal).count()
+                        );
+
+                        /* FIXME: Somehow send an error? */
+                        return nullptr;
+                    }
+
+                    logMessage(connection->connection->virtual_server_id(), "{} Client initialized reconnect and last ping response is older then 5 seconds ({}). Allowing attempt and dropping old connection.",
+                               connection->connection->log_prefix(),
+                               duration_cast<std::chrono::milliseconds>(timestamp_now - last_client_alive_signal).count()
+                    );
+
+                    connection->close_connection(std::chrono::system_clock::time_point{});
+                    {
+                        std::lock_guard flush_lock{connection->flush_mutex};
+                        connection->disconnect_acknowledged = std::make_optional(true);
+                    }
+
+                    continue;
+                }
+
+                case ConnectionState::UNKNWON:
+                default:
+                    assert(false);
+                    continue;
+            }
+
+            voice_client = connection;
+            break;
         }
     }
 
@@ -303,14 +357,14 @@ shared_ptr<VoiceClient> POWHandler::register_verified_client(const std::shared_p
         memcpy(&voice_client->connection->remote_address_info_, &client->address_info, sizeof(client->address_info));
 
         {
-            lock_guard lock(this->server->connectionLock);
-            server->activeConnections.push_back(voice_client);
+            std::lock_guard lock{this->server->connectionLock};
+            this->server->activeConnections.push_back(voice_client);
         }
 
-        debugMessage(this->get_server_id(), "Having new voice client. Remote address: {}", voice_client->getLoggingPeerIp() +":" + to_string(voice_client->getPeerPort()));
+        debugMessage(this->get_server_id(), "Having new voice client. Remote address: {}:{}", voice_client->getLoggingPeerIp(), voice_client->getPeerPort());
     }
+
     voice_client->getConnection()->crypt_setup_handler().set_client_protocol_time(client->client_version);
     //voice_client->last_packet_handshake = system_clock::now();
-
     return voice_client;
 }

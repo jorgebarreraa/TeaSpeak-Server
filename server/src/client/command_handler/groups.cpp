@@ -705,6 +705,10 @@ command_result ConnectedClient::handleCommandGroupDel(Command &cmd, GroupTarget 
 
             result = group_manager->channel_groups()->delete_group(group->group_id());
             break;
+
+        default:
+            assert(false);
+            return ts::command_result{error::vs_critical};
     }
 
     switch(result) {

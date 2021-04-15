@@ -847,19 +847,21 @@ void ConnectedClient::sendServerInit() {
     command["client_integrations"] = this->properties()[property::CLIENT_INTEGRATIONS].value();
 
     if(ts::config::server::DefaultServerLicense == LicenseType::LICENSE_AUTOMATIC_INSTANCE) {
-        if(serverInstance->getVoiceServerManager()->usedSlots() <= 32)
+        if(serverInstance->getVoiceServerManager()->usedSlots() <= 32) {
             command["lt"] = LicenseType::LICENSE_NONE;
-        else if(serverInstance->getVoiceServerManager()->usedSlots() <= 512)
+        } else if(serverInstance->getVoiceServerManager()->usedSlots() <= 512) {
             command["lt"] = LicenseType::LICENSE_NPL;
-        else
+        } else {
             command["lt"] = LicenseType::LICENSE_HOSTING;
+        }
     } else if(ts::config::server::DefaultServerLicense == LicenseType::LICENSE_AUTOMATIC_SERVER){
-        if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0) <= 32)
+        if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0) <= 32) {
             command["lt"] = LicenseType::LICENSE_NONE;
-        else if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0) <= 512)
+        } else if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0) <= 512) {
             command["lt"] = LicenseType::LICENSE_NPL;
-        else
+        } else {
             command["lt"] = LicenseType::LICENSE_HOSTING;
+        }
     } else {
         command["lt"] = ts::config::server::DefaultServerLicense;
     }
@@ -954,7 +956,9 @@ bool ConnectedClient::handleCommandFull(Command& cmd, bool disconnectOnFail) {
 }
 
 std::shared_ptr<BanRecord> ConnectedClient::resolveActiveBan(const std::string& ip_address) {
-    if(permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ignore_bans, 0))) return nullptr;
+    if(permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ignore_bans, 0))) {
+        return nullptr;
+    }
 
     //Check if manager banned
     auto banManager = serverInstance->banManager();

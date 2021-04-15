@@ -368,7 +368,8 @@ namespace ts {
                 sockaddr_storage remote_address;
 
                 //General states
-                std::mutex state_lock;
+                /* TODO: Make this a shared lock and lock the client state via holding the lock when executing commands etc */
+                std::mutex state_lock{};
                 ConnectionState state{ConnectionState::UNKNWON};
 
                 bool allowedToTalk{false};

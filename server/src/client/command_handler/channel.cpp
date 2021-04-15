@@ -2004,19 +2004,15 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    auto cldbid = cmd["cldbid"].as<ClientDbId>();
-    if (!serverInstance->databaseHelper()->validClientDatabaseId(this->server, cldbid))
-        return command_result{error::parameter_invalid, "Invalid manager db id"};
-
     RESOLVE_CHANNEL_R(cmd["cid"], true);
     auto channel = dynamic_pointer_cast<ServerChannel>(l_channel->entry);
     if (!channel) return command_result{error::vs_critical};
 
-    auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->getServerId(), cldbid);
-    {
-        auto required_permissions = this->server->calculate_permission(permission::i_client_needed_permission_modify_power, cmd["cldbid"], ClientType::CLIENT_TEAMSPEAK, channel_id);
-        ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, required_permissions, channel_id);
-    }
+    auto target_client_database_id = cmd["cldbid"].as<ClientDbId>();
+    ClientPermissionCalculator target_client_permission_calculator{this->server, target_client_database_id, ClientType::CLIENT_TEAMSPEAK, channel_id};
+    ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, target_client_permission_calculator.calculate_permission(permission::i_client_needed_permission_modify_power), channel_id);
+
+    auto target_permission_manager = serverInstance->databaseHelper()->loadClientPermissionManager(this->getServerId(), target_client_database_id);
 
     ts::command::bulk_parser::PermissionBulksParser pparser{cmd, false};
     if (!pparser.validate(this->ref(), channel->channelId()))
@@ -2024,20 +2020,20 @@ command_result ConnectedClient::handleCommandChannelClientDelPerm(Command &cmd) 
 
     bool update_view{false};
     for (const auto &ppermission : pparser.iterate_valid_permissions()) {
-        ppermission.apply_to_channel(mgr, permission::v2::PermissionUpdateType::delete_value, channel->channelId());
+        ppermission.apply_to_channel(target_permission_manager, permission::v2::PermissionUpdateType::delete_value, channel->channelId());
         ppermission.log_update(serverInstance->action_logger()->permission_logger,
                                this->getServerId(),
                                this->ref(),
                                log::PermissionTarget::CLIENT_CHANNEL,
                                permission::v2::PermissionUpdateType::delete_value,
-                               cldbid, "",
+                               target_client_database_id, "",
                                channel->channelId(), channel->name());
         update_view |= ppermission.is_client_view_property();
     }
 
-    serverInstance->databaseHelper()->saveClientPermissions(this->server, cldbid, mgr);
+    serverInstance->databaseHelper()->saveClientPermissions(this->server, target_client_database_id, target_permission_manager);
 
-    auto onlineClients = this->server->findClientsByCldbId(cldbid);
+    auto onlineClients = this->server->findClientsByCldbId(target_client_database_id);
     if (!onlineClients.empty()) {
         for (const auto &elm : onlineClients) {
             elm->task_update_needed_permissions.enqueue();
@@ -2073,17 +2069,16 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
     CMD_RESET_IDLE;
     CMD_CHK_AND_INC_FLOOD_POINTS(5);
 
-    auto cldbid = cmd["cldbid"].as<ClientDbId>();
-    if (!serverInstance->databaseHelper()->validClientDatabaseId(this->server, cldbid))
-        return command_result{error::parameter_invalid, "Invalid client db id"};
 
     RESOLVE_CHANNEL_R(cmd["cid"], true);
     auto channel = dynamic_pointer_cast<ServerChannel>(l_channel->entry);
     if (!channel) return command_result{error::vs_critical};
 
-    auto mgr = serverInstance->databaseHelper()->loadClientPermissionManager(this->getServerId(), cldbid);
-    auto required_permissions = this->server->calculate_permission(permission::i_client_needed_permission_modify_power, cmd["cldbid"], ClientType::CLIENT_TEAMSPEAK, channel_id);
-    ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, required_permissions, channel_id);
+    auto target_client_database_id = cmd["cldbid"].as<ClientDbId>();
+    ClientPermissionCalculator target_client_permission_calculator{this->server, cmd["cldbid"], ClientType::CLIENT_TEAMSPEAK, channel_id};
+    ACTION_REQUIRES_PERMISSION(permission::i_client_permission_modify_power, target_client_permission_calculator.calculate_permission(permission::i_client_needed_permission_modify_power), channel_id);
+
+    auto target_permissions = serverInstance->databaseHelper()->loadClientPermissionManager(this->getServerId(), target_client_database_id);
 
     ts::command::bulk_parser::PermissionBulksParser pparser{cmd, true};
     if (!pparser.validate(this->ref(), channel->channelId()))
@@ -2091,21 +2086,21 @@ command_result ConnectedClient::handleCommandChannelClientAddPerm(Command &cmd) 
 
     bool update_view{false};
     for (const auto &ppermission : pparser.iterate_valid_permissions()) {
-        ppermission.apply_to_channel(mgr, permission::v2::PermissionUpdateType::set_value, channel->channelId());
+        ppermission.apply_to_channel(target_permissions, permission::v2::PermissionUpdateType::set_value, channel->channelId());
         ppermission.log_update(serverInstance->action_logger()->permission_logger,
                                this->getServerId(),
                                this->ref(),
                                log::PermissionTarget::CLIENT_CHANNEL,
                                permission::v2::PermissionUpdateType::set_value,
-                               cldbid, "",
+                               target_client_database_id, "",
                                channel->channelId(), channel->name());
         update_view |= ppermission.is_client_view_property();
     }
 
-    serverInstance->databaseHelper()->saveClientPermissions(this->server, cldbid, mgr);
+    serverInstance->databaseHelper()->saveClientPermissions(this->server, target_client_database_id, target_permissions);
 
 
-    auto onlineClients = this->server->findClientsByCldbId(cldbid);
+    auto onlineClients = this->server->findClientsByCldbId(target_client_database_id);
     if (!onlineClients.empty())
         for (const auto &elm : onlineClients) {
             elm->task_update_needed_permissions.enqueue();

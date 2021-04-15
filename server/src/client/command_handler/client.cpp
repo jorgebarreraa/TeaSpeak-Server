@@ -495,8 +495,13 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
     unique_ptr<lock_guard<std::recursive_mutex>> nickname_lock;
     std::deque<std::pair<const property::PropertyDescription*, std::string>> keys;
     for(const auto& key : cmd[0].keys()) {
-        if(key == "return_code") continue;
-        if(key == "clid") continue;
+        if(key == "return_code") {
+            continue;
+        }
+
+        if(key == "clid") {
+            continue;
+        }
 
         const auto &info = property::find<property::ClientProperties>(key);
         if(info == property::CLIENT_UNDEFINED) {

@@ -88,12 +88,12 @@ void VoiceIOManager::shutdownGlobally() {
 
     /* keep a ref to all event loops so they dont despawn in their event thread */
     unique_lock executor_lock{this->executorLock};
-    auto event_loops = this->event_loops;
     auto wait_end = system_clock::now() + chrono::seconds{5};
 
     while(true) {
-        if(this->event_loops.empty())
+        if(this->event_loops.empty()) {
             break;
+        }
 
         auto status = this->ioExecutorNotify.wait_until(executor_lock, wait_end);
         if(status == std::cv_status::timeout) {
@@ -106,7 +106,7 @@ void VoiceIOManager::shutdownGlobally() {
     }
 
     /* now delete all loops */
-    event_loops.clear();
+    this->event_loops.clear();
 }
 
 //TODO also reduce thread pool!
@@ -299,18 +299,7 @@ void IOEventLoopEvents::despawn() {
 
 void VoiceIOManager::dispatchBase(shared_ptr<IOEventLoop> self) {
     debugMessage(LOG_INSTANCE, "Dispatching io base {}", (void*) self->base);
-    while(true) {
-        if(event_base_got_exit(self->base) || self->shutdown)
-            break;
-
-        event_base_loop(self->base, 0);
-        {
-            /* wait until reschedule */
-            unique_lock<mutex> execute_lock(this->executorLock);
-            if(event_base_get_num_events(self->base, EVENT_BASE_COUNT_ACTIVE | EVENT_BASE_COUNT_ADDED | EVENT_BASE_COUNT_VIRTUAL) == 0)
-                this->ioExecutorNotify.wait(execute_lock);
-        }
-    }
+    event_base_loop(self->base, EVLOOP_NO_EXIT_ON_EMPTY);
     debugMessage(LOG_INSTANCE, "Dispatching io base {} finished", (void*) self->base);
 
     {
