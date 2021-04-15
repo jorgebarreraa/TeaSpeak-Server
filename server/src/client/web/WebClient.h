@@ -83,8 +83,8 @@ namespace ts::server {
         private:
             void initialize();
 
-            void handleMessageRead(int, short, void*);
-            void handleMessageWrite(int, short, void*);
+            static void handleMessageRead(int, short, void*);
+            static void handleMessageWrite(int, short, void*);
             void enqueue_raw_packet(const pipes::buffer_view& /* buffer */);
 
             /* TODO: Put the message processing part into the IO loop and not into command processing! */

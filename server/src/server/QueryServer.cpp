@@ -12,6 +12,7 @@
 #include <src/InstanceHandler.h>
 #include <ThreadPool/ThreadHelper.h>
 #include <log/LogUtils.h>
+#include "./GlobalNetworkEvents.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -75,25 +76,6 @@ bool QueryServer::start(const deque<shared_ptr<QueryServer::Binding>> &bindings_
         }
     }
 
-    /* setup event bases */
-    {
-        this->event_io_loop = event_base_new();
-        this->event_io_thread = std::thread{[&]{
-            while(this->active) {
-                debugMessage(LOG_QUERY, "Entering event loop ({})", (void*) this->event_io_loop);
-                event_base_loop(this->event_io_loop, EVLOOP_NO_EXIT_ON_EMPTY);
-                if(this->active) {
-                    debugMessage(LOG_QUERY, "Event loop exited ({}). No active events. Sleeping 1 seconds", (void*) this->event_io_loop);
-                    this_thread::sleep_for(seconds(1));
-                } else {
-                    debugMessage(LOG_QUERY, "Event loop exited ({})", (void*) this->event_io_loop);
-                }
-            }
-        }};
-
-        threads::name(this->event_io_thread, "query io");
-    }
-
     for(auto& binding : bindings_) {
         binding->file_descriptor = socket(binding->address.ss_family, (unsigned) SOCK_STREAM | (unsigned) SOCK_NONBLOCK, 0);
         if(binding->file_descriptor < 0) {
@@ -134,7 +116,13 @@ bool QueryServer::start(const deque<shared_ptr<QueryServer::Binding>> &bindings_
             continue;
         }
 
-        binding->event_accept = event_new(this->event_io_loop, binding->file_descriptor, EV_READ | EV_PERSIST, [](int a, short b, void* c){ ((QueryServer *) c)->on_client_receive(a, b, c); }, this);
+        binding->event_accept = serverInstance->network_event_loop()->allocate_event(binding->file_descriptor, EV_READ | EV_PERSIST, [](int a, short b, void* c){ ((QueryServer *) c)->on_client_receive(a, b, c); }, this, nullptr);
+        if(!binding->event_accept) {
+            logError(LOG_QUERY, "Failed to allocate accept event for query binding", binding->as_string());
+            close(binding->file_descriptor);
+            continue;
+        }
+
         event_add(binding->event_accept, nullptr);
         this->bindings.push_back(binding);
     }
@@ -227,17 +215,6 @@ void QueryServer::stop() {
         }
     }
 
-    /* 5. Shutdown the io event loop */
-    if(this->event_io_loop) {
-        event_base_loopexit(this->event_io_loop, nullptr);
-    }
-    threads::save_join(this->event_io_thread, false);
-
-    if(this->event_io_loop) {
-        event_base_free(this->event_io_loop);
-        this->event_io_loop = nullptr;
-    }
-
     /* 6. Cleanup the servers reserve file descriptor */
     if(this->server_reserve_fd > 0) {
         if(close(this->server_reserve_fd) < 0) {
@@ -319,7 +296,9 @@ inline void send_direct_disconnect(const sockaddr_storage& address, int file_des
 //dummyfdflood
 //dummyfdflood clear
 
-void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
+void QueryServer::on_client_receive(int server_file_descriptor, short, void *ptr_server) {
+    auto query_server = (QueryServer*) ptr_server;
+
     sockaddr_storage remote_address{};
     memset(&remote_address, 0, sizeof(sockaddr_in));
     socklen_t address_length = sizeof(remote_address);
@@ -339,16 +318,16 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
 
             bool tmp_close_success{false};
             {
-                lock_guard reserve_fd_lock(server_reserve_fd_lock);
-                if(this->server_reserve_fd > 0) {
+                lock_guard reserve_fd_lock(query_server->server_reserve_fd_lock);
+                if(query_server->server_reserve_fd > 0) {
                     debugMessage(LOG_QUERY, "Trying to accept client with the reserved file descriptor to send him a protocol limit reached exception.");
                     auto _ = [&]{
-                        if(close(this->server_reserve_fd) < 0) {
+                        if(close(query_server->server_reserve_fd) < 0) {
                             debugMessage(LOG_QUERY, "Failed to close reserved file descriptor");
                             tmp_close_success = false;
                             return;
                         }
-                        this->server_reserve_fd = 0;
+                        query_server->server_reserve_fd = 0;
 
                         errno = 0;
                         client_file_descriptor = accept(server_file_descriptor, (struct sockaddr *) &remote_address, &address_length);
@@ -360,8 +339,8 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
                             } else {
                                 debugMessage(LOG_QUERY, "[{}] Failed to accept client with reserved file descriptor. ({} | {})", logging_address(remote_address), errno, strerror(errno));
                             }
-                            this->server_reserve_fd = dup(1);
-                            if(this->server_reserve_fd < 0) {
+                            query_server->server_reserve_fd = dup(1);
+                            if(query_server->server_reserve_fd < 0) {
                                 debugMessage(LOG_QUERY, "[{}] Failed to reclaim reserved file descriptor. Future clients cant be accepted!", logging_address(remote_address));
                             } else {
                                 tmp_close_success = true;
@@ -373,8 +352,8 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
                         static auto resource_limit_error = R"(error id=57344 msg=query\sserver\sresource\slimit\sreached extra_msg=file\sdescriptor\slimit\sexceeded)";
                         send_direct_disconnect(remote_address, client_file_descriptor, resource_limit_error, strlen(resource_limit_error));
 
-                        this->server_reserve_fd = dup(1);
-                        if(this->server_reserve_fd < 0) {
+                        query_server->server_reserve_fd = dup(1);
+                        if(query_server->server_reserve_fd < 0) {
                             debugMessage(LOG_QUERY, "Failed to reclaim reserved file descriptor. Future clients cant be accepted!");
                         } else {
                             tmp_close_success = true;
@@ -387,10 +366,10 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
 
             if(!tmp_close_success) {
                 debugMessage(LOG_QUERY, "Sleeping two seconds because we're currently having no resources for this user. (Removing the accept event)");
-                for(auto& binding : this->bindings) {
+                for(auto& binding : query_server->bindings) {
                     event_del_noblock(binding->event_accept);
                 }
-                accept_event_deleted = system_clock::now();
+                query_server->accept_event_deleted = system_clock::now();
                 return;
             }
             return;
@@ -400,9 +379,9 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
     }
 
     {
-        unique_lock lock{this->connected_clients_mutex};
+        unique_lock lock{query_server->connected_clients_mutex};
         auto max_connections = serverInstance->properties()[property::SERVERINSTANCE_QUERY_MAX_CONNECTIONS].as_unchecked<size_t>();
-        if(max_connections > 0 && max_connections <= this->connected_clients.size()) {
+        if(max_connections > 0 && max_connections <= query_server->connected_clients.size()) {
             lock.unlock();
             logMessage(LOG_QUERY, "[{}] Dropping new query connection attempt because of too many connected query clients.", logging_address(remote_address));
             static auto query_server_full = R"(error id=4611 msg=max\sclients\sreached)";
@@ -413,7 +392,7 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
         auto max_ip_connections = serverInstance->properties()[property::SERVERINSTANCE_QUERY_MAX_CONNECTIONS_PER_IP].as_unchecked<size_t>();
         if(max_ip_connections > 0) {
             size_t connection_count = 0;
-            for(auto& client : this->connected_clients) {
+            for(auto& client : query_server->connected_clients) {
                 if(net::address_equal(client->remote_address, remote_address))
                     connection_count++;
             }
@@ -428,13 +407,13 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
         }
     }
 
-    auto client = std::make_shared<QueryClient>(this, client_file_descriptor);
+    auto client = std::make_shared<QueryClient>(query_server, client_file_descriptor);
     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
     client->initialize_weak_reference(client);
 
     {
-        lock_guard lock(this->connected_clients_mutex);
-        this->connected_clients.push_back(client);
+        lock_guard lock(query_server->connected_clients_mutex);
+        query_server->connected_clients.push_back(client);
     }
 
     client->preInitialize();
@@ -443,79 +422,6 @@ void QueryServer::on_client_receive(int server_file_descriptor, short, void *) {
     }
     logMessage(LOG_QUERY, "Got new client from {}", client->getLoggingPeerIp() + ":" + to_string(client->getPeerPort()));
 }
-
-/*
-#define QUERY_PASSWORD_LENGTH 7
-std::string QueryServer::resetQueryPassword(const std::shared_ptr<QueryLoginCredentials>& credits, std::string password) {
-    if(password.empty()) password = rnd_string(QUERY_PASSWORD_LENGTH);
-    auto password_copy = password;
-    auto res = sql::command(this->sql, "UPDATE `queries` SET `password` = :password WHERE `uniqueId` = :uid AND `username` = :name", variable{":name", credits->username}, variable{":uid", credits->uniqueId}, variable{":password", password}).execute();
-    LOG_SQL_CMD(res);
-    return password_copy; //Analize why I have to copy that shit here?
-}
-
-std::string QueryServer::createQueryLogin(const string &name, ClientUid uid, string password) {
-    bool exists = false;
-    sql::command(this->sql, "SELECT * FROM `queries` WHERE `username` = :name", variable{":name", name}).query([](bool* flag, int, char**, char**){
-        *flag = true;
-        return 0;
-    }, &exists);
-    if(exists) return "";
-
-    if(password.empty())
-        password = rnd_string(QUERY_PASSWORD_LENGTH);
-    sql::command(this->sql, "INSERT INTO `queries` (`username`, `password`, `uniqueId`) VALUES (:name, :password, :uid)", variable{":name", name}, variable{":uid", uid}, variable{":password", password}).execute();
-
-    return password;
-}
-
-bool QueryServer::renameQueryLogin(ClientUid uid, const string &name) {
-    bool exists = false;
-    sql::command(this->sql, "SELECT * FROM `queries` WHERE `username` = :name", variable{":name", name}).query([](bool* flag, int, char**, char**){
-        *flag = true;
-        return 0;
-    }, &exists);
-    if(!exists) return false;
-
-    auto res = sql::command(this->sql, "UPDATE `queries` SET `username` = :name WHERE `uniqueId` = :uid", variable{":name", name}, variable{":uid", uid}).execute();
-    LOG_SQL_CMD(res);
-
-    return res;
-}
-
-std::shared_ptr<QueryLoginCredentials> QueryServer::findQueryLoginByName(const string &name) {
-    std::shared_ptr<QueryLoginCredentials> result = std::make_shared<QueryLoginCredentials>();
-    sql::command(this->sql, "SELECT * FROM `queries` WHERE `username` = :name", variable{":name", name}).query([](QueryLoginCredentials* res, int length, char** value, char** columns){
-        for(int index = 0; index < length; index++)
-            if(strcmp(columns[index], "username") == 0)
-                res->username = value[index];
-            else if(strcmp(columns[index], "password") == 0)
-                res->password = value[index];
-            else if(strcmp(columns[index], "uniqueId") == 0)
-                res->uniqueId = value[index];
-        return 0;
-    }, result.get());
-    if(result->username.empty()) return nullptr;
-    return result;
-}
-
-std::shared_ptr<QueryLoginCredentials> QueryServer::findQueryLoginByUid(const string &uid) {
-    std::shared_ptr<QueryLoginCredentials> result = std::make_shared<QueryLoginCredentials>();
-    sql::command(this->sql, "SELECT * FROM `queries` WHERE `uniqueId` = :name", variable{":name", uid}).query([](QueryLoginCredentials *res, int length, char **value, char **columns) {
-        for (int index = 0; index < length; index++)
-            if (strcmp(columns[index], "username") == 0)
-                res->username = value[index];
-            else if (strcmp(columns[index], "password") == 0)
-                res->password = value[index];
-            else if (strcmp(columns[index], "uniqueId") == 0)
-                res->uniqueId = value[index];
-        return 0;
-    }, result.get());
-    if (result->username.empty()) return nullptr;
-
-    return result;
-}
- */
 
 /* api */
 inline deque<shared_ptr<QueryAccount>> query_accounts(sql::command& command) {

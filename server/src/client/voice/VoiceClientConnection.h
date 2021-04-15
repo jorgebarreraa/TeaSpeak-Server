@@ -81,8 +81,8 @@ namespace ts {
                 [[nodiscard]] inline auto& ping_handler() { return this->ping_handler_; }
                 [[nodiscard]] inline auto& crypt_setup_handler() { return this->crypt_setup_handler_; }
             protected:
-                void handle_incoming_datagram(const pipes::buffer_view &buffer);
-                bool verify_encryption(const pipes::buffer_view& /* full packet */);
+                void handle_incoming_datagram(protocol::ClientPacketParser& /* packet */);
+                bool verify_encryption(const protocol::ClientPacketParser& /* packet */);
 
                 void triggerWrite();
             private:

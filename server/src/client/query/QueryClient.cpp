@@ -7,6 +7,7 @@
 #include <misc/std_unique_ptr.h>
 #include <log/LogUtils.h>
 #include "../../groups/GroupAssignmentManager.h"
+#include "../../server/GlobalNetworkEvents.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -66,8 +67,8 @@ void QueryClient::initialize_weak_reference(const std::shared_ptr<ConnectedClien
             std::make_unique<QueryClientCommandHandler>(dynamic_pointer_cast<QueryClient>(self))
     );
 
-    this->event_read = event_new(this->handle->event_io_loop, this->client_file_descriptor, EV_READ | EV_PERSIST, QueryClient::handle_event_read, this);
-    this->event_write = event_new(this->handle->event_io_loop, this->client_file_descriptor, EV_WRITE, QueryClient::handle_event_write, this);
+    this->event_read = serverInstance->network_event_loop()->allocate_event(this->client_file_descriptor, EV_READ | EV_PERSIST, QueryClient::handle_event_read, this, nullptr);
+    this->event_write = serverInstance->network_event_loop()->allocate_event(this->client_file_descriptor, EV_WRITE, QueryClient::handle_event_write, this, nullptr);
 }
 
 QueryClient::~QueryClient() {

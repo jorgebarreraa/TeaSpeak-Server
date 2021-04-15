@@ -122,6 +122,7 @@ std::string config::messages::timeout::connection_reinitialized;
 
 size_t config::threads::ticking;
 size_t config::threads::command_execute;
+size_t config::threads::network_events;
 size_t config::threads::voice::events_per_server;
 size_t config::threads::voice::io_min;
 size_t config::threads::voice::io_per_server;
@@ -1833,6 +1834,12 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             CREATE_BINDING("command_execute", 0);
             BIND_INTEGRAL(config::threads::command_execute, 4, 1, 128);
             ADD_DESCRIPTION("Command executors");
+            ADD_SENSITIVE();
+        }
+        {
+            CREATE_BINDING("network_events", 0);
+            BIND_INTEGRAL(config::threads::network_events, 4, 1, 128);
+            ADD_DESCRIPTION("Network event loops");
             ADD_SENSITIVE();
         }
         {

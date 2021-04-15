@@ -7,7 +7,6 @@
 #include <src/lincense/LicenseService.h>
 #include "manager/SqlDataManager.h"
 #include "lincense/TeamSpeakLicense.h"
-#include "server/WebIoManager.h"
 #include <misc/task_executor.h>
 
 namespace ts {
@@ -32,6 +31,7 @@ namespace ts {
             class GroupManager;
         }
 
+        class NetworkEventLoop;
         class ServerCommandExecutor;
         class InstanceHandler;
 
@@ -80,13 +80,13 @@ namespace ts {
                 bool resetMonthlyStats();
 
                 [[nodiscard]] inline const auto& general_task_executor(){ return this->general_task_executor_; }
+                [[nodiscard]] inline const auto& network_event_loop(){ return this->network_event_loop_; }
 
                 [[nodiscard]] inline std::shared_ptr<stats::ConnectionStatistics> getStatistics(){ return statistics; }
                 [[nodiscard]] std::shared_ptr<license::InstanceLicenseInfo> generateLicenseData();
 
                 [[nodiscard]] inline std::shared_ptr<TeamSpeakLicense> getTeamSpeakLicense() { return this->teamspeak_license; }
                 [[nodiscard]] inline PropertyWrapper getDefaultServerProperties() { return PropertyWrapper{this->default_server_properties}; }
-                [[nodiscard]] inline std::shared_ptr<webio::LoopManager> getWebIoLoop() { return this->web_event_loop; }
 
                 [[nodiscard]] inline std::shared_ptr<permission::PermissionNameMapper> getPermissionMapper() { return this->permission_mapper; }
                 [[nodiscard]] inline std::shared_ptr<ts::event::EventExecutor> getConversationIo() { return this->conversation_io; }
@@ -118,13 +118,13 @@ namespace ts {
                 ssl::SSLManager* sslMgr = nullptr;
                 file::FileServerHandler* file_server_handler_{nullptr};
                 std::unique_ptr<log::ActionLogger> action_logger_{nullptr};
+                std::unique_ptr<NetworkEventLoop> network_event_loop_{nullptr};
 
                 std::shared_ptr<ts::PropertyManager> _properties{};
 
                 std::shared_ptr<ServerCommandExecutor> server_command_executor_{};
 
                 std::shared_ptr<ts::event::EventExecutor> conversation_io = nullptr;
-                std::shared_ptr<webio::LoopManager> web_event_loop = nullptr;
 
                 std::shared_ptr<ts::PropertyManager> default_server_properties = nullptr;
                 std::shared_mutex default_tree_lock;

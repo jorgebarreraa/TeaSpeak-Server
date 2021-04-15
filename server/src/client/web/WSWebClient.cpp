@@ -10,59 +10,61 @@ using namespace ts;
 using namespace ts::server;
 using namespace ts::protocol;
 
-void WebClient::handleMessageWrite(int fd, short, void *) {
-    auto self_lock = this->ref();
+void WebClient::handleMessageWrite(int fd, short, void *ptr_client) {
+    auto client = dynamic_pointer_cast<WebClient>(((WebClient*) ptr_client)->ref());
+    assert(client);
 
-    unique_lock buffer_lock(this->queue_mutex);
-    if(this->queue_write.empty()) return;
+    unique_lock buffer_lock(client->queue_mutex);
+    if(client->queue_write.empty()) return;
 
-    auto buffer = this->queue_write[0];
-    this->queue_write.pop_front();
+    auto buffer = client->queue_write[0];
+    client->queue_write.pop_front();
 
     auto written = send(fd, buffer.data_ptr(), buffer.length(), MSG_NOSIGNAL | MSG_DONTWAIT);
     if(written == -1) {
         buffer_lock.unlock();
 
         if (errno == EINTR || errno == EAGAIN) {
-            lock_guard event_lock(this->event_mutex);
-            if(this->writeEvent)
-                event_add(this->writeEvent, nullptr);
+            lock_guard event_lock(client->event_mutex);
+            if(client->writeEvent)
+                event_add(client->writeEvent, nullptr);
             return;
         } else {
             //new ServerConnection(globalClient).startConnection({ host: "localhost", port: 9987}, new HandshakeHandler(profiles.default_profile(), "test"))
 
             {
-                std::lock_guard event_lock{this->event_mutex};
-                if(this->writeEvent) {
-                    event_del_noblock(this->writeEvent);
-                    event_free(this->writeEvent);
-                    this->writeEvent = nullptr;
+                std::lock_guard event_lock{client->event_mutex};
+                if(client->writeEvent) {
+                    event_del_noblock(client->writeEvent);
+                    event_free(client->writeEvent);
+                    client->writeEvent = nullptr;
                 }
             }
-            debugMessage(this->getServerId(), "[{}] Failed to write message (length {}, errno {}, message {}) Disconnecting client.", CLIENT_STR_LOG_PREFIX, written, errno, strerror(errno));
+            debugMessage(client->getServerId(), "[{}] Failed to write message (length {}, errno {}, message {}) Disconnecting client.", client->getLoggingPrefix(), written, errno, strerror(errno));
         }
 
-        this->close_connection(system_clock::now()); /* close connection in a new thread */
+        client->close_connection(system_clock::now()); /* close connection in a new thread */
         return;
     }
 
     if(written < buffer.length()) {
         buffer = buffer.range((size_t) written); /* get the overhead */
-        this->queue_write.push_front(buffer);
+        client->queue_write.push_front(buffer);
     }
 
-    if(this->queue_write.empty())
+    if(client->queue_write.empty())
         return;
 
     /* reschedule new write */
     buffer_lock.unlock();
-    lock_guard event_lock(this->event_mutex);
-    if(this->writeEvent)
-        event_add(this->writeEvent, nullptr);
+    lock_guard event_lock(client->event_mutex);
+    if(client->writeEvent)
+        event_add(client->writeEvent, nullptr);
 }
 
-void WebClient::handleMessageRead(int fd, short, void *) {
-    auto self_lock = this->ref();
+void WebClient::handleMessageRead(int fd, short, void *ptr_client) {
+    auto client = dynamic_pointer_cast<WebClient>(((WebClient*) ptr_client)->ref());
+    assert(client);
 
     size_t buffer_length = 1024 * 4;
     uint8_t buffer[buffer_length];
@@ -72,14 +74,14 @@ void WebClient::handleMessageRead(int fd, short, void *) {
         if(errno == EINTR || errno == EAGAIN)
             ;
         else {
-            debugMessage(this->getServerId(), "[{}] Failed to read message (length {}, errno {}, message: {}). Closing connection.", CLIENT_STR_LOG_PREFIX, length, errno, strerror(errno));
+            debugMessage(client->getServerId(), "[{}] Failed to read message (length {}, errno {}, message: {}). Closing connection.", client->getLoggingPrefix(), length, errno, strerror(errno));
 
             {
-                lock_guard lock(this->event_mutex);
-                if(this->readEvent)
-                    event_del_noblock(this->readEvent);
+                lock_guard lock(client->event_mutex);
+                if(client->readEvent)
+                    event_del_noblock(client->readEvent);
             }
-            self_lock->close_connection(system_clock::now()); /* direct close, but from another thread */
+            client->close_connection(system_clock::now()); /* direct close, but from another thread */
         }
         return;
     }
@@ -87,7 +89,7 @@ void WebClient::handleMessageRead(int fd, short, void *) {
     auto command = command::ReassembledCommand::allocate((size_t) length);
     memcpy(command->command(), buffer, (size_t) length);
 
-    this->command_queue->enqueue_command_execution(command);
+    client->command_queue->enqueue_command_execution(command);
 }
 
 void WebClient::enqueue_raw_packet(const pipes::buffer_view &msg) {

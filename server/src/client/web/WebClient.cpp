@@ -12,6 +12,7 @@
 #include <misc/std_unique_ptr.h>
 #include <src/client/SpeakingClient.h>
 #include "../../manager/ActionLogger.h"
+#include "../../server/GlobalNetworkEvents.h"
 
 #if defined(TCP_CORK) && !defined(TCP_NOPUSH)
     #define TCP_NOPUSH TCP_CORK
@@ -43,14 +44,12 @@ void WebClient::initialize() {
     int enabled = 1;
     int disabled = 0;
     setsockopt(this->file_descriptor, SOL_SOCKET, SO_KEEPALIVE, &enabled, sizeof(enabled));
-    if(setsockopt(this->file_descriptor, IPPROTO_TCP, TCP_NOPUSH, &disabled, sizeof disabled) < 0)
+    if(setsockopt(this->file_descriptor, IPPROTO_TCP, TCP_NOPUSH, &disabled, sizeof disabled) < 0) {
         logError(this->getServerId(), "{} Cant disable nopush! system error: {} => {}", CLIENT_STR_LOG_PREFIX, errno, strerror(errno));
+    }
 
-
-    auto event_loop = serverInstance->getWebIoLoop()->next_loop();
-    this->readEvent = event_new(event_loop->loop, this->file_descriptor, EV_READ|EV_PERSIST, [](int a, short b, void* c){ ((WebClient*) c)->handleMessageRead(a, b, c); }, this);
-    this->writeEvent = event_new(event_loop->loop, this->file_descriptor, EV_WRITE, [](int a, short b, void* c){ ((WebClient*) c)->handleMessageWrite(a, b, c); }, this);
-
+    this->readEvent = serverInstance->network_event_loop()->allocate_event(this->file_descriptor, EV_READ | EV_PERSIST, WebClient::handleMessageRead, this, nullptr);
+    this->writeEvent = serverInstance->network_event_loop()->allocate_event(this->file_descriptor, EV_WRITE, WebClient::handleMessageWrite, this, nullptr);
 
     {
         this->ws_handler.direct_process(pipes::PROCESS_DIRECTION_IN, true);
@@ -281,8 +280,9 @@ command_result WebClient::handleCommand(Command &command) {
     if(this->connectionState() == ConnectionState::INIT_HIGH && this->handshake.state == HandshakeState::SUCCEEDED){
         if(command.command() == "clientinit") {
             auto result = this->handleCommandClientInit(command);
-            if(result.has_error())
+            if(result.has_error()) {
                 this->close_connection(system_clock::now() + seconds(1));
+            }
             return result;
         }
     }
@@ -400,10 +400,11 @@ void WebClient::disconnectFinal() {
         lock_guard lock(this->execute_mutex);
     }
 
-    if(this->flush_thread.get_id() == this_thread::get_id())
+    if(this->flush_thread.get_id() == this_thread::get_id()) {
         this->flush_thread.detach();
-    else
+    } else {
         assert(!this->flush_thread.joinable()); /* shall be already joined via closeConnection(...)*/
+    }
 
     {
         ::event *event_read, *event_write;
@@ -434,6 +435,7 @@ void WebClient::disconnectFinal() {
         this->file_descriptor = -1;
     }
 
+    this->state = ConnectionState::DISCONNECTED;
     this->processLeave();
 
     /* We do not finalize here since we might still try to send some data */
@@ -551,8 +553,9 @@ bool WebClient::disconnect(const std::string &reason) {
 }
 
 command_result WebClient::handleCommandClientInit(Command &command) {
-    if(!config::server::clients::teaweb)
+    if(!config::server::clients::teaweb) {
         return command_result{error::client_type_is_not_allowed, config::server::clients::teaweb_not_allowed_message};
+    }
 
     return SpeakingClient::handleCommandClientInit(command);
 }

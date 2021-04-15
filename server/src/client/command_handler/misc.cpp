@@ -3353,10 +3353,10 @@ enum struct FeatureSupportMode {
     DEPRECATED
 };
 
-#define REGISTER_FEATURE(name, support, version) \
-    notify.put_unchecked(index, "name", name); \
-    notify.put_unchecked(index, "support", (int) support); \
-    notify.put_unchecked(index, "version", version); \
+#define REGISTER_FEATURE(name, support, version)                \
+    notify.put_unchecked(index, "name", name);                  \
+    notify.put_unchecked(index, "support", (int) support);      \
+    notify.put_unchecked(index, "version", version);            \
     index++
 
 command_result ConnectedClient::handleCommandListFeatureSupport(ts::Command &cmd) {

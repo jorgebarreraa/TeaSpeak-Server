@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <log/LogUtils.h>
 #include <misc/memtracker.h>
 #include <protocol/Packet.h>
@@ -6,7 +5,6 @@
 
 #include "../../server/VoiceServer.h"
 #include "./VoiceClientConnection.h"
-#include "./VoiceClient.h"
 
 
 //#define LOG_AUTO_ACK_AUTORESPONSE
@@ -76,16 +74,11 @@ void VoiceClientConnection::triggerWrite() {
     }
 }
 
-void VoiceClientConnection::handle_incoming_datagram(const pipes::buffer_view& buffer) {
-    ClientPacketParser packet_parser{buffer};
-    if(!packet_parser.valid()) {
-        return;
-    }
-
+void VoiceClientConnection::handle_incoming_datagram(protocol::ClientPacketParser& packet_parser) {
 #ifndef CONNECTION_NO_STATISTICS
     if(this->current_client) {
         auto stats = this->current_client->connectionStatistics;
-        stats->logIncomingPacket(stats::ConnectionStatistics::category::from_type(packet_parser.type()), buffer.length() + 96); /* 96 for the UDP packet overhead */
+        stats->logIncomingPacket(stats::ConnectionStatistics::category::from_type(packet_parser.type()), packet_parser.buffer().length() + 96); /* 96 for the UDP packet overhead */
     }
     this->packet_statistics().received_packet((protocol::PacketType) packet_parser.type(), packet_parser.full_packet_id());
 #endif
@@ -197,8 +190,8 @@ void VoiceClientConnection::callback_command_decoded(void *ptr_this, Reassembled
     connection->handlePacketCommand(std::exchange(command, nullptr));
 }
 
-bool VoiceClientConnection::verify_encryption(const pipes::buffer_view &buffer /* incl. mac etc */) {
-    return this->packet_decoder_.verify_encryption_client_packet(buffer);
+bool VoiceClientConnection::verify_encryption(const protocol::ClientPacketParser& packet) {
+    return this->packet_decoder_.verify_encryption_client_packet(packet);
 }
 
 std::shared_ptr<ts::server::VoiceClient> VoiceClientConnection::getCurrentClient() {

@@ -9,6 +9,7 @@
 #include "src/server/QueryServer.h"
 #include "src/manager/PermissionNameMapper.h"
 #include "./FileServerHandler.h"
+#include "./server/GlobalNetworkEvents.h"
 #include <ThreadPool/Timer.h>
 #include "ShutdownHelper.h"
 #include <sys/utsname.h>
@@ -270,6 +271,13 @@ bool InstanceHandler::startInstance() {
     string errorMessage;
 
     this->server_command_executor_ = std::make_shared<ServerCommandExecutor>(ts::config::threads::command_execute);
+    this->network_event_loop_ = std::make_unique<NetworkEventLoop>(ts::config::threads::network_events);
+    if(!this->network_event_loop_->initialize()) {
+        this->server_command_executor_ = nullptr;
+        this->network_event_loop_ = nullptr;
+        logCritical(LOG_INSTANCE, "Failed to initialize network event loop");
+        return false;
+    }
 
     this->permission_mapper = make_shared<permission::PermissionNameMapper>();
     if(!this->permission_mapper->initialize(config::permission_mapping_file, errorMessage)) {
@@ -376,7 +384,6 @@ FwIDAQAB
             logCritical(LOG_GENERAL, "Failed to initialize WebClient TeaForum key! ({})", error);
             return false;
         }
-        this->web_event_loop = make_shared<webio::LoopManager>();
     }
 #endif
 
@@ -467,10 +474,11 @@ void InstanceHandler::stopInstance() {
     delete this->sslMgr;
     this->sslMgr = nullptr;
 
-    this->web_event_loop = nullptr;
-
     this->license_service_->shutdown();
     this->server_command_executor_ = nullptr;
+
+    this->network_event_loop_->shutdown();
+    this->network_event_loop_ = nullptr;
 }
 
 void InstanceHandler::tickInstance() {

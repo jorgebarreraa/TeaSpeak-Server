@@ -458,17 +458,6 @@ bool VirtualServer::start(std::string& error) {
     this->serverRoot->server = self.lock();
     this->serverAdmin->server = self.lock();
 
-    { //Client delete after server stop/start
-        lock_guard lock(this->clients.lock);
-
-        for(auto& client : this->clients.clients) {
-            if(!client) continue;
-            if(client->getType() == ClientType::CLIENT_WEB || client->getType() == ClientType::CLIENT_TEAMSPEAK) {
-                client.reset();
-            }
-        }
-    }
-
     auto host = this->properties()[property::VIRTUALSERVER_HOST].value();
     if(config::binding::enforce_default_voice_host)
         host = config::binding::DefaultVoiceHost;
@@ -691,45 +680,39 @@ void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
 }
 
 size_t VirtualServer::onlineClients() {
-    size_t result = 0;
+    size_t result{0};
 
-    lock_guard lock(this->clients.lock);
-    for(const auto &cl : this->clients.clients) {
-        if(!cl)
-            continue;
-        if(cl->getType() == CLIENT_TEAMSPEAK || cl->getType() == CLIENT_QUERY)
+    for(const auto& client : this->getClients()) {
+        if(client->getType() == CLIENT_TEAMSPEAK || client->getType() == CLIENT_QUERY) {
             result++;
+        }
     }
+
     return result;
 }
 
 OnlineClientReport VirtualServer::onlineStats() {
     OnlineClientReport response{};
 
-    {
-        lock_guard lock(this->clients.lock);
-        for(const auto &cl : this->clients.clients) {
-            if(!cl) continue;
-
-            switch (cl->getType()) {
-                case CLIENT_TEAMSPEAK:
-                case CLIENT_TEASPEAK:
-                    response.clients_ts++;
-                    break;
-                case CLIENT_WEB:
-                    response.clients_web++;
-                    break;
-                case CLIENT_QUERY:
-                    response.queries++;
-                    break;
-                case CLIENT_MUSIC:
-                    response.bots++;
-                    break;
-                case CLIENT_INTERNAL:
-                case MAX:
-                default:
-                    break;
-            }
+    for(const auto &client : this->getClients()) {
+        switch (client->getType()) {
+            case CLIENT_TEAMSPEAK:
+            case CLIENT_TEASPEAK:
+                response.clients_ts++;
+                break;
+            case CLIENT_WEB:
+                response.clients_web++;
+                break;
+            case CLIENT_QUERY:
+                response.queries++;
+                break;
+            case CLIENT_MUSIC:
+                response.bots++;
+                break;
+            case CLIENT_INTERNAL:
+            case MAX:
+            default:
+                break;
         }
     }
 
@@ -737,37 +720,38 @@ OnlineClientReport VirtualServer::onlineStats() {
 }
 
 std::shared_ptr<ConnectedClient> VirtualServer::find_client_by_id(uint16_t client_id) {
-    lock_guard lock(this->clients.lock);
-    if(this->clients.clients.size() > client_id)
-        return this->clients.clients[client_id];
-    else
+    std::lock_guard lock{this->clients_mutex};
+    auto it = this->clients.find(client_id);
+    if(it == this->clients.end()) {
         return nullptr;
+    } else {
+        return it->second;
+    }
 }
 
 deque<shared_ptr<ConnectedClient>> VirtualServer::findClientsByCldbId(uint64_t cldbId) {
-    deque<shared_ptr<ConnectedClient>> result;
+    std::deque<shared_ptr<ConnectedClient>> result;
 
-    lock_guard lock(this->clients.lock);
-    for(const auto &client : this->clients.clients) {
-        if(!client) continue;
-
-        if(client->getClientDatabaseId() == cldbId)
+    std::lock_guard lock{this->clients_mutex};
+    for(const auto& [_, client] : this->clients) {
+        if(client->getClientDatabaseId() == cldbId) {
             result.push_back(client);
+        }
     }
+
     return result;
 }
 
 deque<shared_ptr<ConnectedClient>> VirtualServer::findClientsByUid(std::string uid) {
-    lock_guard lock(this->clients.lock);
+    std::deque<shared_ptr<ConnectedClient>> result;
 
-    deque<shared_ptr<ConnectedClient>> result;
-    for(const auto &client : this->clients.clients) {
-        if(!client) continue;
-
+    std::lock_guard lock{this->clients_mutex};
+    for(const auto& [_, client] : this->clients) {
         if(client->getUid() == uid) {
             result.push_back(client);
         }
     }
+
     return result;
 }
 
@@ -776,22 +760,18 @@ std::shared_ptr<ConnectedClient> VirtualServer::findClient(std::string name, boo
         std::transform(name.begin(), name.end(), name.begin(), ::tolower);
     }
 
-    {
+    std::lock_guard lock{this->clients_mutex};
+    for(const auto& [_, client] : this->clients) {
+        string clName = client->getDisplayName();
+        if(ignoreCase) {
+            std::transform(clName.begin(), clName.end(), clName.begin(), ::tolower);
+        }
 
-        lock_guard lock(this->clients.lock);
-
-        for(const auto& client : this->clients.clients) {
-            if(!client) continue;
-
-            string clName = client->getDisplayName();
-            if(ignoreCase) {
-                std::transform(clName.begin(), clName.end(), clName.begin(), ::tolower);
-            }
-
-            if(clName == name)
-                return client;
+        if(clName == name) {
+            return client;
         }
     }
+
     return nullptr;
 }
 
@@ -809,19 +789,16 @@ bool VirtualServer::forEachClient(std::function<void(std::shared_ptr<ConnectedCl
 }
 
 std::vector<std::shared_ptr<ConnectedClient>> VirtualServer::getClients() {
-    vector<shared_ptr<ConnectedClient>> clients;
+    std::vector<shared_ptr<ConnectedClient>> result{};
 
-    {
-        lock_guard lock(this->clients.lock);
-        clients.reserve(this->clients.count);
+    std::lock_guard lock{this->clients_mutex};
+    result.reserve(this->clients.size());
 
-        for(auto& client : this->clients.clients) {
-            if(!client) continue;
-            clients.push_back(client);
-        }
+    for(const auto& [_, client] : this->clients) {
+        result.push_back(client);
     }
 
-    return clients;
+    return result;
 }
 
 /* Note: This method **should** not lock the channel tree else we've a lot to do! */

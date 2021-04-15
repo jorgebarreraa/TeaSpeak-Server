@@ -76,6 +76,7 @@ set(SERVER_SOURCE_FILES
         src/client/query/QueryClientNotify.cpp
 
         src/manager/IpListManager.cpp
+        src/server/GlobalNetworkEvents.cpp
 
         src/ConnectionStatistics.cpp
 
@@ -116,7 +117,6 @@ set(SERVER_SOURCE_FILES
         src/client/query/XMacroEventTypes.h
 
         src/server/VoiceIOManager.cpp
-        src/server/WebIoManager.cpp
         src/client/SpeakingClient.cpp
 
         ../shared/src/ssl/SSLManager.cpp

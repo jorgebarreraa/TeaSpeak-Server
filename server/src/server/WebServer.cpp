@@ -3,8 +3,8 @@
 #include "WebServer.h"
 #include "src/client/web/WebClient.h"
 #include <netinet/tcp.h>
-#include <src/client/ConnectedClient.h>
 #include "src/InstanceHandler.h"
+#include "./GlobalNetworkEvents.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -18,7 +18,7 @@ using namespace ts::server;
 WebControlServer::WebControlServer(const std::shared_ptr<VirtualServer>& handle) : handle(handle) {}
 WebControlServer::~WebControlServer() = default;
 
-bool WebControlServer::start(const std::deque<std::shared_ptr<WebControlServer::Binding>>& bindings, std::string& error) {
+bool WebControlServer::start(const std::deque<std::shared_ptr<WebControlServer::Binding>>& target_bindings, std::string& error) {
     if(this->running()) {
         error = "server already running";
         return false;
@@ -33,7 +33,7 @@ bool WebControlServer::start(const std::deque<std::shared_ptr<WebControlServer::
     }
 
     {
-        for(auto& binding : bindings) {
+        for(auto& binding : target_bindings) {
             binding->file_descriptor = socket(binding->address.ss_family, SOCK_STREAM | SOCK_NONBLOCK, 0);
             if(binding->file_descriptor < 0) {
                 logError(this->handle->getServerId(), "[Web] Failed to bind server to {}. (Failed to create socket: {} | {})", binding->as_string(), errno, strerror(errno));
@@ -67,9 +67,13 @@ bool WebControlServer::start(const std::deque<std::shared_ptr<WebControlServer::
             }
 
 
-            auto io_base = serverInstance->getWebIoLoop()->next_loop();
-            assert(io_base);
-            binding->event_accept = event_new(io_base->loop, binding->file_descriptor, EV_READ | EV_PERSIST, [](int a, short b, void* c){ ((WebControlServer *) c)->on_client_receive(a, b, c); }, this);
+            binding->event_accept = serverInstance->network_event_loop()->allocate_event(binding->file_descriptor, EV_READ | EV_PERSIST, WebControlServer::on_client_receive, this, nullptr);
+            if(!binding->event_accept) {
+                logError(this->handle->getServerId(), "[Web] Failed to allocate network event for binding {}.", binding->as_string());
+                close(binding->file_descriptor);
+                continue;
+            }
+
             event_add(binding->event_accept, nullptr);
             this->bindings.push_back(binding);
         }
@@ -97,12 +101,14 @@ inline std::string logging_address(const sockaddr_storage& address) {
     return net::to_string(address, true);
 }
 
-void WebControlServer::on_client_receive(int _server_file_descriptor, short ev, void *arg) {
+void WebControlServer::on_client_receive(int server_file_descriptor_, short, void *ptr_server) {
+    auto server = (WebControlServer*) ptr_server;
+
     sockaddr_storage remote_address{};
     memset(&remote_address, 0, sizeof(remote_address));
     socklen_t address_length = sizeof(remote_address);
 
-    int file_descriptor = accept(_server_file_descriptor, (struct sockaddr *) &remote_address, &address_length);
+    int file_descriptor = accept(server_file_descriptor_, (struct sockaddr *) &remote_address, &address_length);
     if (file_descriptor < 0) {
         if(errno == EAGAIN) {
             return;
@@ -110,78 +116,78 @@ void WebControlServer::on_client_receive(int _server_file_descriptor, short ev, 
 
         if(errno == EMFILE || errno == ENFILE) {
             if(errno == EMFILE) {
-                logError(this->handle->getServerId(), "[Web] Server ran out file descriptors. Please increase the process file descriptor limit.");
+                logError(server->handle->getServerId(), "[Web] Server ran out file descriptors. Please increase the process file descriptor limit.");
             } else {
-                logError(this->handle->getServerId(), "[Web] Server ran out file descriptors. Please increase the process and system-wide file descriptor limit.");
+                logError(server->handle->getServerId(), "[Web] Server ran out file descriptors. Please increase the process and system-wide file descriptor limit.");
             }
 
             bool tmp_close_success = false;
             {
-                lock_guard reserve_fd_lock(server_reserve_fd_lock);
-                if(this->server_reserve_fd > 0) {
-                    debugMessage(this->handle->getServerId(), "[Web] Trying to accept client with the reserved file descriptor to close the incoming connection.");
+                lock_guard reserve_fd_lock(server->server_reserve_fd_lock);
+                if(server->server_reserve_fd > 0) {
+                    debugMessage(server->handle->getServerId(), "[Web] Trying to accept client with the reserved file descriptor to close the incoming connection.");
                     auto _ = [&]{
-                        if(close(this->server_reserve_fd) < 0) {
-                            debugMessage(this->handle->getServerId(), "[Web] Failed to close reserved file descriptor");
+                        if(close(server->server_reserve_fd) < 0) {
+                            debugMessage(server->handle->getServerId(), "[Web] Failed to close reserved file descriptor");
                             tmp_close_success = false;
                             return;
                         }
-                        this->server_reserve_fd = 0;
+                        server->server_reserve_fd = 0;
 
                         errno = 0;
-                        file_descriptor = accept(_server_file_descriptor, (struct sockaddr *) &remote_address, &address_length);
+                        file_descriptor = accept(server_file_descriptor_, (struct sockaddr *) &remote_address, &address_length);
                         if(file_descriptor < 0) {
                             if(errno == EMFILE || errno == ENFILE)
-                                debugMessage(this->handle->getServerId(), "[Web] [{}] Even with freeing the reserved descriptor accept failed. Attempting to reclaim reserved file descriptor", logging_address(remote_address));
+                                debugMessage(server->handle->getServerId(), "[Web] [{}] Even with freeing the reserved descriptor accept failed. Attempting to reclaim reserved file descriptor", logging_address(remote_address));
                             else if(errno == EAGAIN);
                             else {
-                                debugMessage(this->handle->getServerId(), "[Web] [{}] Failed to accept client with reserved file descriptor. ({} | {})", logging_address(remote_address), errno, strerror(errno));
+                                debugMessage(server->handle->getServerId(), "[Web] [{}] Failed to accept client with reserved file descriptor. ({} | {})", logging_address(remote_address), errno, strerror(errno));
                             }
-                            this->server_reserve_fd = dup(1);
-                            if(this->server_reserve_fd < 0)
-                                debugMessage(this->handle->getServerId(), "[Web] [{}] Failed to reclaim reserved file descriptor. Future clients cant be accepted!", logging_address(remote_address));
+                            server->server_reserve_fd = dup(1);
+                            if(server->server_reserve_fd < 0)
+                                debugMessage(server->handle->getServerId(), "[Web] [{}] Failed to reclaim reserved file descriptor. Future clients cant be accepted!", logging_address(remote_address));
                             else
                                 tmp_close_success = true;
                             return;
                         }
-                        debugMessage(this->handle->getServerId(), "[Web] [{}] Successfully accepted client via reserved descriptor (fd: {}). Disconnecting client.", logging_address(remote_address), file_descriptor);
+                        debugMessage(server->handle->getServerId(), "[Web] [{}] Successfully accepted client via reserved descriptor (fd: {}). Disconnecting client.", logging_address(remote_address), file_descriptor);
 
                         CLOSE_CONNECTION
-                        this->server_reserve_fd = dup(1);
-                        if(this->server_reserve_fd < 0)
-                            debugMessage(this->handle->getServerId(), "[Web] Failed to reclaim reserved file descriptor. Future clients cant be accepted!");
+                        server->server_reserve_fd = dup(1);
+                        if(server->server_reserve_fd < 0)
+                            debugMessage(server->handle->getServerId(), "[Web] Failed to reclaim reserved file descriptor. Future clients cant be accepted!");
                         else
                             tmp_close_success = true;
-                        logMessage(this->handle->getServerId(), "[Web] [{}] Dropping file transfer connection attempt because of too many open file descriptors.", logging_address(remote_address));
+                        logMessage(server->handle->getServerId(), "[Web] [{}] Dropping file transfer connection attempt because of too many open file descriptors.", logging_address(remote_address));
                     };
                     _();
                 }
             }
 
             if(!tmp_close_success) {
-                debugMessage(this->handle->getServerId(), "[Web] Sleeping two seconds because we're currently having no resources for this user. (Removing the accept event)");
-                for(auto& binding : this->bindings)
+                debugMessage(server->handle->getServerId(), "[Web] Sleeping two seconds because we're currently having no resources for this user. (Removing the accept event)");
+                for(auto& binding : server->bindings)
                     event_del_noblock(binding->event_accept);
-                accept_event_deleted = system_clock::now();
+                server->accept_event_deleted = system_clock::now();
                 return;
             }
             return;
         }
-        logMessage(this->handle->getServerId(), "[Web] Got an error while accepting a new client. (errno: {}, message: {})", errno, strerror(errno));
+        logMessage(server->handle->getServerId(), "[Web] Got an error while accepting a new client. (errno: {}, message: {})", errno, strerror(errno));
         return;
     }
 
 
-    auto client = std::make_shared<WebClient>(this, file_descriptor);
+    auto client = std::make_shared<WebClient>(server, file_descriptor);
     memcpy(&client->remote_address, &remote_address, sizeof(remote_address));
     client->initialize_weak_reference(client);
     client->initialize();
 
-    this->clientLock.lock();
-    this->clients.push_back(client);
-    this->clientLock.unlock();
+    server->clientLock.lock();
+    server->clients.push_back(client);
+    server->clientLock.unlock();
     event_add(client->readEvent, nullptr);
-    logMessage(this->handle->getServerId(), "[Web] Got new client from {}:{}", client->getLoggingPeerIp(), client->getPeerPort());
+    logMessage(server->handle->getServerId(), "[Web] Got new client from {}:{}", client->getLoggingPeerIp(), client->getPeerPort());
 }
 
 void WebControlServer::stop() {

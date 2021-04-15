@@ -84,10 +84,6 @@ namespace ts {
                 std::unique_ptr<IpListManager> ip_whitelist;
                 std::unique_ptr<IpListManager> ip_blacklist;
 
-                //IO stuff
-                event_base* event_io_loop{nullptr};
-                std::thread event_io_thread{};
-
                 std::chrono::system_clock::time_point accept_event_deleted;
 
                 std::mutex connected_clients_mutex{};
@@ -107,7 +103,7 @@ namespace ts {
                 std::deque<std::weak_ptr<QueryClient>> tick_pending_connection_close{};
                 std::chrono::system_clock::time_point tick_next_client_timestamp{};
 
-                void on_client_receive(int server_file_descriptor, short ev, void *arg);
+                static void on_client_receive(int, short, void *);
                 void tick_clients();
                 void tick_executor();
 

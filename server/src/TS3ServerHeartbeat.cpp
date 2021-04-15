@@ -126,18 +126,9 @@ void VirtualServer::executeServerTick() {
                 tick_client_begin = tick_client_end;
                 if(cl->server != this) {
                     logError(this->getServerId(), "Got registered client, but client does not think hes bound to this server!");
-
-                    {
-                        lock_guard lock(this->clients.lock);
-                        for(auto& client : this->clients.clients) {
-                            if(client != cl) continue;
-
-                            client.reset();
-                            this->clients.count--;
-                            break;
-                        }
-                    }
-                    continue; //Fully ha?
+                    std::unique_lock tree_lock{this->channel_tree_mutex};
+                    this->unregisterClient(cl, "invalid server handle", tree_lock);
+                    continue;
                 }
 
                 if(cl->floodPoints > flood_block){

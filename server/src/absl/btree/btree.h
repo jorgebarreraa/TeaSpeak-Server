@@ -901,7 +901,10 @@ private:
 		// allocator_type& alloc = allocator();
 		// allocator_traits::destroy(alloc, v);
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wclass-memaccess"
 		assert(memcpy(v, zero_value, sizeof(value_type)));
+#pragma GCC diagnostic pop
 	}
 
 	void destroy_value(int i) {

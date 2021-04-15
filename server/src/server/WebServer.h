@@ -50,7 +50,7 @@ namespace ts {
                 //IO stuff
                 std::chrono::system_clock::time_point accept_event_deleted;
             private:
-                void on_client_receive(int fd, short ev, void *arg);
+                static void on_client_receive(int, short, void *);
                 void unregisterConnection(const std::shared_ptr<WebClient>&);
         };
     }

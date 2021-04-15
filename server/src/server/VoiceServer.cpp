@@ -4,19 +4,12 @@
 #include <algorithm>
 #include <unistd.h>
 #include <fcntl.h>
-#include "VoiceServer.h"
 #include "../client/voice/VoiceClient.h"
-#include "../Configuration.h"
 #include <log/LogUtils.h>
-#include "src/VirtualServer.h"
 #include <misc/endianness.h>
 #include "src/VirtualServerManager.h"
 #include "../InstanceHandler.h"
 #include <ThreadPool/Timer.h>
-#include <pipes/buffer.h>
-#include <netinet/in.h>
-#include <misc/sassert.h>
-#include "misc/timer.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -87,19 +80,20 @@ bool VoiceServer::start(const std::deque<std::shared_ptr<VoiceServerBinding>>& b
             bind->file_descriptor = 0;
             continue;
         }
+
         fcntl(bind->file_descriptor, F_SETFL, fcntl(bind->file_descriptor, F_GETFL, 0) | O_NONBLOCK);
     }
     {
-        auto bindings = this->activeBindings();
-        if(bindings.empty()) {
+        auto active_bindings = this->activeBindings();
+        if(active_bindings.empty()) {
             error = "Failed to bind any address!";
             this->running = false;
             return false;
         }
 
         string str;
-        for(auto it = bindings.begin(); it != bindings.end(); it++) {
-            str += net::to_string((*it)->address) + (it + 1 == bindings.end() ? "" : " | ");
+        for(auto it = active_bindings.begin(); it != active_bindings.end(); it++) {
+            str += net::to_string((*it)->address) + (it + 1 == active_bindings.end() ? "" : " | ");
         }
         logMessage(this->server->getServerId(), "Started server on {}.", str);
     }
@@ -115,8 +109,8 @@ void VoiceServer::triggerWrite(const std::shared_ptr<VoiceClient>& client) {
         return;
     }
 
-    if(auto io{this->io}; io) {
-        io->invoke_write(client);
+    if(auto io_{this->io}; io_) {
+        io_->invoke_write(client);
     }
 }
 
@@ -237,25 +231,27 @@ bool VoiceServer::unregisterConnection(std::shared_ptr<VoiceClient> connection) 
 }
 
 static union {
-    char literal[8] = {'T', 'S', '3', 'I', 'N', 'I', 'T', '1'};
+    char literal[8]{'T', 'S', '3', 'I', 'N', 'I', 'T', '1'};
     uint64_t integral;
 } TS3INIT;
 
+constexpr static auto kRecvBufferSize{1600}; //IPv6 MTU: 1500 | IPv4 MTU: 576
 void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
+    (void) events;
+
     auto event_handle = (io::IOEventLoopEntry*) _event_handle;
     auto voice_server = event_handle->voice_server;
     auto ts_server = event_handle->server;
 
-    size_t raw_read_buffer_length = event_handle->family == AF_INET ? 600 : 1600; //IPv6 MTU: 1500 | IPv4 MTU: 576
-    uint8_t raw_read_buffer[raw_read_buffer_length]; //Allocate on stack, so we dont need heap here
+    uint8_t raw_read_buffer[kRecvBufferSize]; //Allocate on stack, so we dont need heap here
 
-    ssize_t bytes_read = 0;
-    pipes::buffer_view read_buffer{raw_read_buffer, raw_read_buffer_length}; /* will not allocate anything, just sets its mode to ptr and thats it :) */
+    ssize_t bytes_read;
+    pipes::buffer_view read_buffer{raw_read_buffer, kRecvBufferSize}; /* will not allocate anything, just sets its mode to ptr and that's it :) */
 
     sockaddr_storage remote_address{};
     iovec io_vector{};
     io_vector.iov_base = (void*) raw_read_buffer;
-    io_vector.iov_len = raw_read_buffer_length;
+    io_vector.iov_len = kRecvBufferSize;
 
     char message_headers[0x100];
 
@@ -267,13 +263,19 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
     message.msg_control = message_headers;
     message.msg_controllen = 0x100;
 
-    auto read_timeout = system_clock::now() + microseconds(2500); /* read 2.5ms long at a time or 'till nothing more is there */
+    auto read_timeout = system_clock::now() + microseconds{2500}; /* read 2.5ms long at a time or 'till nothing more is there */
     while(system_clock::now() <= read_timeout){
         message.msg_flags = 0;
         bytes_read = recvmsg(fd, &message, 0);
 
         if((message.msg_flags & MSG_TRUNC) > 0) {
-            logError(ts_server->getServerId(), "Received truncated message from {}", net::to_string(remote_address));
+            static std::chrono::system_clock::time_point last_error_message{};
+            auto now = system_clock::now();
+            if(last_error_message + std::chrono::seconds{5} < now) {
+                logError(ts_server->getServerId(), "Received truncated message from {}", net::to_string(remote_address));
+                last_error_message = now;
+            }
+            continue;
         }
 
         if(bytes_read < 0) {
@@ -295,27 +297,36 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
             continue;
         }
 
-        std::shared_ptr<VoiceClient> client;
+        if(*(uint64_t*) raw_read_buffer == TS3INIT.integral) {
+            //Handle ddos protection...
+            voice_server->pow_handler->handle_datagram(event_handle->socket_id, remote_address, message, read_buffer.view(0, bytes_read));
+            continue;
+        }
+
+        protocol::ClientPacketParser packet_parser{read_buffer.view(0, bytes_read)};
+        if(!packet_parser.valid()) {
+            return;
+        }
+
+        std::shared_ptr<VoiceClient> client{};
         {
-            if(*(uint64_t*) raw_read_buffer == TS3INIT.integral) {
-                //Handle ddos protection...
-                voice_server->pow_handler->handle_datagram(event_handle->socket_id, remote_address, message, read_buffer.view(0, bytes_read));
+            auto client_id = packet_parser.client_id();
+            if(client_id > 0) {
+                client = dynamic_pointer_cast<VoiceClient>(voice_server->server->find_client_by_id(client_id));
             } else {
-                auto client_id = (ClientId) be2le16(&raw_read_buffer[10]);
-                if(client_id > 0) {
-                    client = dynamic_pointer_cast<VoiceClient>(voice_server->server->find_client_by_id(client_id));
-                } else {
-                    client = voice_server->findClient(&remote_address, true);
-                }
+                client = voice_server->findClient(&remote_address, true);
             }
         }
 
-        if(!client)
+        if(!client) {
             continue;
+        }
 
         if(memcmp(&client->remote_address, &remote_address, sizeof(sockaddr_storage)) != 0) { /* verify the remote address */
-            if((read_buffer[12] & 0x80) == 0 && client->state == ConnectionState::CONNECTED) { /* only encrypted packets are allowed */
-                if(client->connection->verify_encryption(read_buffer.view(0, bytes_read))) { /* the ip had changed */
+            /* only encrypted packets are allowed */
+            if(!packet_parser.has_flag(protocol::PacketFlag::Unencrypted) && client->state == ConnectionState::CONNECTED) {
+                /* the ip had changed */
+                if(client->connection->verify_encryption(packet_parser)) {
                     auto old_address = net::to_string(client->remote_address);
                     auto new_address = net::to_string(remote_address);
 
@@ -329,8 +340,8 @@ void VoiceServer::handleMessageRead(int fd, short events, void *_event_handle) {
             }
         }
 
-        if(client->state != ConnectionState::DISCONNECTED){
-            client->connection->handle_incoming_datagram(read_buffer.view(0, bytes_read));
+        if(client->state != ConnectionState::DISCONNECTED) {
+            client->connection->handle_incoming_datagram(packet_parser);
             client = nullptr;
         }
     }
@@ -415,6 +426,8 @@ inline ssize_t write_datagram(IOData<MHS>& io, const sockaddr_storage& address, 
 }
 
 void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) {
+    (void) events;
+
     using WBufferPopResult = server::udp::PacketEncoder::BufferPopResult;
     auto event_handle = (io::IOEventLoopEntry*) _event_handle;
     auto voice_server = event_handle->voice_server;
@@ -434,8 +447,9 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
         while(system_clock::now() <= write_timeout){
             if(!client) {
                 auto client_queue_state = event_handle->pop_voice_write_queue(client); /* we need a new client, the old client has nothing more to do */
-                if(client_queue_state == 2)
+                if(client_queue_state == 2) {
                     break;
+                }
 
                 assert(client);
                 more_clients = (bool) client_queue_state;
@@ -525,6 +539,7 @@ void VoiceServer::handleMessageWrite(int fd, short events, void *_event_handle) 
 
         retrigger |= packet != nullptr; /* memory stored at packet is not accessible anymore. But anyways pop_dg_write_queue returns 0 if there is nothing more */
     }
+
     if(retrigger) {
         event_add(event_handle->event_write, nullptr);
     }

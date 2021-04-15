@@ -73,9 +73,9 @@ namespace ts {
                 std::recursive_mutex connectionLock;
                 std::deque<std::shared_ptr<VoiceClient>> activeConnections;
             public:
+                void tickHandshakingClients();
                 void triggerWrite(const std::shared_ptr<VoiceClient> &);
 
-                void tickHandshakingClients();
                 void execute_resend(const std::chrono::system_clock::time_point& /* now */, std::chrono::system_clock::time_point& /* next resend */);
                 void send_datagram(int /* socket */, udp::DatagramPacket* /* packet */);
 

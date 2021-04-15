@@ -72,10 +72,12 @@ command_result VoiceClient::handleCommand(ts::Command &command) {
     if(!this->voice_server) return command_result{error::server_unbound};
 
     if(this->state == ConnectionState::INIT_HIGH && this->handshake.state == HandshakeState::SUCCEEDED) {
-        if(command.command() == "clientinit")
+        if(command.command() == "clientinit") {
             return this->handleCommandClientInit(command);
-    } else if(command.command() == "clientdisconnect")
+        }
+    } else if(command.command() == "clientdisconnect") {
         return this->handleCommandClientDisconnect(command);
+    }
     return SpeakingClient::handleCommand(command);
 }
 

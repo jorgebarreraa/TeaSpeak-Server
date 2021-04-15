@@ -21,6 +21,7 @@
 #include "manager/LetterManager.h"
 #include "Configuration.h"
 #include "protocol/ringbuffer.h"
+#include "absl/btree/map.h"
 #include <misc/task_executor.h>
 
 #include <tomcrypt.h>
@@ -325,11 +326,8 @@ namespace ts {
                 std::chrono::system_clock::time_point conversation_cache_cleanup_timestamp;
 
                 //The client list
-                struct {
-                    size_t count = 0;
-                    std::mutex lock;
-                    std::vector<std::shared_ptr<ConnectedClient>> clients;
-                } clients;
+                std::mutex clients_mutex{};
+                btree::map<ClientId, std::shared_ptr<ConnectedClient>> clients{};
 
                 std::recursive_mutex client_nickname_lock;
 
