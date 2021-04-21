@@ -490,7 +490,6 @@ void VoiceClient::send_video_unsupported_message() {
     std::string message{kUnsupportedMessage};
     if(auto index{message.find("%web-url%")}; index != std::string::npos) {
         /* TODO: generate connect url */
-        //this->server->getWebServer()->
         message.replace(index, 9, "https://web.teaspeak.de");
     }
     notify.put_unchecked(0, "msg", message);

@@ -70,19 +70,22 @@ void WebClient::handleMessageRead(int fd, short, void *ptr_client) {
     uint8_t buffer[buffer_length];
 
     auto length = recv(fd, buffer, buffer_length, MSG_NOSIGNAL | MSG_DONTWAIT);
-    if(length <= 0){
-        if(errno == EINTR || errno == EAGAIN)
-            ;
-        else {
-            debugMessage(client->getServerId(), "[{}] Failed to read message (length {}, errno {}, message: {}). Closing connection.", client->getLoggingPrefix(), length, errno, strerror(errno));
-
-            {
-                lock_guard lock(client->event_mutex);
-                if(client->readEvent)
-                    event_del_noblock(client->readEvent);
-            }
-            client->close_connection(system_clock::now()); /* direct close, but from another thread */
+    if(length <= 0) {
+        /* error handling "slow path" */
+        if(length == 0 && errno == EAGAIN) {
+            /* We've currently no data queued */
+            return;
         }
+
+        debugMessage(client->getServerId(), "[{}] Failed to read message (length {}, errno {}, message: {}). Closing connection.", client->getLoggingPrefix(), length, errno, strerror(errno));
+
+        {
+            lock_guard lock{client->event_mutex};
+            if(client->readEvent) {
+                event_del_noblock(client->readEvent);
+            }
+        }
+        client->close_connection(system_clock::now()); /* direct close, but from another thread */
         return;
     }
 

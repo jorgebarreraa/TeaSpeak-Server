@@ -141,9 +141,11 @@ bool TeamSpeakLicense::load(std::string& error) {
 }
 
 std::shared_ptr<LicenseChainData> TeamSpeakLicense::license(bool copy) {
-    if(!copy || !this->data) return this->data;
+    if(!copy || !this->data) {
+        return this->data;
+    }
 
-    auto result = make_shared<LicenseChainData>();
+    auto result = std::make_shared<LicenseChainData>();
     result->chain = this->data->chain->copy();
     result->root_index = this->data->root_index;
 

@@ -111,7 +111,6 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
         client->properties()[property::CLIENT_TYPE_EXACT] = ClientType::CLIENT_TEASPEAK;
     }
 
-    /* normal TeamSpeak handling */
     this->seed_client = base64::decode(cmd.value("alpha"));
     if(this->seed_client.length() != 10) {
         return ts::command_result{error::parameter_invalid, "alpha"};
@@ -122,30 +121,31 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
     bool ot = cmd.has_key("ot") && cmd.value_as<bool>("ot");
 
     {
-        this->remote_key = std::shared_ptr<ecc_key>(new ecc_key{}, [](ecc_key* key){
-            if(!key) return;
-            ecc_free(key);
-            delete key;
-        });
-
-        auto state = ecc_import((const unsigned char *) clientOmega.data(), clientOmega.length(), &*this->remote_key);
+        auto remote_key_{new ecc_key{}};
+        auto state = ecc_import((const unsigned char *) clientOmega.data(), clientOmega.length(), remote_key_);
         if(state != CRYPT_OK) {
-            this->remote_key = nullptr;
+            delete remote_key_;
             return ts::command_result{error::client_could_not_validate_identity};
         }
+
+        this->remote_key = std::shared_ptr<ecc_key>{remote_key_, [](ecc_key* key) {
+            if(!key) {
+                return;
+            }
+
+            /* We can only call ecc_free if we've really initialized the remote key */
+            ecc_free(key);
+            delete key;
+        }};
 
         client->properties()[property::CLIENT_UNIQUE_IDENTIFIER] = base64::encode(digest::sha1(cmd.value("omega")));
     }
 
     this->new_protocol = !use_teaspeak && ot && config::experimental_31 && (this->client_protocol_time_ >= 173265950ULL || this->client_protocol_time_ == (uint32_t) 5680278000ULL);
 
-    {
-        size_t server_seed_length = this->new_protocol ? 54 : 10;
-
-        char beta[server_seed_length];
-        generate_random((uint8_t *) beta, server_seed_length);
-
-        this->seed_server = std::string{beta, server_seed_length};
+    this->seed_server.resize(this->new_protocol ? 54 : 10);
+    for(auto& byte : this->seed_server) {
+        byte = (uint8_t) rand();
     }
 
     auto server_public_key = client->getServer()->publicServerKey();
@@ -164,7 +164,7 @@ CryptSetupHandler::CommandResult CryptSetupHandler::handleCommandClientInitIv(co
         auto crypto_chain = this->chain_data->chain->exportChain();
         auto crypto_chain_hash = digest::sha256(crypto_chain);
 
-        size_t sign_buffer_size{128};
+        size_t sign_buffer_size{512};
         char sign_buffer[sign_buffer_size];
 
         prng_state prng_state{};

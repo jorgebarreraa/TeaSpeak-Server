@@ -362,13 +362,14 @@ void QueryClient::handle_event_read(int fd, short, void *ptr_client) {
     auto client = (QueryClient*) ptr_client;
 
     auto length = read(fd, buffer, kReadBufferLength);
-    if(length <= 0){
-        if(errno == EINTR || errno == EAGAIN) {
+    if(length <= 0) {
+        /* error handling */
+        if(length == -1 && errno == EAGAIN) {
             /* Nothing to read */
             return;
         }
 
-        if(length == 0 && errno == 0) {
+        if(length == 0) {
             logMessage(LOG_QUERY, "{} Connection closed. Client disconnected.", client->getLoggingPrefix());
         } else {
             logMessage(LOG_QUERY, "{} Failed to received message ({}/{}). Closing connection.", client->getLoggingPrefix(), errno, strerror(errno));

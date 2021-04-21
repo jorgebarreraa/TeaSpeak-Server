@@ -118,6 +118,8 @@ bool VoiceServerSocket::activate(std::string &error) {
             this->network_events.emplace_back(std::move(events));
         }
 
+        network_loop->free_use_list(read_use_list);
+        network_loop->free_use_list(write_use_list);
         if(this->network_events.empty()) {
             error = "failed to register any network events";
             goto bind_failed;
@@ -410,8 +412,13 @@ void VoiceServerSocket::network_event_read(int, short, void *ptr_network_events)
             logCritical(socket->server_id, "Could not receive datagram packet! Code: {} Reason: {}", errno, strerror(errno));
             break;
         } else if(bytes_read == 0){
-            //This should never happen
+            /* We received a dara gram with zero length? Well, how the hell sends us such? */
             break;
+        }
+
+        if(bytes_read < 8) {
+            /* every packet must be at least 8 bytes long... */
+            continue;
         }
 
         if(*(uint64_t*) raw_read_buffer == TS3INIT.integral) {
