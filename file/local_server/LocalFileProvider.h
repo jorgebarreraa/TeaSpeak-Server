@@ -44,7 +44,7 @@ namespace ts::server::file {
 
 
             std::shared_ptr<VirtualFileServer> register_server(ServerId /* server id */) override;
-            void unregister_server(ServerId /* server id */) override;
+            void unregister_server(ServerId /* server id */, bool /* delete server */) override;
         private:
             filesystem::LocalFileSystem* file_system_;
             transfer::LocalFileTransfer* file_transfer_;

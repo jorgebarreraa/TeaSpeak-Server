@@ -209,6 +209,16 @@ void librtc_callback_client_video_broadcast_info(const void* const* callback_dat
         if(!client) { continue; }
 
         client->sendCommand(notify);
+        if(client->getType() == ClientType::CLIENT_TEAMSPEAK) {
+            auto voice_client = std::dynamic_pointer_cast<VoiceClient>(client);
+            assert(voice_client);
+
+            if(broadcast_count > 0) {
+                voice_client->send_video_unsupported_message();
+            } else {
+                voice_client->clear_video_unsupported_message_flag();
+            }
+        }
     }
 }
 

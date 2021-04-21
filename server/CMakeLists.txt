@@ -245,6 +245,7 @@ target_link_libraries(TeaSpeakServer
         TeaMusic            #Static
         CXXTerminal::static  #Static
         TeaSpeak-FileServer
+        # TeaSpeak-FileRust
         ${StringVariable_LIBRARIES_STATIC}
         ${YAML_CPP_LIBRARIES}
         pthread

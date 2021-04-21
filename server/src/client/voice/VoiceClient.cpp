@@ -463,3 +463,37 @@ void VoiceClient::processJoin() {
         }
     }
 }
+
+void VoiceClient::clear_video_unsupported_message_flag() {
+    this->video_unsupported_message_send = false;
+}
+
+constexpr static auto kUnsupportedMessage{"\n"
+                                          "[b]Somebody in your channel started video sharing!\n"
+                                          "[color=red]Your client doesn't support video sharing.[/color]\n"
+                                          "\n"
+                                          "Download the newest TeaSpeak client from [url]https://teaspeak.de[/url] or\n"
+                                          "use the TeaSpeakWeb client at [url]%web-url%[/url].[/b]"};
+
+void VoiceClient::send_video_unsupported_message() {
+    if(this->video_unsupported_message_send) {
+        return;
+    }
+
+    this->video_unsupported_message_send = true;
+    ts::command_builder notify{"notifytextmessage"};
+    notify.put_unchecked(0, "targetmode", ChatMessageMode::TEXTMODE_CHANNEL);
+    notify.put_unchecked(0, "target", "0");
+    notify.put_unchecked(0, "invokerid", "0");
+    notify.put_unchecked(0, "invokername", "TeaSpeak - Video");
+    notify.put_unchecked(0, "invokeruid", "000000000000000000000000000");
+    std::string message{kUnsupportedMessage};
+    if(auto index{message.find("%web-url%")}; index != std::string::npos) {
+        /* TODO: generate connect url */
+        //this->server->getWebServer()->
+        message.replace(index, 9, "https://web.teaspeak.de");
+    }
+    notify.put_unchecked(0, "msg", message);
+
+    this->sendCommand(notify, false);
+}

@@ -125,16 +125,42 @@ std::shared_ptr<file::VirtualFileServer> LocalFileServer::register_server(Server
     return server;
 }
 
-void LocalFileServer::unregister_server(ServerId server_id) {
+void LocalFileServer::unregister_server(ServerId server_id, bool delete_files) {
     auto server_unique_id = std::to_string(server_id);
+    std::shared_ptr<VirtualFileServer> server{};
 
-    std::lock_guard slock{this->servers_mutex};
-    auto it = std::find_if(this->servers_.begin(), this->servers_.end(), [&](const std::shared_ptr<VirtualFileServer>& server) {
-        return server->unique_id() == server_unique_id;
-    });
+    {
+        std::lock_guard slock{this->servers_mutex};
+        auto it = std::find_if(this->servers_.begin(), this->servers_.end(), [&](const std::shared_ptr<VirtualFileServer>& server) {
+            return server->unique_id() == server_unique_id;
+        });
 
-    if(it == this->servers_.end()) return;
-    this->servers_.erase(it);
+        if(it == this->servers_.end()) {
+            return;
+        }
+
+        server = *it;
+        this->servers_.erase(it);
+    }
+
+    using ErrorType = file::filesystem::ServerCommandErrorType;
+
+    auto delete_result = this->file_system_->delete_server(server);
+    if(!delete_result->wait_for(std::chrono::seconds{5})) {
+        logError(LOG_INSTANCE, "Failed to wait for file directory deletion.");
+    } else if(!delete_result->succeeded()) {
+        switch (delete_result->error().error_type) {
+            case ErrorType::FAILED_TO_DELETE_DIRECTORIES:
+                logError(LOG_INSTANCE, "Failed to delete server {} file directories ({}).", server->server_id(), delete_result->error().error_message);
+                break;
+
+            case ErrorType::UNKNOWN:
+            case ErrorType::FAILED_TO_CREATE_DIRECTORIES:
+                logError(LOG_INSTANCE, "Failed to delete server {} file directory due to an unknown error: {}/{}",
+                         server->server_id(), (int) delete_result->error().error_type, delete_result->error().error_message);
+                break;
+        }
+    }
 }
 
 void LocalVirtualFileServer::max_networking_upload_bandwidth(int64_t value) {

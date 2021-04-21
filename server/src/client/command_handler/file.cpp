@@ -756,7 +756,7 @@ command_result ConnectedClient::handleCommandFTInitUpload(ts::Command &cmd) {
     result.put_unchecked(0, "ip", used_address.hostname);
     result.put_unchecked(0, "port", used_address.port);
 
-    result.put_unchecked(0, "ftkey", std::string_view{transfer->transfer_key, TRANSFER_KEY_LENGTH});
+    result.put_unchecked(0, "ftkey", transfer->transfer_key);
     result.put_unchecked(0, "seekpos", transfer->file_offset);
     result.put_unchecked(0, "proto", "1");
     this->sendCommand(result);
@@ -892,7 +892,7 @@ command_result ConnectedClient::handleCommandFTInitDownload(ts::Command &cmd) {
     result.put_unchecked(0, "ip", used_address.hostname);
     result.put_unchecked(0, "port", used_address.port);
 
-    result.put_unchecked(0, "ftkey", std::string_view{transfer->transfer_key, TRANSFER_KEY_LENGTH});
+    result.put_unchecked(0, "ftkey", transfer->transfer_key);
     result.put_unchecked(0, "proto", "1");
     result.put_unchecked(0, "size", transfer->expected_file_size);
 

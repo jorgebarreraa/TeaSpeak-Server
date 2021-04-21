@@ -2,13 +2,12 @@
 
 #include <string>
 #include <chrono>
-#include <Definitions.h>
-#include <condition_variable>
 #include <utility>
 #include <variant>
 #include <deque>
 #include <functional>
 #include <atomic>
+#include <condition_variable>
 
 #include "./ExecuteResponse.h"
 
@@ -17,6 +16,10 @@
 
 namespace ts::server::file {
     class VirtualFileServer;
+
+    typedef uint64_t ChannelId;
+    typedef uint64_t ServerId;
+    typedef uint64_t ClientId;
 
     namespace filesystem {
         template <typename ErrorCodes>
@@ -102,6 +105,7 @@ namespace ts::server::file {
 
                 DeleteResult(StatusType status, std::string errorDetail) : status{status},
                                                                                   error_detail{std::move(errorDetail)} {}
+                DeleteResult() = default;
             };
 
             std::vector<DeleteResult> delete_results{};
@@ -133,6 +137,7 @@ namespace ts::server::file {
 
                 FileInfo(StatusType status, std::string errorDetail, DirectoryEntry info) : status{status},
                                                                                   error_detail{std::move(errorDetail)}, info{std::move(info)} {}
+                FileInfo() = default;
             };
 
             std::vector<FileInfo> file_info{};
@@ -149,7 +154,6 @@ namespace ts::server::file {
 
                 /* server */
                 [[nodiscard]] virtual std::shared_ptr<ExecuteResponse<ServerCommandError>> initialize_server(const std::shared_ptr<VirtualFileServer> &/* server */) = 0;
-                [[nodiscard]] virtual std::shared_ptr<ExecuteResponse<ServerCommandError>> delete_server(const std::shared_ptr<VirtualFileServer> &/* server */) = 0;
 
                 /* channels */
                 [[nodiscard]] virtual std::shared_ptr<ExecuteResponse<FileInfoError, FileInfoResponse>> query_channel_info(const std::shared_ptr<VirtualFileServer> &/* server */, const std::vector<std::tuple<ChannelId, std::string>>& /* files */) = 0;
@@ -184,7 +188,7 @@ namespace ts::server::file {
             ClientId client_id{0};
             std::string client_unique_id{};
 
-            char transfer_key[TRANSFER_KEY_LENGTH]{};
+            std::string transfer_key{};
             std::chrono::system_clock::time_point initialized_timestamp{};
             enum Direction {
                 DIRECTION_UNKNOWN,
@@ -407,7 +411,7 @@ namespace ts::server::file {
             }
 
             virtual std::shared_ptr<VirtualFileServer> register_server(ServerId /* server id */) = 0;
-            virtual void unregister_server(ServerId /* server id */) = 0;
+            virtual void unregister_server(ServerId /* server id */, bool /* delete tiles */) = 0;
         protected:
             mutable std::mutex servers_mutex{};
             std::deque<std::shared_ptr<VirtualFileServer>> servers_{};

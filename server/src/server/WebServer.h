@@ -35,6 +35,7 @@ namespace ts {
                     return this->clients;
                 }
 
+                [[nodiscard]] std::optional<std::string> external_binding();
             private:
                 std::shared_ptr<VirtualServer> handle = nullptr;
 

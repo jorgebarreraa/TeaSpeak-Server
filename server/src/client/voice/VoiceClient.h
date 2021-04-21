@@ -80,6 +80,9 @@ namespace ts {
                 [[nodiscard]] float current_packet_loss() const;
 
                 [[nodiscard]] const auto& server_command_queue() { return this->server_command_queue_; }
+
+                void send_video_unsupported_message();
+                void clear_video_unsupported_message_flag();
             private:
                 connection::VoiceClientConnection* connection;
 
@@ -123,6 +126,7 @@ namespace ts {
 
                 std::unique_ptr<ServerCommandQueue> server_command_queue_{};
 
+                bool video_unsupported_message_send{false};
                 void finalDisconnect();
 
                 /* Used by close_connection to determine if we've successfully flushed the connection */

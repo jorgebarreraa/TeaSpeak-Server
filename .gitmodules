@@ -11,3 +11,6 @@
 [submodule "rtclib"]
 	path = rtclib
 	url = https://git.did.science/TeaSpeak/Server/rtc.git
+[submodule "file-rust"]
+	path = file-rust
+	url = https://git.did.science/TeaSpeak/Server/teafile.git

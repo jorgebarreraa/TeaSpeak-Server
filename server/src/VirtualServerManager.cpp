@@ -400,26 +400,7 @@ bool VirtualServerManager::deleteServer(shared_ptr<VirtualServer> server) {
     this->delete_server_in_db(server->serverId, false);
     this->handle->databaseHelper()->handleServerDelete(server->serverId);
 
-    if(auto file_vs = file::server()->find_virtual_server(server->getServerId()); file_vs) {
-        using ErrorType = file::filesystem::ServerCommandErrorType;
-
-        auto delete_result = file::server()->file_system().delete_server(file_vs);
-        if(!delete_result->wait_for(std::chrono::seconds{5})) {
-            logError(LOG_INSTANCE, "Failed to wait for file directory initialisation.");
-        } else if(!delete_result->succeeded()) {
-            switch (delete_result->error().error_type) {
-                case ErrorType::FAILED_TO_DELETE_DIRECTORIES:
-                    logError(LOG_INSTANCE, "Failed to delete server {} file directories ({}).", server->getServerId(), delete_result->error().error_message);
-                    break;
-
-                case ErrorType::UNKNOWN:
-                case ErrorType::FAILED_TO_CREATE_DIRECTORIES:
-                    logError(LOG_INSTANCE, "Failed to delete server {} file directory due to an unknown error: {}/{}",
-                             server->getServerId(), (int) delete_result->error().error_type, delete_result->error().error_message);
-                    break;
-            }
-        }
-    }
+    file::server()->unregister_server(server->getServerId(), true);
     return true;
 }
 

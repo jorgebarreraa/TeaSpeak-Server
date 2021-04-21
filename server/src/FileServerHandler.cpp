@@ -21,9 +21,11 @@ bool FileServerHandler::initialize(std::string &error) {
     }
 
 
+#if 0
     file::config::ssl_option_supplier = [&]{
         return this->instance_->sslManager()->web_ssl_options();
     };
+#endif
 
     auto server = file::server();
     assert(server);

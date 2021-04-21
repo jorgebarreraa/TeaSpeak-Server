@@ -17,6 +17,14 @@ add_library(TeaSpeak-FileServer STATIC
         local_server/HTTPUtils.cpp
 )
 
+add_library(TeaSpeak-FileRust STATIC
+        local_rust/provider.cpp
+        local_rust/lib.cpp
+)
+target_include_directories(TeaSpeak-FileRust PUBLIC include/)
+target_link_libraries(TeaSpeak-FileRust PUBLIC TeaSpeak ${CMAKE_SOURCE_DIR}/file-rust/target/debug/libteaspeak_file_capi.so)
+# target_link_directories(TeaSpeak-FileRust PUBLIC ${CMAKE_SOURCE_DIR}/file-rust/target/debug/)
+
 target_link_libraries(TeaSpeak-FileServer PUBLIC TeaSpeak ${StringVariable_LIBRARIES_STATIC} stdc++fs
         libevent::core libevent::pthreads
         # We're not linking this here, since we may later use DataPipes::shared linking

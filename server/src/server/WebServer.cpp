@@ -236,3 +236,8 @@ void WebControlServer::unregisterConnection(const std::shared_ptr<WebClient>& co
         this->clients.erase(index);
     }
 }
+
+std::optional<std::string> WebControlServer::external_binding() {
+    /* FIXME: TODO! */
+    return std::nullopt;
+}
