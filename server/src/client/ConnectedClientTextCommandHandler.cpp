@@ -9,7 +9,6 @@
 #include "../music/MusicBotManager.h"
 #include "../client/music/MusicClient.h"
 #include "../client/voice/VoiceClient.h"
-#include "./ConnectedClient.h"
 
 using namespace ts;
 using namespace ts::server;

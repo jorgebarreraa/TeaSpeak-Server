@@ -355,8 +355,9 @@ void QueryClient::handle_event_write(int fd, short, void *ptr_client) {
     }
 }
 
+/* The +1 to identify the syscall */
+constexpr static auto kReadBufferLength{1024 *  + 1};
 void QueryClient::handle_event_read(int fd, short, void *ptr_client) {
-    static const size_t kReadBufferLength = 1024 * 8;
     uint8_t buffer[kReadBufferLength];
 
     auto client = (QueryClient*) ptr_client;
@@ -364,7 +365,7 @@ void QueryClient::handle_event_read(int fd, short, void *ptr_client) {
     auto length = read(fd, buffer, kReadBufferLength);
     if(length <= 0) {
         /* error handling */
-        if(length == -1 && errno == EAGAIN) {
+        if(length < 0 && errno == EAGAIN) {
             /* Nothing to read */
             return;
         }

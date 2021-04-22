@@ -322,9 +322,15 @@ bool PacketEncoder::pop_write_buffer(protocol::OutgoingServerPacket *&result) {
 
 void PacketEncoder::reenqueue_failed_buffer(protocol::OutgoingServerPacket *packet) {
     std::lock_guard wlock{this->write_queue_mutex};
+    if(packet->next || &packet->next == this->send_queue_tail || &packet->next == this->encrypt_queue_tail) {
+        /* packets seemed to gotten reenqueued already */
+        return;
+    }
+
     if(!this->send_queue_head) {
         this->send_queue_tail = &packet->next;
     }
+
     packet->next = this->send_queue_head;
     this->send_queue_head = packet;
 }

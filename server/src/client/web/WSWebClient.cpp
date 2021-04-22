@@ -62,17 +62,17 @@ void WebClient::handleMessageWrite(int fd, short, void *ptr_client) {
         event_add(client->writeEvent, nullptr);
 }
 
+/* The +2 to identify the syscall */
+constexpr static auto kReadBufferSize{1024 * 4 + 2};
 void WebClient::handleMessageRead(int fd, short, void *ptr_client) {
     auto client = dynamic_pointer_cast<WebClient>(((WebClient*) ptr_client)->ref());
     assert(client);
 
-    size_t buffer_length = 1024 * 4;
-    uint8_t buffer[buffer_length];
-
-    auto length = recv(fd, buffer, buffer_length, MSG_NOSIGNAL | MSG_DONTWAIT);
+    uint8_t buffer[kReadBufferSize];
+    auto length = recv(fd, buffer, kReadBufferSize, MSG_NOSIGNAL | MSG_DONTWAIT);
     if(length <= 0) {
         /* error handling "slow path" */
-        if(length == 0 && errno == EAGAIN) {
+        if(length < 0 && errno == EAGAIN) {
             /* We've currently no data queued */
             return;
         }
