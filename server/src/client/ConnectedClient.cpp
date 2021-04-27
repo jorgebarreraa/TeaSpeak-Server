@@ -846,26 +846,30 @@ void ConnectedClient::sendServerInit() {
     command["client_myteamspeak_id"] = this->properties()[property::CLIENT_MYTEAMSPEAK_ID].value();
     command["client_integrations"] = this->properties()[property::CLIENT_INTEGRATIONS].value();
 
-    if(ts::config::server::DefaultServerLicense == LicenseType::LICENSE_AUTOMATIC_INSTANCE) {
-        if(serverInstance->getVoiceServerManager()->usedSlots() <= 32) {
-            command["lt"] = LicenseType::LICENSE_NONE;
-        } else if(serverInstance->getVoiceServerManager()->usedSlots() <= 512) {
-            command["lt"] = LicenseType::LICENSE_NPL;
-        } else {
-            command["lt"] = LicenseType::LICENSE_HOSTING;
-        }
-    } else if(ts::config::server::DefaultServerLicense == LicenseType::LICENSE_AUTOMATIC_SERVER){
-        if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0) <= 32) {
-            command["lt"] = LicenseType::LICENSE_NONE;
-        } else if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0) <= 512) {
-            command["lt"] = LicenseType::LICENSE_NPL;
-        } else {
-            command["lt"] = LicenseType::LICENSE_HOSTING;
-        }
-    } else {
-        command["lt"] = ts::config::server::DefaultServerLicense;
+    switch(ts::config::server::DefaultServerLicense) {
+        case LicenseType::LICENSE_AUTOMATIC_INSTANCE:
+            /* We offered this option but it's nonsense... Just use automatic server. */
+        case LicenseType::LICENSE_AUTOMATIC_SERVER:
+            if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0) <= 32) {
+                command["lt"] = LicenseType::LICENSE_NONE;
+            } else if(this->server->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0) <= 512) {
+                command["lt"] = LicenseType::LICENSE_NPL;
+            } else {
+                command["lt"] = LicenseType::LICENSE_HOSTING;
+            }
+            break;
+
+        case LicenseType::LICENSE_NONE:
+        case LicenseType::LICENSE_HOSTING:
+        case LicenseType::LICENSE_OFFLINE:
+        case LicenseType::LICENSE_NPL:
+        case LicenseType::LICENSE_UNKNOWN:
+        case LicenseType::LICENSE_PLACEHOLDER:
+        default:
+            command["lt"] = ts::config::server::DefaultServerLicense;
+            break;
     }
-    command["pv"] = 6; //Protocol version
+    command["pv"] = 6; /* protocol version */
     command["acn"] = this->getDisplayName();
     command["aclid"] = this->getClientId();
     this->sendCommand(command);

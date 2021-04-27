@@ -10,14 +10,6 @@
 namespace ts::server {
     class InstanceHandler;
 
-    struct ServerReport {
-        size_t available;
-        size_t online;
-
-        size_t slots;
-        size_t onlineClients;
-        size_t onlineChannels;
-    };
     class VirtualServerManager {
         public:
             enum State {
@@ -55,10 +47,8 @@ namespace ts::server {
                 return instances;
             }
 
-            ServerReport report();
-            OnlineClientReport clientReport();
+            ServerSlotUsageReport instanceSlotUsageReport();
             size_t runningServers();
-            size_t usedSlots();
 
             void executeAutostart();
             void shutdownAll(const std::string&);

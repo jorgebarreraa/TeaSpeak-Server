@@ -671,36 +671,37 @@ void VirtualServer::stop(const std::string& reason, bool disconnect_query) {
     this->serverAdmin->server = nullptr;
 }
 
-size_t VirtualServer::onlineClients() {
-    size_t result{0};
-
-    for(const auto& client : this->getClients()) {
-        if(client->getType() == CLIENT_TEAMSPEAK || client->getType() == CLIENT_QUERY) {
-            result++;
-        }
+ServerSlotUsageReport VirtualServer::onlineStats() {
+    ServerSlotUsageReport response{};
+    response.server_count = 1;
+    response.max_clients = this->properties()[property::VIRTUALSERVER_MAXCLIENTS].as_or<size_t>(0);
+    response.reserved_clients = this->properties()[property::VIRTUALSERVER_RESERVED_SLOTS].as_or<size_t>(0);
+    {
+        std::lock_guard shared_lock{this->channel_tree_mutex};
+        response.online_channels = this->channelTree->channel_count();
     }
-
-    return result;
-}
-
-OnlineClientReport VirtualServer::onlineStats() {
-    OnlineClientReport response{};
-
     for(const auto &client : this->getClients()) {
         switch (client->getType()) {
             case CLIENT_TEAMSPEAK:
+                response.clients_teamspeak++;
+                break;
+
             case CLIENT_TEASPEAK:
-                response.clients_ts++;
+                response.clients_teaspeak++;
                 break;
+
             case CLIENT_WEB:
-                response.clients_web++;
+                response.clients_teaweb++;
                 break;
+
             case CLIENT_QUERY:
                 response.queries++;
                 break;
+
             case CLIENT_MUSIC:
-                response.bots++;
+                response.music_bots++;
                 break;
+
             case CLIENT_INTERNAL:
             case MAX:
             default:

@@ -832,10 +832,14 @@ command_result QueryClient::handleCommandInstanceInfo(Command& cmd) {
     ACTION_REQUIRES_INSTANCE_PERMISSION(permission::b_serverinstance_info_view, 1);
 
     Command res("");
-    for(const auto& e : serverInstance->properties()->list_properties(property::FLAG_INSTANCE_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0))
+    for(const auto& e : serverInstance->properties()->list_properties(property::FLAG_INSTANCE_VARIABLE, this->getType() == CLIENT_TEAMSPEAK ? property::FLAG_NEW : (uint16_t) 0)) {
         res[e.type().name] = e.value();
-    if(!this->properties()[property::CLIENT_LOGIN_NAME].value().empty())
+    }
+
+    if(!this->properties()[property::CLIENT_LOGIN_NAME].value().empty()) {
         res["serverinstance_teaspeak"] = true;
+    }
+
     res["serverinstance_serverquery_max_connections_per_ip"] = res["serverinstance_query_max_connections_per_ip"].as<std::string>();
 
     this->sendCommand(res);
@@ -875,11 +879,11 @@ command_result QueryClient::handleCommandHostInfo(Command &) {
     res["instance_uptime"] = duration_cast<seconds>(system_clock::now() - serverInstance->getStartTimestamp()).count();
     res["host_timestamp_utc"] = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
 
-    auto vsReport = serverInstance->getVoiceServerManager()->report();
-    res["virtualservers_running_total"] = vsReport.online;
-    res["virtualservers_total_maxclients"] = vsReport.slots;
-    res["virtualservers_total_clients_online"] = vsReport.onlineClients;
-    res["virtualservers_total_channels_online"] = vsReport.onlineChannels;
+    auto instance_report = serverInstance->getVoiceServerManager()->instanceSlotUsageReport();
+    res["virtualservers_running_total"] = instance_report.server_count;
+    res["virtualservers_total_maxclients"] = instance_report.max_clients;
+    res["virtualservers_total_clients_online"] = instance_report.voice_clients();
+    res["virtualservers_total_channels_online"] = instance_report.online_channels;
 
 
     auto total_stats = serverInstance->getStatistics()->total_stats();

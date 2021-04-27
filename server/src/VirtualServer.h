@@ -105,11 +105,35 @@ namespace ts {
             }
         };
 
-        struct OnlineClientReport {
-            uint16_t clients_ts = 0;
-            uint16_t clients_web = 0;
-            uint16_t queries = 0;
-            uint16_t bots = 0;
+        struct ServerSlotUsageReport {
+            size_t server_count{0};
+
+            size_t max_clients{0};
+            size_t reserved_clients{0};
+
+            size_t clients_teamspeak{0};
+            size_t clients_teaspeak{0};
+            size_t clients_teaweb{0};
+            size_t queries{0};
+            size_t music_bots{0};
+
+            size_t online_channels{0};
+
+            [[nodiscard]] inline size_t voice_clients() const {
+                return this->clients_teaspeak + this->clients_teamspeak + this->clients_teaweb;
+            }
+
+            inline ServerSlotUsageReport& operator+=(const ServerSlotUsageReport& other) {
+                this->max_clients += other.max_clients;
+                this->reserved_clients += other.reserved_clients;
+                this->clients_teamspeak += other.clients_teamspeak;
+                this->clients_teaspeak += other.clients_teaspeak;
+                this->clients_teaweb += other.clients_teaweb;
+                this->queries += other.queries;
+                this->music_bots += other.music_bots;
+                this->online_channels += other.online_channels;
+                return *this;
+            }
         };
 
         struct CalculateCache {};
@@ -143,9 +167,7 @@ namespace ts {
                 void preStop(const std::string&);
                 void stop(const std::string& reason, bool /* disconnect query */);
 
-                size_t onlineClients();
-                OnlineClientReport onlineStats();
-                size_t onlineChannels(){ return this->channelTree->channel_count(); }
+                ServerSlotUsageReport onlineStats();
                 std::shared_ptr<ConnectedClient> find_client_by_id(ClientId /* client id */);
                 std::deque<std::shared_ptr<ConnectedClient>> findClientsByCldbId(ClientDbId cldbId);
                 std::deque<std::shared_ptr<ConnectedClient>> findClientsByUid(ClientUid uid);

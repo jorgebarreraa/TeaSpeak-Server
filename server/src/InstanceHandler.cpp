@@ -654,10 +654,10 @@ std::shared_ptr<ts::server::license::InstanceLicenseInfo> InstanceHandler::gener
     auto request = std::make_shared<license::InstanceLicenseInfo>();
     request->license = config::license;
     request->metrics.servers_online = this->voiceServerManager->runningServers();
-    auto report = this->voiceServerManager->clientReport();
-    request->metrics.client_online = report.clients_ts;
-    request->metrics.web_clients_online = report.clients_web;
-    request->metrics.bots_online = report.bots;
+    auto report = this->voiceServerManager->instanceSlotUsageReport();
+    request->metrics.client_online = report.clients_teamspeak;
+    request->metrics.web_clients_online = report.clients_teaweb;
+    request->metrics.bots_online = report.music_bots;
     request->metrics.queries_online = report.queries;
     request->metrics.speech_total = this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_TOTAL].as_or<uint64_t>(0);
     request->metrics.speech_varianz = this->properties()[property::SERVERINSTANCE_SPOKEN_TIME_VARIANZ].as_or<uint64_t>(0);
