@@ -26,6 +26,7 @@
 #include <misc/hex.h>
 #include <misc/rnd.h>
 #include <bbcode/bbcodes.h>
+#include <misc/utf8.h>
 
 using namespace std::chrono;
 using namespace std;
@@ -346,16 +347,19 @@ command_result ConnectedClient::handleCommandClientPoke(Command &cmd) {
 
     if(clients.size() > 1) {
         auto max_clients = this->calculate_permission(permission::i_client_poke_max_clients, 0);
-        if(!permission::v2::permission_granted(clients.size(), max_clients))
+        if(!permission::v2::permission_granted(clients.size(), max_clients)) {
             return command_result{permission::i_client_poke_max_clients};
+        }
     }
 
     auto message = cmd["msg"].string();
-    if(count_characters(message) > ts::config::server::limits::poke_message_length)
+    if(utf8::count_characters(message) > ts::config::server::limits::poke_message_length) {
         return command_result{error::parameter_invalid_size, "msg"};
+    }
 
-    for(auto& client : clients)
+    for(auto& client : clients) {
         client->notifyClientPoke(this->ref(), message);
+    }
 
     return command_result{std::forward<command_result_bulk>(result)};
 }
@@ -535,7 +539,10 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
             }
 
             string value = cmd["client_description"].string();
-            if (count_characters(value) > 200) return command_result{error::parameter_invalid, "Invalid description length. A maximum of 200 characters is allowed!"};
+            auto value_length = utf8::count_characters(value);
+            if (value_length < 0 || value_length > 200) {
+                return command_result{error::parameter_invalid, "Invalid description length. A maximum of 200 characters is allowed!"};
+            }
         } else if (info == property::CLIENT_IS_TALKER) {
             ACTION_REQUIRES_PERMISSION(permission::b_client_set_flag_talker, 1, client->getChannelId());
             cmd["client_is_talker"] = cmd["client_is_talker"].as<bool>();
@@ -554,8 +561,13 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
             }
 
             string name = cmd["client_nickname"].string();
-            if (count_characters(name) < 3) return command_result{error::parameter_invalid, "Invalid name length. A minimum of 3 characters is required!"};
-            if (count_characters(name) > 30) return command_result{error::parameter_invalid, "Invalid name length. A maximum of 30 characters is allowed!"};
+            auto name_length = utf8::count_characters(name);
+            if (name_length < 3) {
+                return command_result{error::parameter_invalid, "Invalid name length. A minimum of 3 characters is required!"};
+            }
+            if (name_length > 30) {
+                return command_result{error::parameter_invalid, "Invalid name length. A maximum of 30 characters is allowed!"};
+            }
 
             if (!permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ignore_bans, client->getClientId()))) {
                 auto banRecord = serverInstance->banManager()->findBanByName(this->getServerId(), name);
@@ -587,7 +599,10 @@ command_result ConnectedClient::handleCommandClientEdit(Command &cmd, const std:
             }
 
             string name = cmd["client_nickname_phonetic"].string();
-            if (count_characters(name) > 30) return command_result{error::parameter_invalid, "Invalid name length. A maximum of 30 characters is allowed!"};
+            auto name_length = utf8::count_characters(name);
+            if (name_length < 0 || name_length > 30) {
+                return command_result{error::parameter_invalid, "Invalid name length. A maximum of 30 characters is allowed!"};
+            }
         } else if(info == property::CLIENT_PLAYER_VOLUME) {
             if(client->getType() != ClientType::CLIENT_MUSIC) return command_result{error::client_invalid_type};
             if(client->properties()[property::CLIENT_OWNER] != this->getClientDatabaseId()) {

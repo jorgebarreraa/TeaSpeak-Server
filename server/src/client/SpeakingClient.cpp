@@ -8,6 +8,7 @@
 #include <src/build.h>
 #include <Properties.h>
 #include <src/client/command_handler/helpers.h>
+#include <misc/utf8.h>
 #include "src/channel/ClientChannelView.h"
 #include "SpeakingClient.h"
 #include "src/InstanceHandler.h"
@@ -100,20 +101,21 @@ command_result SpeakingClient::applyClientInitParameters(Command &cmd) {
             /* That's ok */
             continue;
         } else if(key == "client_nickname") {
-            auto name = cmd[key].string();
-            if (count_characters(name) < 3) {
+            auto name_length = utf8::count_characters(cmd[key].string());
+            if (name_length < 3) {
                 return command_result{error::parameter_invalid, "client_nickname"};
             }
 
-            if (count_characters(name) > 30) {
+            if (name_length > 30) {
                 return command_result{error::parameter_invalid, "client_nickname"};
             }
 
             /* The unique of the name will be checked when registering the client at the target server */
-            this->properties()[property::CLIENT_NICKNAME] = name;
+            this->properties()[property::CLIENT_NICKNAME] = cmd[key].string();
         } else if(key == "client_nickname_phonetic") {
             auto name = cmd["client_nickname_phonetic"].string();
-            if (count_characters(name) > 30) {
+            auto name_length = utf8::count_characters(name);
+            if (name_length < 0 || name_length > 30) {
                 return command_result{error::parameter_invalid, "client_nickname_phonetic"};
             }
             this->properties()[property::CLIENT_NICKNAME_PHONETIC] = name;

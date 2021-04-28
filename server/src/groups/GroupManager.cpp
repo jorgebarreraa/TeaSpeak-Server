@@ -2,10 +2,12 @@
 // Created by WolverinDEV on 03/03/2020.
 //
 #include <string>
+#include <misc/utf8.h>
 #include <log/LogUtils.h>
 #include "./GroupManager.h"
 #include "../InstanceHandler.h"
 
+constexpr static auto kGroupMaxNameLength{40};
 using namespace ts::server::groups;
 
 GroupManager::GroupManager(sql::SqlManager *sql, ServerId server_id, std::shared_ptr<GroupManager> parent)
@@ -161,9 +163,10 @@ void AbstractGroupManager::reset_groups(std::map<GroupId, GroupId> &mapping) {
                 case GroupCopyResult::UNKNOWN_SOURCE_GROUP:
                 case GroupCopyResult::DATABASE_ERROR:
                     logCritical(this->server_id(), "Failed to copy template group {}: {}", group->group_id(), (uint8_t) result);
-                    break;
+                    continue;
             }
 
+            assert(created_group);
             logTrace(this->server_id(), "Copied template group {}. New id: {}", group->group_id(), created_group->group_id());
             mapping[group->group_id()] = created_group->group_id();
         }
@@ -269,9 +272,10 @@ std::shared_ptr<Group> AbstractGroupManager::find_group_by_name_(GroupCalculateM
 }
 
 GroupCreateResult AbstractGroupManager::create_group_(GroupType type, const std::string &name, std::shared_ptr<Group>& result) {
-    if(name.empty()) {
+    auto name_length = utf8::count_characters(name);
+    if(name_length <= 0) {
         return GroupCreateResult::NAME_TOO_SHORT;
-    } else if(name.length() > 30) {
+    } else if(name_length > kGroupMaxNameLength) {
         return GroupCreateResult::NAME_TOO_LONG;
     }
 
@@ -377,7 +381,8 @@ GroupCopyResult AbstractGroupManager::copy_group_permissions_(GroupId source, Gr
 
 GroupRenameResult AbstractGroupManager::rename_group_(GroupId group_id, const std::string &name) {
     std::lock_guard manage_lock{this->group_manage_mutex_};
-    if(name.empty() || name.length() > 40) {
+    auto name_length = utf8::count_characters(name);
+    if(name_length <= 0 || name_length > kGroupMaxNameLength) {
         return GroupRenameResult::NAME_INVALID;
     }
 

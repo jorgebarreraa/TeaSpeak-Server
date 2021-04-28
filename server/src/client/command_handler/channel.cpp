@@ -25,6 +25,7 @@
 #include <log/LogUtils.h>
 #include <misc/base64.h>
 #include <misc/digest.h>
+#include <misc/utf8.h>
 
 using namespace std::chrono;
 using namespace std;
@@ -886,8 +887,8 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
 
                 case property::CHANNEL_NAME:
                 case property::CHANNEL_NAME_PHONETIC: {
-                    auto length = count_characters(value);
-                    if(length > 40) {
+                    auto length = utf8::count_characters(value);
+                    if(length < 0 || length > 40) {
                         /* max channel name length is 40 */
                         return ts::command_result{error::parameter_invalid, std::string{property::describe(property).name}};
                     }

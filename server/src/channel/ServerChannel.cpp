@@ -2,6 +2,7 @@
 #include <log/LogUtils.h>
 #include <misc/memtracker.h>
 #include <misc/sassert.h>
+#include <misc/utf8.h>
 #include "misc/rnd.h"
 #include "src/VirtualServer.h"
 #include "src/client/ConnectedClient.h"
@@ -426,8 +427,8 @@ bool ServerChannelTree::validateChannelNames() {
     }
      */
 
-    for(const auto &channel : this->channels()){
-        auto name_length = count_characters(channel->name());
+    for(const auto &channel : this->channels()) {
+        auto name_length = utf8::count_characters(channel->name());
         if(name_length > 40) {
             logError(this->getServerId(), "Channel {} loaded an invalid name from the database (name to long). Cutting channel name");
             channel->properties()[property::CHANNEL_NAME] = channel->name().substr(0, 40); //FIXME count UTF8
