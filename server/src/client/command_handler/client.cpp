@@ -83,13 +83,13 @@ command_result ConnectedClient::handleCommandClientKick(Command &cmd) {
         }
 
         if(type == ViewReasonId::VREASON_CHANNEL_KICK) {
-            auto kick_power = this->calculate_permission(permission::i_client_kick_from_channel_power, client->getChannelId());
+            auto kick_power = this->calculate_permission(permission::i_client_kick_from_channel_power, client->getChannelId()).zero_if_unset();
             if(!permission::v2::permission_granted(client->calculate_permission(permission::i_client_needed_kick_from_channel_power, client->getChannelId()), kick_power)) {
                 result.emplace_result(permission::i_client_needed_kick_from_channel_power);
                 continue;
             }
         } else {
-            auto kick_power = this->calculate_permission(permission::i_client_kick_from_server_power, client->getChannelId());
+            auto kick_power = this->calculate_permission(permission::i_client_kick_from_server_power, client->getChannelId()).zero_if_unset();
             if(!permission::v2::permission_granted(client->calculate_permission(permission::i_client_needed_kick_from_server_power, client->getChannelId()), kick_power)) {
                 result.emplace_result(permission::i_client_needed_kick_from_server_power);
                 continue;
@@ -221,11 +221,11 @@ command_result ConnectedClient::handleCommandClientMove(Command &cmd) {
         }
 
         if(target_client.client != this) {
-            if(!permission::v2::permission_granted(target_client->calculate_permission(permission::i_client_needed_move_power, target_client->getChannelId()), this->calculate_permission(permission::i_client_move_power, target_client->getChannelId()))) {
+            if(!permission::v2::permission_granted(target_client->calculate_permission(permission::i_client_needed_move_power, target_client->getChannelId()).zero_if_unset(), this->calculate_permission(permission::i_client_move_power, target_client->getChannelId()))) {
                 result.emplace_result(permission::i_client_move_power);
                 continue;
             }
-            if(!permission::v2::permission_granted(target_client->calculate_permission(permission::i_client_needed_move_power, target_channel->channelId()), this->calculate_permission(permission::i_client_move_power, target_channel->channelId()))) {
+            if(!permission::v2::permission_granted(target_client->calculate_permission(permission::i_client_needed_move_power, target_channel->channelId()).zero_if_unset(), this->calculate_permission(permission::i_client_move_power, target_channel->channelId()))) {
                 result.emplace_result(permission::i_client_move_power);
                 continue;
             }

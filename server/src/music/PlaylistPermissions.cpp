@@ -34,9 +34,8 @@ permission::PermissionType PlaylistPermissions::client_has_permissions(
 
     if((flags & do_no_require_granted) == 0) {
         playlist_permission.clear_flag_on_zero();
-    } else if(!playlist_permission.has_value) {
-        playlist_permission.value = 0;
-        playlist_permission.has_value = true;
+    } else {
+        playlist_permission.zero_if_unset();
     }
 
     return permission::v2::permission_granted(playlist_permission, client_permission) ? permission::ok : granted_permission;
