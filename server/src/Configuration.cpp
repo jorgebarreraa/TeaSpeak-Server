@@ -1371,14 +1371,15 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
             {
                 CREATE_BINDING("not_allowed_message", FLAG_RELOADABLE);
                 BIND_STRING(config::server::clients::teamspeak_not_allowed_message, "");
-                ADD_DESCRIPTION("Chaneg the message, displayed when denying the access to the server");
+                ADD_DESCRIPTION("Change the message, displayed when denying the access to the server");
                 ADD_NOTE_RELOADABLE();
             }
             {
                 CREATE_BINDING("teamspeak_message", 0); /* No reload flag else we could just manipulate the licensing thing */
                 BIND_STRING(config::server::clients::extra_welcome_message_teamspeak, "");
                 ADD_DESCRIPTION("Add an extra welcome message for TeamSpeak client users");
-                ADD_NOTE_RELOADABLE();
+                /* Don't make the reloadable else you could just disable the outdated client server join message */
+                //ADD_NOTE_RELOADABLE();
             }
             {
                 CREATE_BINDING("teamspeak_message_type", 0); /* No reload flag else we could just manipulate the licensing thing */
@@ -1387,7 +1388,8 @@ std::deque<std::shared_ptr<EntryBinding>> config::create_bindings() {
                 ADD_DESCRIPTION(std::to_string(WelcomeMessageType::WELCOME_MESSAGE_TYPE_NONE) + " - None, do nothing");
                 ADD_DESCRIPTION(std::to_string(WelcomeMessageType::WELCOME_MESSAGE_TYPE_CHAT) + " - Message, sends this message before the server welcome message");
                 ADD_DESCRIPTION(std::to_string(WelcomeMessageType::WELCOME_MESSAGE_TYPE_POKE) + " - Message, pokes the client with the message when he enters the server");
-                ADD_NOTE_RELOADABLE();
+                /* Don't make the reloadable else you could just disable the outdated client server join message */
+                //ADD_NOTE_RELOADABLE();
             }
 
             /* TeaSpeak */

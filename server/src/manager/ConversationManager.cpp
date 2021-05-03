@@ -1001,8 +1001,9 @@ void Conversation::register_message(ts::ClientDbId sender_database_id, const std
     {
         lock_guard lock(this->_last_messages_lock);
         this->_last_messages.push_back(entry);
-        while(this->_last_messages.size() > this->_last_messages_limit)
+        while(this->_last_messages.size() > this->_last_messages_limit) {
             this->_last_messages.pop_front(); /* TODO: Use a iterator for delete to improve performance */
+        }
     }
 
     if(!this->volatile_only()) {
