@@ -81,6 +81,8 @@ namespace terminal::chandler {
             return handleCommandStatsReset(command, cmd);
         else if(cmd.lcommand == "reload")
             return handleCommandReload(command, cmd);
+        else if(cmd.lcommand == "taskinfo")
+            return handleCommandTaskInfo(command, cmd);
         else {
             logWarning(LOG_INSTANCE, "Missing terminal command {} ({})", cmd.command, cmd.line);
             command.response.emplace_back("unknown command");
@@ -528,6 +530,14 @@ namespace terminal::chandler {
             handle.response.emplace_back("Reloaded successfully.");
         }
 
+        return true;
+    }
+
+
+    extern bool handleCommandTaskInfo(CommandHandle& handle, TerminalCommand& cmd) {
+        serverInstance->general_task_executor()->print_statistics([&](const std::string& message) {
+            handle.response.push_back(message);
+        }, cmd.arguments.size() >= 1 && cmd.larguments[0] == "full");
         return true;
     }
 }

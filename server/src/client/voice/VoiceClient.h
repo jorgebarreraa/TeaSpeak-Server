@@ -72,7 +72,6 @@ namespace ts {
                 virtual void sendCommand0(const std::string_view& /* data */, bool low, std::unique_ptr<std::function<void(bool)>> listener);
 
                 connection::VoiceClientConnection* getConnection(){ return connection; }
-                std::shared_ptr<VoiceServer> getVoiceServer(){ return voice_server; }
 
                 [[nodiscard]] std::chrono::milliseconds current_ping();
                 [[nodiscard]] float current_ping_deviation();
@@ -87,6 +86,7 @@ namespace ts {
                 connection::VoiceClientConnection* connection;
 
             protected:
+                /* Might be null when the server has been deleted but the client hasn't yet fully disconnected */
                 std::shared_ptr<VoiceServer> voice_server;
 
                 void initialize();
@@ -127,6 +127,7 @@ namespace ts {
                 std::unique_ptr<ServerCommandQueue> server_command_queue_{};
 
                 bool video_unsupported_message_send{false};
+                /* This method should only be called from the close connection method!  */
                 void finalDisconnect();
 
                 /* Used by close_connection to determine if we've successfully flushed the connection */

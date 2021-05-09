@@ -51,18 +51,21 @@ command_result ConnectedClient::handleCommandGroupAdd(Command &cmd, GroupTarget 
             return ts::command_result{error::vs_critical, "internal invalid group target"};
     }
 
-    auto group_manager = this->server ? this->server->group_manager() : serverInstance->group_manager();
+    std::shared_ptr<groups::GroupManager> group_manager{nullptr};
+
     log::GroupType log_group_type;
     auto group_type = cmd[0].has("type") ? cmd["type"].as<groups::GroupType>() : groups::GroupType::GROUP_TYPE_NORMAL;
     switch (group_type) {
         case groups::GroupType::GROUP_TYPE_QUERY:
             ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
             log_group_type = log::GroupType::QUERY;
+            group_manager = serverInstance->group_manager();
             break;
 
         case groups::GroupType::GROUP_TYPE_TEMPLATE:
             ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
             log_group_type = log::GroupType::TEMPLATE;
+            group_manager = serverInstance->group_manager();
             break;
 
         case groups::GroupType::GROUP_TYPE_NORMAL:
@@ -70,6 +73,7 @@ command_result ConnectedClient::handleCommandGroupAdd(Command &cmd, GroupTarget 
                 return command_result{error::parameter_invalid, "you cant create normal groups on the template server!"};
             }
             log_group_type = log::GroupType::NORMAL;
+            group_manager = this->server->group_manager();
             break;
 
         case groups::GroupType::GROUP_TYPE_UNKNOWN:
@@ -148,10 +152,17 @@ command_result ConnectedClient::handleCommandGroupAdd(Command &cmd, GroupTarget 
     }
 
     std::deque<std::shared_ptr<VirtualServer>> server_updates{};
-    if(!this->server) {
-        server_updates = serverInstance->getVoiceServerManager()->serverInstances();
-    } else {
-        server_updates.push_back(this->server);
+    switch(group_type) {
+        case groups::GROUP_TYPE_QUERY:
+        case groups::GROUP_TYPE_TEMPLATE:
+            server_updates = serverInstance->getVoiceServerManager()->serverInstances();
+            break;
+
+        case groups::GROUP_TYPE_NORMAL:
+        case groups::GROUP_TYPE_UNKNOWN:
+        default:
+            server_updates.push_back(this->server);
+            break;
     }
 
     for(const auto& server : server_updates) {
@@ -656,16 +667,19 @@ command_result ConnectedClient::handleCommandGroupDel(Command &cmd, GroupTarget 
             break;
     }
 
+    bool global_update;
     log::GroupType log_group_type;
     switch (group->group_type()) {
         case groups::GroupType::GROUP_TYPE_QUERY:
             ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
             log_group_type = log::GroupType::QUERY;
+            global_update = true;
             break;
 
         case groups::GroupType::GROUP_TYPE_TEMPLATE:
             ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
             log_group_type = log::GroupType::TEMPLATE;
+            global_update = true;
             break;
 
         case groups::GroupType::GROUP_TYPE_NORMAL:
@@ -680,6 +694,7 @@ command_result ConnectedClient::handleCommandGroupDel(Command &cmd, GroupTarget 
             }
 
             log_group_type = log::GroupType::NORMAL;
+            global_update = false;
             break;
 
         case groups::GroupType::GROUP_TYPE_UNKNOWN:
@@ -730,7 +745,7 @@ command_result ConnectedClient::handleCommandGroupDel(Command &cmd, GroupTarget 
     serverInstance->action_logger()->group_logger.log_group_delete(this->getServerId(), this->ref(), log_group_target, log_group_type, group->group_id(), group->display_name());
 
     std::deque<std::shared_ptr<VirtualServer>> server_updates{};
-    if(!this->server) {
+    if(global_update) {
         server_updates = serverInstance->getVoiceServerManager()->serverInstances();
     } else {
         server_updates.push_back(this->server);

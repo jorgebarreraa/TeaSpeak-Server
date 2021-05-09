@@ -251,6 +251,7 @@ bool VoiceClient::close_connection(const system_clock::time_point &timeout) {
         return true;
     }
 
+    this->flush_executed = true;
     this->flush_timeout = timeout;
 
     auto weak_client{this->weak_ref()};
@@ -268,7 +269,7 @@ bool VoiceClient::close_connection(const system_clock::time_point &timeout) {
             std::lock_guard state_lock{client->state_lock};
             switch(client->state) {
                 case ConnectionState::DISCONNECTED:
-                    /* somebody else already disconnected the client */
+                    /* Client has successfully been disconnect. Our task should be removed soon. */
                     return;
 
                 case ConnectionState::CONNECTED:
@@ -326,7 +327,6 @@ void VoiceClient::finalDisconnect() {
 
     {
         std::lock_guard flush_lock{this->flush_mutex};
-        this->flush_executed = true;
         if(this->flush_task) {
             serverInstance->general_task_executor()->cancel_task(this->flush_task);
             this->flush_task = 0;
@@ -341,8 +341,10 @@ void VoiceClient::finalDisconnect() {
     std::lock_guard command_lock{this->command_lock};
     this->processLeave();
 
-    if(this->voice_server) {
-        this->voice_server->unregisterConnection(ownLock);
+    /* The voice server might be null if it's already gone */
+    auto voice_server_{this->voice_server};
+    if(voice_server_) {
+        voice_server_->unregisterConnection(ownLock);
     }
 }
 

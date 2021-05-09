@@ -40,4 +40,5 @@ namespace terminal::chandler {
     extern bool handleCommandStatsReset(CommandHandle& /* handle */, TerminalCommand&);
 
     extern bool handleCommandReload(CommandHandle& /* handle */, TerminalCommand&);
+    extern bool handleCommandTaskInfo(CommandHandle& /* handle */, TerminalCommand&);
 }
