@@ -1430,7 +1430,7 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
         }
     }
 
-    std::deque<std::shared_ptr<BasicChannel>> child_channel_type_updates{};
+    std::deque<std::tuple<std::shared_ptr<BasicChannel>, std::vector<property::ChannelProperties>>> child_channel_type_updates{};
 
     /* updating all child channels */
     {
@@ -1446,10 +1446,34 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
                 }
 
                 if (child->channelType() < target_channel_type) {
-                    child->setChannelType(target_channel_type);
+                    std::vector<property::ChannelProperties> channel_property_updates{};
+                    channel_property_updates.reserve(16);
+
+                    child->updateChannelType(channel_property_updates, target_channel_type);
+                    if(target_channel_type == ChannelType::temporary) {
+                        if(child->properties()[property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED].update_value(true)) {
+                            channel_property_updates.push_back(property::CHANNEL_FLAG_MAXCLIENTS_UNLIMITED);
+                        }
+
+                        if(child->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED].update_value(false)) {
+                            channel_property_updates.push_back(property::CHANNEL_FLAG_MAXFAMILYCLIENTS_INHERITED);
+                        }
+
+                        if(child->properties()[property::CHANNEL_MAXCLIENTS].update_value(-1)) {
+                            channel_property_updates.push_back(property::CHANNEL_MAXCLIENTS);
+                        }
+
+                        if(child->properties()[property::CHANNEL_MAXFAMILYCLIENTS].update_value(-1)) {
+                            channel_property_updates.push_back(property::CHANNEL_MAXFAMILYCLIENTS);
+                        }
+
+                        if(child->properties()[property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED].update_value(true)) {
+                            channel_property_updates.push_back(property::CHANNEL_FLAG_MAXFAMILYCLIENTS_UNLIMITED);
+                        }
+                    }
 
                     children_left.push_back(child);
-                    child_channel_type_updates.push_back(child);
+                    child_channel_type_updates.push_back(std::make_tuple(child, channel_property_updates));
                 }
             }
         }
@@ -1524,10 +1548,6 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
         assert(linked_previous_channel || channel->previousChannelId() == 0);
     }
 
-    std::vector<property::ChannelProperties> child_channel_type_property_updates{
-            property::CHANNEL_FLAG_PERMANENT,
-            property::CHANNEL_FLAG_SEMI_PERMANENT
-    };
     std::vector<property::ChannelProperties> default_channel_property_updates{
             property::CHANNEL_FLAG_DEFAULT,
     };
@@ -1551,8 +1571,8 @@ ts::command_result ConnectedClient::execute_channel_edit(ChannelId& channel_id, 
         }
 
         std::unique_lock client_tree_lock{client->channel_tree_mutex};
-        for(const auto& child_channel : child_channel_type_updates) {
-            client->notifyChannelEdited(child_channel, child_channel_type_property_updates, self_ref, false);
+        for(const auto& [ child_channel, updates ] : child_channel_type_updates) {
+            client->notifyChannelEdited(child_channel, updates, self_ref, false);
         }
 
         if(is_channel_create) {
