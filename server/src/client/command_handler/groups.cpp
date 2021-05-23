@@ -139,17 +139,6 @@ command_result ConnectedClient::handleCommandGroupAdd(Command &cmd, GroupTarget 
     }
 
     group->permissions()->set_permission(permission::b_group_is_permanent, {1, 0}, permission::v2::set_value, permission::v2::do_nothing);
-    if (this->server) {
-        switch(group_target) {
-            case GroupTarget::GROUPTARGET_SERVER:
-                this->server->enqueue_notify_server_group_list();
-                break;
-
-            case GroupTarget::GROUPTARGET_CHANNEL:
-                this->server->enqueue_notify_channel_group_list();
-                break;
-        }
-    }
 
     std::deque<std::shared_ptr<VirtualServer>> server_updates{};
     switch(group_type) {
