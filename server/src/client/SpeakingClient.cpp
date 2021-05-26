@@ -786,9 +786,6 @@ command_result SpeakingClient::handleCommand(Command &command) {
             return this->handleCommandRtcSessionDescribe(command);
         } else if(command.command() == "rtcicecandidate") {
             return this->handleCommandRtcIceCandidate(command);
-        } else if(command.command() == "rtcbroadcast") {
-            /* TODO: Remove this command once the first 1.5.0 stable is out */
-            return this->handleCommandRtcBroadcast(command);
         } else if(command.command() == "rtcsessionreset") {
             return this->handleCommandRtcSessionReset(command);
         } else if(command.command() == "broadcastaudio") {
@@ -994,61 +991,6 @@ command_result SpeakingClient::handleCommandBroadcastVideo(Command &command) {
     return broadcast_start_result_to_command_result(broadcast_result);
 }
 
-command_result SpeakingClient::handleCommandRtcBroadcast(Command &command) {
-    CMD_REQ_SERVER;
-    CMD_CHK_AND_INC_FLOOD_POINTS(15);
-
-    std::vector<std::tuple<uint8_t, uint32_t>> broadcasts{};
-    broadcasts.reserve(command.bulkCount());
-
-    ts::command_result_bulk result{};
-    for(size_t index{0}; index < command.bulkCount(); index++) {
-        auto& bulk = command[index];
-
-        auto ssrc = bulk.has("ssrc") ? bulk["ssrc"].as<uint32_t>() : (uint32_t) 0;
-        auto type = bulk["type"].as<uint8_t>();
-
-        for(const auto& entry : broadcasts) {
-            if(std::get<0>(entry) == type) {
-                return ts::command_result{error::parameter_constraint_violation};
-            }
-        }
-
-        broadcasts.push_back(std::make_tuple(type, ssrc));
-        switch(type) {
-            case 1: {
-                ts::Command cmd{""};
-                cmd["ssrc"] = ssrc;
-                result.insert_result(this->handleCommandBroadcastAudio(cmd));
-                break;
-            }
-            case 2: {
-                ts::Command cmd{""};
-                cmd["broadcast_bitrate_max"] = 1500000;
-                cmd["broadcast_keyframe_interval"] = 0;
-                cmd["ssrc"] = ssrc;
-                cmd["type"] = (uint8_t) rtc::VideoBroadcastType::Camera;
-                result.insert_result(this->handleCommandBroadcastVideo(cmd));
-                break;
-            }
-            case 3: {
-                ts::Command cmd{""};
-                cmd["broadcast_bitrate_max"] = 1500000;
-                cmd["broadcast_keyframe_interval"] = 0;
-                cmd["ssrc"] = ssrc;
-                cmd["type"] = (uint8_t) rtc::VideoBroadcastType::Screen;
-                result.insert_result(this->handleCommandBroadcastVideo(cmd));
-                break;
-            }
-            default:
-                result.emplace_result(error::parameter_invalid, "type");
-                break;
-        }
-    }
-
-    return ts::command_result{std::move(result)};
-}
-
 command_result SpeakingClient::handleCommandBroadcastVideoJoin(Command &cmd) {
     CMD_REQ_SERVER;
 
@@ -1207,15 +1149,6 @@ command_result SpeakingClient::handleCommandBroadcastVideoConfigure(Command &cmd
 
         simplify_broadcast_options(current_options, options);
         result.reset(test_broadcast_options(*this, this->getChannelId(), options));
-        if(result.has_error()) {
-            return result;
-        }
-
-        result.release_data();
-    }
-
-    {
-        auto result = test_broadcast_options(*this, this->getChannelId(), options);
         if(result.has_error()) {
             return result;
         }

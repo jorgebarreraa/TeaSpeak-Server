@@ -70,7 +70,6 @@ namespace ts::server {
             virtual command_result handleCommandRtcSessionDescribe(Command &command);
             virtual command_result handleCommandRtcSessionReset(Command &command);
             virtual command_result handleCommandRtcIceCandidate(Command &);
-            virtual command_result handleCommandRtcBroadcast(Command &); /* Old method used 'till 1.5.0b4 */
             virtual command_result handleCommandBroadcastAudio(Command &);
             virtual command_result handleCommandBroadcastVideo(Command &);
             virtual command_result handleCommandBroadcastVideoJoin(Command &);

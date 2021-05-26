@@ -70,8 +70,9 @@ command_result ConnectedClient::handleCommandGroupAdd(Command &cmd, GroupTarget 
 
         case groups::GroupType::GROUP_TYPE_NORMAL:
             if (!this->server) {
-                return command_result{error::parameter_invalid, "you cant create normal groups on the template server!"};
+                return ts::command_result{error::parameter_invalid, "you cant create normal groups on the template server!"};
             }
+
             log_group_type = log::GroupType::NORMAL;
             group_manager = this->server->group_manager();
             break;
@@ -260,6 +261,7 @@ command_result ConnectedClient::handleCommandGroupCopy(Command &cmd, GroupTarget
 
     auto global_update = false;
     if (target_group) {
+        /* Copy permissions into an already existing group */
         if(!target_group->permission_granted(permission::i_channel_group_needed_modify_power, this->calculate_permission(permission::i_channel_group_modify_power, 0), true)) {
             return ts::command_result{permission::i_channel_group_needed_modify_power};
         }
@@ -328,7 +330,7 @@ command_result ConnectedClient::handleCommandGroupCopy(Command &cmd, GroupTarget
 
         global_update = !this->server || target_group_global;
     } else {
-        //Copy to a new group
+        /* Copy permissions into a new group */
         auto target_type = cmd["type"].as<groups::GroupType>();
 
         log::GroupType log_group_type;
@@ -495,12 +497,12 @@ command_result ConnectedClient::handleCommandGroupRename(Command &cmd, GroupTarg
     }
     assert(group);
 
-    auto type = group->group_type();
+    auto group_type = group->group_type();
     log::GroupType log_group_type;
-    if (type == groups::GroupType::GROUP_TYPE_QUERY) {
+    if (group_type == groups::GroupType::GROUP_TYPE_QUERY) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
         log_group_type = log::GroupType::QUERY;
-    } else if (type == groups::GroupType::GROUP_TYPE_TEMPLATE) {
+    } else if (group_type == groups::GroupType::GROUP_TYPE_TEMPLATE) {
         ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
         log_group_type = log::GroupType::TEMPLATE;
     } else {
@@ -542,13 +544,30 @@ command_result ConnectedClient::handleCommandGroupRename(Command &cmd, GroupTarg
             return ts::command_result{error::vs_critical};
     }
 
-    serverInstance->action_logger()->group_logger.log_group_rename(this->getServerId(), this->ref(), log_group_target, log_group_type, group->group_id(), group->display_name(), old_name);
+    ServerId log_server_id;
     std::deque<std::shared_ptr<VirtualServer>> server_updates{};
-    if(!this->server) {
-        server_updates = serverInstance->getVoiceServerManager()->serverInstances();
-    } else {
-        server_updates.push_back(this->server);
+    switch(group_type) {
+        case groups::GroupType::GROUP_TYPE_QUERY:
+        case groups::GroupType::GROUP_TYPE_TEMPLATE:
+            log_server_id = 0;
+            server_updates = serverInstance->getVoiceServerManager()->serverInstances();
+            break;
+
+        case groups::GroupType::GROUP_TYPE_NORMAL:
+            /* Normal groups can only exist on regular servers */
+            assert(this->server);
+            server_updates.push_back(this->server);
+            log_server_id = this->getServerId();
+            break;
+
+        case groups::GroupType::GROUP_TYPE_UNKNOWN:
+        default:
+            log_server_id = 0;
+            assert(false);
+            break;
     }
+
+    serverInstance->action_logger()->group_logger.log_group_rename(log_server_id, this->ref(), log_group_target, log_group_type, group->group_id(), group->display_name(), old_name);
 
     for(const auto& server : server_updates) {
         if(!server) {
@@ -658,15 +677,18 @@ command_result ConnectedClient::handleCommandGroupDel(Command &cmd, GroupTarget 
 
     bool global_update;
     log::GroupType log_group_type;
+    ServerId log_server_id;
     switch (group->group_type()) {
         case groups::GroupType::GROUP_TYPE_QUERY:
             ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_querygroup, 1);
+            log_server_id = 0;
             log_group_type = log::GroupType::QUERY;
             global_update = true;
             break;
 
         case groups::GroupType::GROUP_TYPE_TEMPLATE:
             ACTION_REQUIRES_GLOBAL_PERMISSION(permission::b_serverinstance_modify_templates, 1);
+            log_server_id = 0;
             log_group_type = log::GroupType::TEMPLATE;
             global_update = true;
             break;
@@ -682,6 +704,7 @@ command_result ConnectedClient::handleCommandGroupDel(Command &cmd, GroupTarget 
                     break;
             }
 
+            log_server_id = this->getServerId();
             log_group_type = log::GroupType::NORMAL;
             global_update = false;
             break;
@@ -731,7 +754,7 @@ command_result ConnectedClient::handleCommandGroupDel(Command &cmd, GroupTarget 
             return ts::command_result{error::vs_critical};
     }
 
-    serverInstance->action_logger()->group_logger.log_group_delete(this->getServerId(), this->ref(), log_group_target, log_group_type, group->group_id(), group->display_name());
+    serverInstance->action_logger()->group_logger.log_group_delete(log_server_id, this->ref(), log_group_target, log_group_type, group->group_id(), group->display_name());
 
     std::deque<std::shared_ptr<VirtualServer>> server_updates{};
     if(global_update) {
