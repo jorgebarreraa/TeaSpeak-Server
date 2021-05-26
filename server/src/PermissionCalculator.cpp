@@ -361,6 +361,10 @@ const std::shared_ptr<groups::ChannelGroup>& ClientPermissionCalculator::assigne
 }
 
 bool ClientPermissionCalculator::has_global_skip_permission() {
+    if(this->skip_enabled.has_value()) {
+        return *this->skip_enabled;
+    }
+
     /* test for skip permission within the client permission manager */
     {
         auto client_permissions = this->client_permissions();
