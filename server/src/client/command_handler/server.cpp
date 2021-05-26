@@ -474,6 +474,9 @@ command_result ConnectedClient::handleCommandServerGroupAddClient(Command &cmd) 
             bool groups_changed;
             updated_client->update_displayed_client_groups(groups_changed, groups_changed);
 
+            /* join permissions have changed */
+            updated_client->join_state_id++;
+
             if(groups_changed) {
                 updated_client->task_update_needed_permissions.enqueue();
                 updated_client->task_update_channel_client_properties.enqueue();
@@ -597,6 +600,9 @@ command_result ConnectedClient::handleCommandServerGroupDelClient(Command &cmd) 
 
             bool groups_changed;
             updated_client->update_displayed_client_groups(groups_changed, groups_changed);
+
+            /* join permissions have changed */
+            updated_client->join_state_id++;
 
             if(groups_changed) {
                 updated_client->task_update_needed_permissions.enqueue();
