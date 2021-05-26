@@ -551,7 +551,6 @@ void VirtualServer::client_move(
         }
     }
     TIMING_STEP(timings, "notify view");
-
     target_client->currentChannel = target_channel;
 
     /* third step: update stuff for the client (remember: the client cant execute anything at the moment!) */

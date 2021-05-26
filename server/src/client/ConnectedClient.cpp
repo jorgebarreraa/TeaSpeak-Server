@@ -1169,32 +1169,36 @@ permission::PermissionType ConnectedClient::calculate_and_get_join_state(const s
         return ventry->join_permission_error;
     }
 
-    auto channel_id = channel->channelId();
+    ClientPermissionCalculator target_permissions{this, channel};
+
     switch(channel->channelType()) {
         case ChannelType::permanent:
-            if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_permanent, channel_id))) {
+            if(!target_permissions.permission_granted(permission::b_channel_join_permanent, 1)) {
                 RESULT(permission::b_channel_join_permanent);
             }
             break;
         case ChannelType::semipermanent:
-            if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_semi_permanent, channel_id))) {
+            if(!target_permissions.permission_granted(permission::b_channel_join_semi_permanent, 1)) {
                 RESULT(permission::b_channel_join_semi_permanent);
             }
             break;
         case ChannelType::temporary:
-            if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_join_temporary, channel_id))) {
+            if(!target_permissions.permission_granted(permission::b_channel_join_temporary, 1)) {
                 RESULT(permission::b_channel_join_temporary);
             }
             break;
     }
-    if(!channel->permission_granted(permission::i_channel_needed_join_power, this->calculate_permission(permission::i_channel_join_power, channel_id), false)) {
-        if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_channel_ignore_join_power, channel_id))) {
+
+    auto required_join_power = channel->permissions()->permission_value_flagged(permission::i_channel_needed_join_power);
+    required_join_power.clear_flag_on_zero();
+    if(!target_permissions.permission_granted(permission::i_channel_join_power, required_join_power)) {
+        if(!target_permissions.permission_granted(permission::b_channel_ignore_join_power, 1)) {
             RESULT(permission::i_channel_join_power);
         }
     }
 
-    if(permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_is_sticky, this->currentChannel ? this->currentChannel->channelId() : 0))) {
-        if(!permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_ignore_sticky, channel_id))) {
+    if(permission::v2::permission_granted(1, this->calculate_permission(permission::b_client_is_sticky, this->getChannelId()))) {
+        if(!target_permissions.permission_granted(permission::b_client_ignore_sticky, 1)) {
             RESULT(permission::b_client_is_sticky);
         }
     }

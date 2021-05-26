@@ -89,9 +89,9 @@ namespace ts::server {
             ServerId virtual_server_id;
             ClientDbId client_database_id;
             ClientType client_type;
-            ChannelId channel_id_;
+            std::shared_ptr<BasicChannel> channel_;
+
             std::shared_ptr<groups::GroupManager> group_manager_{};
-            std::shared_ptr<permission::v2::PermissionManager> channel_permissions{};
             std::function<std::shared_ptr<groups::ChannelGroup>()> default_channel_group{[]{ return nullptr; }};
             std::function<std::shared_ptr<groups::ServerGroup>()> default_server_group{[]{ return nullptr; }};
 

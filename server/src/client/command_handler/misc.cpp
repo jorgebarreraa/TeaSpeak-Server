@@ -526,6 +526,9 @@ command_result ConnectedClient::handleCommandSetClientChannelGroup(Command &cmd)
     for (const auto &targetClient : this->server->findClientsByCldbId(target_cldbid)) {
         connected_client = targetClient;
 
+        /* Permissions might changed because of group inheritance */
+        targetClient->join_state_id++;
+
         bool channel_group_changed, server_group_changed;
         targetClient->update_displayed_client_groups(server_group_changed, channel_group_changed);
 
