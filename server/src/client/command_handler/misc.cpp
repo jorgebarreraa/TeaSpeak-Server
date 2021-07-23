@@ -382,7 +382,7 @@ command_result ConnectedClient::handleCommandPermissionList(Command &cmd) {
 
     auto type = this->getType();
     if(type == CLIENT_TEASPEAK || type == CLIENT_TEAMSPEAK || type == CLIENT_QUERY) {
-        Command response(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifypermissionlist" : "");
+        Command response{this->notify_response_command("notifypermissionlist")};
         {
             lock_guard lock(permission_list_string_lock);
             if(permission_list_string[type].empty())
@@ -391,7 +391,7 @@ command_result ConnectedClient::handleCommandPermissionList(Command &cmd) {
         }
         this->sendCommand(response);
     } else {
-        this->sendCommand(build_permission_list(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifypermissionlist" : "", type));
+        this->sendCommand(build_permission_list(this->notify_response_command("notifypermissionlist"), type));
     }
     return command_result{error::ok};
 }
@@ -411,7 +411,7 @@ do {                \
 } while(0)
 
 command_result ConnectedClient::handleCommandPropertyList(ts::Command& cmd) {
-    Command response(this->getExternalType() == CLIENT_TEAMSPEAK ? "notifypropertylist" : "");
+    Command response(this->notify_response_command("notifypropertylist"));
 
     {
         string pattern;
@@ -433,8 +433,6 @@ command_result ConnectedClient::handleCommandPropertyList(ts::Command& cmd) {
         M(property::ClientProperties);
     if(cmd.hasParm("all") || cmd.hasParm("instance"))
         M(property::InstanceProperties);
-    if(cmd.hasParm("all") || cmd.hasParm("group"))
-        M(property::GroupProperties);
     if(cmd.hasParm("all") || cmd.hasParm("connection"))
         M(property::ConnectionProperties);
     if(cmd.hasParm("all") || cmd.hasParm("playlist"))

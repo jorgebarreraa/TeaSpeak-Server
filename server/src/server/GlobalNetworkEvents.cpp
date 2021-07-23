@@ -72,7 +72,7 @@ event* NetworkEventLoop::allocate_event(int fd, short events, event_callback_fn 
     EventLoop* event_loop{nullptr};
 
     size_t try_count{0};
-    while(try_count++ < this->event_loops.size()) {
+    while(try_count < this->event_loops.size()) {
         event_loop = this->event_loops[this->event_loop_index % this->event_loops.size()];
 
         if(!use_list) {
@@ -82,9 +82,11 @@ event* NetworkEventLoop::allocate_event(int fd, short events, event_callback_fn 
 
         auto& used_loops = (*use_list)->used_event_loops;
         if(std::find(used_loops.begin(), used_loops.end(), event_loop->loop_id) == used_loops.end()) {
-            /* we haven't yet used that event loop */
+            /* we can use this event loop */
             break;
         }
+
+        try_count++;
     }
 
     if(try_count >= this->event_loops.size()) {
